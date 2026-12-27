@@ -29,6 +29,73 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     }
     return new File(parts,['capture.vcd'],{type:'text/plain'});
   }
+  if(f==='guidehwsdk'||f==='guidehwsdkrestore'){
+    const wb=SF.workbench,sdk=SF.extensions,id='atlas-monitor',view='ext-'+id;
+    const file=cfg.root+'\\atlas-monitor.dwpanel';
+    const one=JSON.parse(await SF.api.readTextFile(file));
+    const stop=()=>sdk.unwatch(id);
+    const decode=async()=>{
+      const decoder=sdk.decoders().find(x=>x.id==='plugin.atlas-monitor.adc');
+      const result=await decoder.decode({bytes:[165,17,0xff,0x80,203,165],times:[10,11,12,13,14,15]});
+      ok(result[0].fields.sample===-128&&result[0].errors.length===0&&result[1].errors.length===1,'custom decoder, timestamps and error');
+    };
+    if(f==='guidehwsdkrestore'){
+      await wait(()=>sdk.list().some(m=>m.id===id),'previous package persisted');
+      ok(dock.isPanelOpen(view),'recreated dock layout');
+      await decode();
+      ok(await sdk.run(id,'sample')===3,'private state after restart');
+      profile.recovered=await sdk.versions(id);
+      ok(profile.recovered.join(',')==='1.1.0,1.0.0','installed versions after restart '+profile.recovered.join(','));
+      const rollback=sdk.rollback(id);
+      await wait(()=>$('.wb-settings[open] .wb-accent'),'confirm rollback');
+      pick('.wb-settings[open] .wb-accent');await rollback;
+      ok(sdk.list().find(p=>p.id===id).version==='1.0.0','version rollback');
+      SF.plugins.setEnabled(id,false);
+      ok(!dock.isPanelOpen(view)&&!sdk.decoders().length,'disable releases decoder and panel');
+      SF.plugins.setEnabled(id,true);sdk.open(id);await decode();
+      await sdk.remove(id);
+      ok(!sdk.list().length&&!dock.isPanelOpen(view),'removed panel and package');
+      return;
+    }
+    await arrange([310,'files'],[1130,'editor']);
+    await openFiles('Atlas.md');
+    await sdk.install(one,[]).then(()=>{throw Error('Missing permission check');},()=>ok(true,'denied missing permission'));
+    const isolated={format:'digwriter.panel/1',manifest:{id:'atlas-isolation',title:'Worker check',version:'1.0.0',permissions:[],commands:[{id:'test',title:'Test'}]},
+      html:'<main>Worker</main>',css:'',main:"DW.onCommand('test', async()=>{let blocked=false;try{await DW.service('hardware','read')}catch{blocked=true;}return {blocked,dom:typeof document,bridge:typeof self.__TAURI__}})"};
+    await sdk.install(isolated,[]);
+    const access=await sdk.run('atlas-isolation','test');
+    ok(access.blocked&&access.dom==='undefined'&&access.bridge==='undefined','permission boundary');
+    await sdk.remove('atlas-isolation');
+    await sdk.install(one,one.manifest.permissions);
+    profile.initial=await sdk.versions(id);
+    ok(sdk.open(id),'installed external panel');
+    await wait(()=>$('#wb-view-'+view+' iframe')?.offsetWidth,'panel appeared');
+    const frame=$('#wb-view-'+view+' iframe');
+    ok(frame.getAttribute('sandbox')==='allow-scripts'&&!frame.contentDocument,'opaque frame');
+    ok(await sdk.run(id,'sample')===1,'worker acknowledged first command');
+    await decode();
+    const broken=structuredClone(one);broken.main='const bad=;';
+    await sdk.install(broken,one.manifest.permissions).then(()=>{throw Error('Invalid replacement accepted');},()=>ok(true,'kept good package'));
+    const two=structuredClone(one);
+    two.manifest.version='1.1.0';
+    two.html=two.html.replace('通道 0','通道 1');
+    const read=()=>SF.api.readTextFile(file);
+    sdk.watch(id,read,await read());
+    await SF.api.writeTextFile(file,JSON.stringify(two));
+    await wait(()=>sdk.list().find(p=>p.id===id)?.version==='1.1.0','hot reload',8000);stop();
+    ok(dock.abilityList().filter(p=>p.id===view).length===1 && $$('#wb-view-'+view+' iframe').length===1,'one updated panel');
+    ok(SF.plugins.commands().filter(m=>m.pluginId===id).length===2,'one copy of each command');
+    dock.closePanel(view);await stable();sdk.open(id);
+    ok(await sdk.run(id,'sample')===2,'reopen and retain local state');
+    await decode();
+    profile.installed=await sdk.versions(id);
+    const changed=structuredClone(two);
+    changed.manifest.permissions.push('service:device');
+    await sdk.install(changed,one.manifest.permissions,{development:true}).then(()=>{throw Error('Permission increase');},()=>ok(true,'reject new permission during watch'));
+    wb.inspect({source:'hdl',kind:'signal',title:'atlas_top.u_lane.sample'});
+    await shot('sdk-panel');
+    return;
+  }
   if(f==='guidehwcommands'){
     const wb=SF.workbench;
     await arrange([310,'files terms'],[710,'editor'],[420,'hdl kb']);

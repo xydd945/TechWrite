@@ -1,0 +1,28 @@
+{
+  "id": "atlas-monitor",
+  "title": "Atlas 采样监视器",
+  "version": "1.0.0",
+  "description": "查看演示采样，解析 Atlas 字节帧并跟随工作台选择。",
+  "permissions": [
+    "storage",
+    "selection",
+    "protocol.decode"
+  ],
+  "commands": [
+    {
+      "id": "sample",
+      "title": "生成一帧示例采样"
+    },
+    {
+      "id": "clear",
+      "title": "清零采样计数"
+    }
+  ],
+  "decoders": [
+    {
+      "id": "adc",
+      "title": "Atlas ADC 帧",
+      "input": "bytes"
+    }
+  ]
+}

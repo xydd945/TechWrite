@@ -8415,6 +8415,10 @@
       } catch (err) { /* 剪贴板不可用不抛 */ }
     });
     head.appendChild(summary);
+    const manage=document.createElement('button');
+    manage.type='button';manage.textContent='管理面板插件';manage.className='plugin-copy';
+    manage.onclick=()=>SF.workbench?.open('lab-extensions');
+    head.appendChild(manage);
     head.appendChild(copy);
     block.appendChild(head);
     if (!list.length) {

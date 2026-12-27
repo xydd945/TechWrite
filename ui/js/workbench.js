@@ -409,7 +409,17 @@
       {sep:true},...tools
     ];
   }
-  SF.workbench={define,materialize,open,closed,provide,extra,context,actions,invoke,preferred,configure,menuItems,topItems,palette,
+  function retitle(id,name) {
+    const view=views.get(id);
+    if(!view||view.title===name)return;
+    view.title=name;
+    if(view.node){
+      view.node.setAttribute('aria-label',name);
+      SF.dock.registerView(view);
+    }
+    refresh();
+  }
+  SF.workbench={define,retitle,materialize,open,closed,provide,extra,context,actions,invoke,preferred,configure,menuItems,topItems,palette,
     header,refresh,status,inspect,follow,lock,locked:id=>locks.has(id),selection:()=>selection,
     views:()=>Array.from(views.values(),v=>({id:v.id,title:v.title,mounted:!!v.mounted})),
     el,btn};

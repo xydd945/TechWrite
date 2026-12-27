@@ -2752,7 +2752,7 @@ window.SF.plugins = (function () {
   var CMD_ID_RE = /^[a-z0-9][a-z0-9._-]{0,47}$/;
   var VERSION_RE = /^\d+\.\d+\.\d+$/;
   var COSTS = ['轻', '中', '重'];
-  var CONTRIB_KEYS = ['commands', 'panels', 'exporters', 'healthRules', 'searchProviders', 'aiProviders'];
+  var CONTRIB_KEYS = ['commands', 'panels', 'exporters', 'healthRules', 'searchProviders', 'aiProviders', 'decoders'];
   var registry = Object.create(null);   /* id -> 内部记录（含 run 函数与面板等贡献） */
   var memStore = {};                    /* SF.settings 不可用时的内存降级 */
 
@@ -2811,6 +2811,7 @@ window.SF.plugins = (function () {
       contributes: {
         commands: rec.contributes.commands.map(function (c) { return { id: c.id, title: c.title }; }),
         panels: rec.contributes.panels.slice(),
+        decoders: cloneValue(rec.contributes.decoders),
         exporters: rec.contributes.exporters.slice(),
         healthRules: rec.contributes.healthRules.slice(),
         searchProviders: rec.contributes.searchProviders.slice(),
@@ -2864,7 +2865,7 @@ window.SF.plugins = (function () {
         if (!isPlainObject(desc.params)) return null;
         params = cloneValue(desc.params);
       }
-      var contributes = { commands: [], panels: [], exporters: [], healthRules: [], searchProviders: [], aiProviders: [] };
+      var contributes = { commands: [], panels: [], exporters: [], healthRules: [], searchProviders: [], aiProviders: [], decoders: [] };
       if (desc.contributes !== undefined) {
         if (!isPlainObject(desc.contributes)) return null;
         var c = desc.contributes;

@@ -1,0 +1,14 @@
+{
+  "name": "digwriter-studio-build",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pack": "node pack.mjs",
+    "check": "tsc --noEmit --target es2022 --lib es2022 --strict ../../sdk/atlas-monitor/main.ts"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2"
+  }
+}

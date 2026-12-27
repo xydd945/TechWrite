@@ -67,6 +67,9 @@ if ($gitTest) {
   node "$PSScriptRoot\git-fixture.cjs" $workspace
   if ($LASTEXITCODE) { throw 'Unable to create nested Git fixture' }
 }
+if($Case -eq 'guidehwsdk'){
+  Copy-Item -LiteralPath (Join-Path $root 'sdk\atlas-monitor\atlas-monitor.dwpanel') -Destination (Join-Path $workspace 'atlas-monitor.dwpanel')
+}
 if ($Case -in 'guidegit','patchbefore','patchcheck','patchmemory') {
   $patchArgs=@()
   if ($Case -ne 'guidegit') { $patchArgs+='--patch' }
