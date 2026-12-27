@@ -70,6 +70,20 @@
     "sha256": "a5d4dec11bebabaaad6755695774a001f2f53f01be415fa058946aa5e70c28ff"
   },
   {
+    "name": "hover-term.webp",
+    "width": 860,
+    "height": 690,
+    "bytes": 50096,
+    "sha256": "64015e65a1271f81661bb84dc4c044d7c5e0066cf6dbbb8afb855fed3e600da8"
+  },
+  {
+    "name": "hover-note.webp",
+    "width": 860,
+    "height": 722,
+    "bytes": 54800,
+    "sha256": "8ff09f5c1a0be815c57e8c8032bbb1d445d17a15700d7caf012678ed003e4add"
+  },
+  {
     "name": "figures.webp",
     "width": 1680,
     "height": 1097,

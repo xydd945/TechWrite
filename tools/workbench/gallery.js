@@ -96,6 +96,32 @@
       await paint();
     };
     const f=cfg.scenario;
+    if(f==='guidehover'){
+      await arrange([222,'files'],[892,'editor'],[326,'kb']);
+      await b.setView('wysiwyg');await stable();
+      const line=$$('#doc p').find(el=>el.textContent.startsWith('采样通道在'));
+      const range=document.createRange();
+      range.setStart(line.firstChild,0);range.setEnd(line.firstChild,4);
+      b.hover.annotations().addFromRange(range,'note','核对复位释放时序，首个有效样本必须与采样计数同步。');
+      b.hover.addTerm({id:'guide-adc',en:'ADC_CLK',zh:'采样时钟',aliases:['ADC clock'],
+        def:'采样通道在时钟上升沿锁存数据。频率为 125 MHz，每个周期 8 ns。',category:'时钟与复位',source:'Atlas · 接口约定'});
+      await stable(620);
+      for(const [owner,selector] of [['term','[data-term-id="guide-adc"]'],['note','mark.annot-note']]){
+        if(owner==='note'){
+          await invoke('bench_measure',{name:'mouseHover',point:[15,12]});
+          SF.applyTheme('workbench-light');await stable(540);
+        }
+        const target=line.querySelector(selector);
+        if(!target)throw Error('Missing '+owner+' source');
+        const r=target.getBoundingClientRect();
+        await invoke('bench_measure',{name:'mouseHover',point:[r.x+r.width/2,r.y+r.height/2]});
+        await wait(()=>SF.info.ownedBy(owner),owner+' preview',3600);await stable();
+        const b=$('#hover-card').getBoundingClientRect();
+        if(!b.height||b.top<r.bottom-1)throw Error('Preview obscures '+owner);
+        await shot('hover-'+owner,{region:[Math.floor(b.x-32),Math.floor(b.y-62),430,Math.ceil(b.height+94)],width:860});
+      }
+      return;
+    }
     if(f==='guideintro'){
       await setup('rtl');
       profile.sample=layout();

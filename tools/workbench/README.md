@@ -395,7 +395,7 @@ node tools/workbench/summarize.cjs pagecount .tmp-workbench/sheetsize.json
 
 ```powershell
 $run='NN'
-$scenes='hero panels pdf animation writing figures regs hdl graph query calc assistant terminals remote largegraph drawing circuit ziro git'.Split(' ')
+$scenes='hero panels pdf animation writing hover figures regs hdl graph query calc assistant terminals remote largegraph drawing circuit ziro git'.Split(' ')
 foreach ($s in $scenes) {
   $label="handbook-$run-$s"
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Case "guide$s" -Profile $label -Label $label -TimeoutSec 90
@@ -579,3 +579,23 @@ python tools/workbench/vcs-live.py --host lab.example.org --user labuser
 |vcs-sim|恢复正常状态，确认旧诊断清空，检查波形别名、采样值、层级名和时间刻度|
 
 [测试记录](../../docs/engineering/bench/vcs.json)保留远端命令退出码和面板端用时。Make 对失败目标可能统一返回 2，与仿真程序原始退出码有别。时间含 SSH 与进程开销，只有单次样本，不代表大型工程的编译速度。
+
+## 悬浮信息窗
+
+在独立的 Tauri WebView2 测试程序里运行以下场景。先按本页开头的步骤准备程序与样例。鼠标输入通过测试窗口的 DevTools 通道发送，不移动桌面光标。测试不读取个人工程，也不会写入系统剪贴板。
+
+```powershell
+foreach ($case in 'hoverpreview','hoverdetails','hovergraph','hoverhdl','hoverreader') {
+  $id = "$case-$(Get-Date -Format yyyyMMddHHmmss)"
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Case $case -Label $id -Profile $id -LiveUi
+}
+node tools/test-hover-info.js
+node tools/test-hover-export.js
+```
+
+[验收数据](../../docs/engineering/bench/hover-preview.json)记录了 Atlas 样例的实测几何与操作。窗口为 1440 × 940 逻辑像素，设备像素比为 1.5。用旧版 `21e2c3b` 的前端和相同的 `hoverbefore` 测试入口对照，取目标矩形与卡片边界的最短距离。术语从 418 降到 10 像素，笔记从 400 降到 10 像素。按 12 步从词条中心移到卡片中心，旧卡片在经过空白区域时收起，更新后可保留阅读。该数据仅代表这份样例和布局。
+
+- `hoverpreview` 还检查 80%、100%、125% 缩放下四角的长内容，标题栏拖动、固定、焦点返回、三个笔记操作、禁用开关、跨页签关闭和迟到的文献请求。
+- `hoverdetails` 使用测试文献和拆行寄存器。核对未渲染寄存器不会因预览而挂载到正文，以及工程相对链接在本地打开。
+- `hovergraph` 在 12,390 节点的样例中连续发送 120 个指针移动事件，检查未停留时详情读取次数为 0，再验证分组展开。这个计数不衡量整张图谱的绘制速度。
+- `hoverhdl` 检查 Ctrl 门控、固定和跳转定义。`hoverreader` 把导出件放在隔离的 iframe 中，验证无持久存储时的交互以及桌面固定内容不会进入导出文件。

@@ -1,0 +1,240 @@
+{
+  "date": "2026-12-27",
+  "fixture": "Atlas, isolated Tauri WebView2 x64, 1440x940, DPR 1.5",
+  "metric": "Minimum distance from rendered source to visible preview, CSS px. Pointer moved from term center to preview center in 12 steps.",
+  "before": {
+    "revision": "21e2c3b",
+    "note": 400,
+    "term": 418,
+    "noteActions": [],
+    "termEntry": false
+  },
+  "after": {
+    "note": 10,
+    "term": 10,
+    "noteActions": [
+      "设为锚点",
+      "设为链接",
+      "编辑笔记"
+    ],
+    "termEntry": true
+  },
+  "tests": [
+    {
+      "scenario": "hoverpreview",
+      "assertions": [
+        "sample note created",
+        "sample term and note rendered",
+        "source proximity and pointer crossing",
+        "pin",
+        "other targets cannot replace pinned content",
+        "native header drag",
+        "pinned outside",
+        "explicit close",
+        "edit opens correct annotation",
+        "note link keeps the quote",
+        "anchor inserts at note",
+        "focus preview with Alt+I",
+        "Esc closes",
+        "inspect the caret without a mouse",
+        "restore editor focus",
+        "disabled kind",
+        "external address",
+        "visible preview with unique ids",
+        "anchor fallback",
+        "stale reference ignored",
+        "theme-aware surface",
+        "tab invalidation"
+      ]
+    },
+    {
+      "scenario": "hovergraph",
+      "assertions": [
+        "graph visible",
+        "overview relations",
+        "focus from preview",
+        "graph visible",
+        "canvas actions",
+        "graph visible",
+        "edge endpoints",
+        "rapid pass skips expensive data reads",
+        "graph visible",
+        "bounded group view",
+        "expand group from preview"
+      ]
+    },
+    {
+      "scenario": "hoverdetails",
+      "assertions": [
+        "pointer can reach 寄存器",
+        "detached register preview",
+        "pointer can reach 地址块",
+        "block summary",
+        "pointer can reach 位域",
+        "full field across split rows",
+        "pointer can reach 文内链接",
+        "broken target disabled",
+        "pointer can reach 文献",
+        "reference detail",
+        "pointer can reach 工程文件",
+        "SV stays local",
+        "file jump dismisses preview"
+      ]
+    },
+    {
+      "scenario": "hoverhdl",
+      "assertions": [
+        "Ctrl opt-in",
+        "hdl visible",
+        "definition shown",
+        "Ctrl release",
+        "hdl visible",
+        "HDL pin survives release",
+        "jump to declaration"
+      ]
+    },
+    {
+      "scenario": "hoverreader",
+      "assertions": [
+        "scrollable body",
+        "card scroll does not close",
+        "pinned keyboard positioning",
+        "pinned survives page scroll",
+        "live content excluded",
+        "offline controls and placement"
+      ]
+    }
+  ],
+  "viewport": {
+    "columns": [
+      "scale",
+      "anchorX",
+      "anchorY",
+      "left",
+      "top",
+      "right",
+      "bottom"
+    ],
+    "bounds": [
+      [
+        1,
+        12,
+        12,
+        10,
+        28,
+        376,
+        538
+      ],
+      [
+        1,
+        1423,
+        25,
+        1064,
+        41,
+        1430,
+        551
+      ],
+      [
+        1,
+        1422,
+        915,
+        1064,
+        395,
+        1430,
+        905
+      ],
+      [
+        1,
+        22,
+        920,
+        10,
+        400,
+        376,
+        910
+      ],
+      [
+        1.25,
+        12,
+        12,
+        12.5,
+        30,
+        470,
+        612.79
+      ],
+      [
+        1.25,
+        1423,
+        25,
+        970,
+        43.75,
+        1427.5,
+        626.54
+      ],
+      [
+        1.25,
+        1422,
+        915,
+        970,
+        320,
+        1427.5,
+        902.79
+      ],
+      [
+        1.25,
+        22,
+        920,
+        12.5,
+        325,
+        470,
+        907.79
+      ],
+      [
+        0.8,
+        12,
+        12,
+        8,
+        26.4,
+        300.79,
+        434.4
+      ],
+      [
+        0.8,
+        1423,
+        25,
+        1139.2,
+        39.2,
+        1431.99,
+        447.2
+      ],
+      [
+        0.8,
+        1422,
+        915,
+        1139.2,
+        499.2,
+        1431.99,
+        907.2
+      ],
+      [
+        0.8,
+        22,
+        920,
+        8,
+        504,
+        300.79,
+        912
+      ]
+    ]
+  },
+  "graphPass": {
+    "pointerEvents": 120,
+    "graphNodes": 12390,
+    "expandedGroupSize": 1032,
+    "detailRequests": 0
+  },
+  "offline": [
+    "term",
+    "link",
+    "note"
+  ]
+}

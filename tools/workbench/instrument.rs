@@ -118,7 +118,7 @@ pub async fn bench_measure(
         "retainers" if env::var_os("DW_BENCH_RETAINERS").is_some() =>
             ("HeapProfiler.takeHeapSnapshot", r#"{"reportProgress":false,"captureNumericValue":false}"#),
         "collect" => ("HeapProfiler.collectGarbage", "{}"),
-        "mousePressed" | "mouseMoved" | "mouseReleased" | "contextPress" | "contextRelease" =>
+        "mousePressed" | "mouseMoved" | "mouseHover" | "mouseReleased" | "contextPress" | "contextRelease" =>
             ("Input.dispatchMouseEvent", "{}"),
         "insert" => ("Input.insertText", r#"{"text":"Y"}"#),
         "dom" => ("Memory.getDOMCounters", "{}"),
@@ -141,10 +141,11 @@ pub async fn bench_measure(
             "contextPress" => ("mousePressed","right",2),
             "contextRelease" => ("mouseReleased","right",0),
             "mouseReleased" => ("mouseReleased","left",0),
+            "mouseHover" => ("mouseMoved","none",0),
             other => (other,"left",1),
         };
         serde_json::json!({"type":event,"x":x,"y":y,"button":button,
-          "buttons":buttons,"clickCount":if name=="mouseMoved"{0}else{1}}).to_string()
+          "buttons":buttons,"clickCount":if event=="mouseMoved"{0}else{1}}).to_string()
     } else if method=="Page.captureScreenshot" {
         let mut config=serde_json::json!({
             "format":format,"fromSurface":true,"captureBeyondViewport":false

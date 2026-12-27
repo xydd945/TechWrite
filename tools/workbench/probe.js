@@ -7161,6 +7161,332 @@
     check(!panel._signalNames().includes('tb.sample'),'closed VCS trace');
   }
 
+  async function hoverPreview(){
+    await SF.bench.setView('wysiwyg');await paint();
+    const stats=out.cards={};
+    const check=(ok,name)=>{if(!ok)throw Error(name);(out.passed||=[]).push(name);};
+    const send=(name,x,y)=>invoke('bench_measure',{name,point:[x,y]});
+    const move=(x,y)=>send('mouseHover',x,y);
+    const center=el=>{const b=el.getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2];};
+    const point=async el=>{await move(...center(el));await paint();};
+    const click=async el=>{const [x,y]=center(el);await move(x,y);await send('mousePressed',x,y);await send('mouseReleased',x,y);await paint();};
+    const card=$('#hover-card'),active=()=>card.classList.contains('is-open');
+    const snapshot=(key,el)=>{
+      const a=el.getBoundingClientRect(),b=card.getBoundingClientRect(),style=getComputedStyle(card);
+      stats[key]={open:active(),distance:Math.round(Math.hypot(Math.max(0,a.left-b.right,b.left-a.right),Math.max(0,a.top-b.bottom,b.top-a.bottom))),
+        actions:$$('#hover-card-actions button').map(n=>n.textContent),bg:style.backgroundColor,
+        box:[b.x,b.y,b.width,b.height].map(Math.round),owner:card.dataset.owner};
+    };
+    await sleep(400);
+    const p=$$('#doc p').find(el=>el.textContent.includes('ADC '));
+    const range=document.createRange();range.setStart(p.firstChild,0);range.setEnd(p.firstChild,3);
+    const id=SF.bench.hover.annotations().addFromRange(range,'note','核对采样沿与时钟约束，确认差分输入建立时间符合设计要求。');
+    check(id,'sample note created');
+    SF.bench.hover.addTerm({id:'lab-lvds',en:'LVDS',zh:'低压差分信号',aliases:['Low-Voltage Differential Signaling'],def:'用一对信号线的电压差传输数据，适合板间高速、低功耗的数字接口。',source:'Atlas · 硬件接口规范',category:'高速接口'});
+    await sleep(450);
+    let term=$('#doc .term-mark[data-term-id="lab-lvds"]'),note=$('#doc mark.annot-note');
+    check(term&&note,'sample term and note rendered');
+    await point(term);await sleep(430);snapshot('term',term);await capture('term');
+    const [tx,ty]=center(term),[cx,cy]=center(card);
+    for(let i=1;i<=12;i++){await move(tx+(cx-tx)*i/12,ty+(cy-ty)*i/12);await sleep(18);}
+    await sleep(400);stats.termEntry=active()&&SF.info.ownedBy('term');
+    await move(6,22);await sleep(500);
+    await point(note);await sleep(430);snapshot('note',note);await capture('note');
+    await move(6,22);await sleep(510);
+    if(cfg.scenario==='hoverbefore')return;
+    check(stats.termEntry && stats.term.distance<=12 && stats.note.distance<=12,'source proximity and pointer crossing');
+    const info=SF.info;
+    const key=(key,props={})=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key,...props}));
+    const opened=async owner=>{await wait(()=>active()&&info.ownedBy(owner),'open '+owner,3500);await sleep(200);};
+    async function shot(name){
+      const b=card.getBoundingClientRect();
+      const x=Math.max(0,Math.floor(b.left-30)),y=Math.max(0,Math.floor(b.top-74));
+      await invoke('bench_measure',{name:'shot-'+name,crop:[x,y,Math.min(innerWidth-x,Math.ceil(b.width+60)),Math.min(innerHeight-y,Math.ceil(b.height+108)),1]});
+    }
+    const within=el=>{
+      const b=el.getBoundingClientRect();
+      return b.width>0 && b.height>0 && b.x>=0 && b.y>=0 && b.right<=innerWidth+1 && b.bottom<=innerHeight+1;
+    };
+    await point(term);await opened('term');
+    await shot('term-card');
+    await click($('#hover-card-pin'));check(info.pinned(),'pin');
+    await point(note);await sleep(380);
+    check(info.ownedBy('term'),'other targets cannot replace pinned content');
+    const [hx,hy]=center($('#hover-card-kind')),a=card.getBoundingClientRect();
+    await send('mousePressed',hx,hy);await send('mouseMoved',hx+140,hy-80);
+    await send('mouseReleased',hx+140,hy-80);await paint();
+    const b=card.getBoundingClientRect();
+    check(Math.abs((b.x-a.x)-140)<3 && Math.abs((b.y-a.y)+80)<3 && within(card),'native header drag');
+    await move(6,22);await sleep(400);check(active(),'pinned outside');
+    await click($('#hover-card-close'));await sleep(170);
+    check(!active() && card.hidden,'explicit close');
+    await point(note);await opened('note');
+    await shot('note-card');
+    await click($('#hover-card [data-action="edit-note"]'));
+    check(!active() && $('#annot-text').value.includes('采样沿'),'edit opens correct annotation');
+    $('#annot-cancel').click();await paint();
+    await move(6,22);await point(note);await opened('note');
+    await click($('#hover-card [data-action="link"]'));
+    check(!$('#link-editor').classList.contains('hidden') && $('#link-text').value==='ADC','note link keeps the quote');
+    $('#link-cancel').click();window.getSelection()?.removeAllRanges();await paint();
+    await move(6,22);await point(note);await opened('note');
+    const anchorCount=$$('#doc .sf-anchor').length;
+    await click($('#hover-card [data-action="anchor"]'));
+    check($$('#doc .sf-anchor').length===anchorCount+1,'anchor inserts at note');
+    await sleep(480);term=$('#doc .term-mark[data-term-id="lab-lvds"]');
+    await move(6,22);await point(term);await opened('term');
+    key('i',{altKey:true});await paint();
+    check(document.activeElement.id==='hover-card-pin','focus preview with Alt+I');
+    key('Escape');check(!active(),'Esc closes');
+    await move(6,22);await sleep(230);
+    $('#doc').focus();window.getSelection().collapse(term.firstChild,1);
+    key('i',{altKey:true});await opened('term');
+    check(document.activeElement.id==='hover-card-pin','inspect the caret without a mouse');
+    key('Escape');await paint();
+    check(!active()&&document.activeElement.id==='doc','restore editor focus');
+    window.getSelection().removeAllRanges();
+    await move(6,22);await sleep(260);
+    SF.tips.setEnabled('term',false);await point(term);await sleep(300);check(!active(),'disabled kind');
+    SF.tips.setEnabled('term',true);
+    const root=$('#doc'),test=document.createElement('div');
+    test.style.cssText='position:fixed;left:31%;top:24%;z-index:200;background:var(--paper);padding:4px;display:flex;gap:14px';
+    test.innerHTML='<a id="ho-ext" href="https://example.invalid/test?id=42">技术手册</a>'+
+      '<a id="ho-ref" href="#ho-image">接口时序</a><span id="ho-cite" class="sf-pandoc-cite" data-cite-raw="[@test]">[1]</span>'+
+      '<a class="sf-anchor sf-static" id="ho-anchor" data-anchor-id="ho-anchor">采样点</a>';
+    const figure=document.createElement('figure');figure.id='ho-image';figure.style.display='none';
+    figure.innerHTML='<svg viewBox="0 0 300 84" xmlns="http://www.w3.org/2000/svg"><path id="ho-path" d="M0 52 H55 V22 H115 V52 H175 V22 H235 V52 H300" fill="none" stroke="currentColor" stroke-width="2"/></svg><figcaption>接收时钟</figcaption>';
+    figure.style.display='';figure.style.position='absolute';figure.style.top='120%';
+    root.append(test,figure);await sleep(250);
+    const ext=$('#ho-ext');
+    await point(ext);await opened('link');await shot('link');
+    check(card.textContent.includes('example.invalid') && !!$('#hover-card [data-action="open"]'),'external address');
+    await point($('#ho-ref'));await wait(()=>card.dataset.type==='figure','figure preview',3000);await sleep(220);
+    check($('#hover-card svg path[id]') && $$('#ho-path').length===1 && $('#hover-card .hc-preview svg')?.getBoundingClientRect().height>30,'visible preview with unique ids');await shot('figure');
+    await point($('#ho-anchor'));await opened('editor');
+    check(card.textContent.includes('采样点') && $('#hover-card [data-action="focus"]'),'anchor fallback');
+    await move(6,22);await sleep(420);
+    let release;const ensure=SF.refs.ensureLoaded;
+    SF.refs.ensureLoaded=()=>new Promise(resolve=>{release=resolve;});
+    await point($('#ho-cite'));await wait(()=>!!release,'pending reference');
+    await point(ext);await opened('link');release();await sleep(380);SF.refs.ensureLoaded=ensure;
+    check(info.ownedBy('link')&&card.textContent.includes('example.invalid'),'stale reference ignored');
+    await move(6,22);await sleep(410);SF.applyTheme('workbench-light');await paint();
+    await point(ext);await opened('link');await shot('light');snapshot('light',ext);
+    check(stats.term.bg!==stats.light.bg,'theme-aware surface');
+    await move(6,22);await sleep(440);test.remove();figure.remove();
+    const boxes=[];
+    for(const zoom of [1,1.25,.8]){
+      document.documentElement.style.zoom=String(zoom);
+      await sleep(330);
+      for(const [x,y] of [[12,12],[innerWidth-17,25],[innerWidth-18,innerHeight-25],[22,innerHeight-20]]){
+        const box={left:x,top:y,width:6,height:6};
+        info.show({kind:'术语',title:'宽度与边界',body:'时钟跨越多个区域。'.repeat(140),owner:'term',anchor:box});
+        await paint();
+        const b=card.getBoundingClientRect();
+        boxes.push([zoom,x,y,b.x,b.y,b.right,b.bottom]);stats.boxes=boxes;
+        check(within(card),'viewport '+zoom+' / '+x+' / '+y+' '+JSON.stringify(boxes.at(-1)));
+        info.hide();
+      }
+    }
+    document.documentElement.style.zoom='';await sleep(350);
+    await move(6,22);await point(term);await opened('term');
+    await click($('#hover-card-pin'));await open('Excerpt.md');await paint();
+    check(!active() && !info.pinned(),'tab invalidation');
+
+  }
+
+  async function hoverEngineering(){
+    const info=SF.info,card=$('#hover-card'),kb=SF.bench.kb;
+    const check=(ok,name)=>{if(!ok)throw Error(name);(out.passed||=[]).push(name);};
+    const move=(x,y)=>invoke('bench_measure',{name:'mouseHover',point:[x,y]});
+    async function visible(owner){
+      await wait(()=>info.ownedBy(owner),'hover '+owner,3200);await sleep(220);
+      const b=card.getBoundingClientRect();
+      check(b.width>0&&b.height>0&&b.right<=innerWidth+1&&b.bottom<=innerHeight+1&&b.left>=0&&b.top>=0,owner+' visible');
+    }
+    async function shot(name){
+      const b=card.getBoundingClientRect(),x=Math.max(0,Math.floor(b.left-70)),y=Math.max(0,Math.floor(b.top-70));
+      await invoke('bench_measure',{name:'shot-'+name,crop:[x,y,Math.min(innerWidth-x,Math.ceil(b.width+140)),Math.min(innerHeight-y,Math.ceil(b.height+110)),1]});
+    }
+    if(cfg.scenario==='hoverhdl'){
+      await open('capture.sv');await sleep(900);
+      const source=$('#code-source');
+      const word='adc_data',offset=source.value.lastIndexOf(word);
+      await wait(()=>source.editor&&!!SF.slang._hoverHtml(word),'source declaration',22000);
+      const rect=source.editor.coordsAtPos(offset+3);
+      out.symbol={word,rect:{x:rect?.left,y:rect?.top}};
+      await move(rect.left,rect.top+5);await sleep(460);
+      check(!info.ownedBy('hdl'),'Ctrl opt-in');
+      const mod=down=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{key:'Control',ctrlKey:down}));
+      mod(true);await visible('hdl');await shot('hdl');
+      check(card.textContent.includes(word)&&$('#hover-card [data-action="go-definition"]'),'definition shown');
+      mod(false);check(!info.ownedBy('hdl'),'Ctrl release');
+      mod(true);await visible('hdl');
+      $('#hover-card-pin').click();mod(false);check(info.pinned()&&info.ownedBy('hdl'),'HDL pin survives release');
+      $('#hover-card [data-action="go-definition"]').click();await paint();
+      check(!info.pinned() && !info.ownedBy('hdl') && source.selectionStart<offset,'jump to declaration');
+      return;
+    }
+    const lens=()=>kb.explorer.inspect().projection;
+    SF.dock.openPanel('kb');await SF.bench.setView('wysiwyg');await paint();
+    SF.dock.toggleGroupMax('kb');await sleep(640);
+    const hit=async c=>{
+      const r=$('.ge-canvas').getBoundingClientRect();
+      await move(r.left+c.sx,r.top+c.sy);
+    };
+    await wait(()=>lens()?.cells?.length>=5,'Atlas nodes');
+    const cell=lens().cells.find(c=>c.node.type==='heading'&&c.node.links.length>1);
+    await hit(cell);await visible('graph');await shot('overview');
+    check(card.querySelectorAll('.hc-row').length>0 && !$('.ge-canvas').title,'overview relations');
+    $('#hover-card [data-action="focus"]').click();await sleep(330);
+    check(kb.explorer.inspect().chosen===cell.node.id,'focus from preview');
+    await move(20,20);info.hide();
+    $('.ge-tabs [data-mode="full"]').click();await sleep(760);
+    const node=kb.debugState().nodes.find(n=>n.type==='heading' && n.links>1);
+    const rect=$('#kb-canvas').getBoundingClientRect();
+    await move(rect.left+node.screen.x,rect.top+node.screen.y);await visible('graph');await shot('canvas');
+    check(card.textContent.includes('节点') && card.querySelector('[data-action="locate"]'),'canvas actions');
+    info.hide();await move(30,18);await sleep(310);
+    const edge=kb.debugState().edges.find(e=>e.tree&&e.pts?.length>6);
+    const pt=edge.pts[Math.floor(edge.pts.length*.52)];
+    await move(rect.left+pt.x,rect.top+pt.y);await visible('graph');
+    check(card.dataset.type==='edge' && card.querySelectorAll('.hc-row').length===2,'edge endpoints');
+    await shot('edge');info.hide();await move(30,18);
+    $('.ge-tabs [data-mode="lens"]').click();
+    await open('Chassis.md');await wait(()=>kb.perfStats().nodes>12000,'large graph',45000);await sleep(650);
+    const group=lens().cells.find(c=>c.rows.length>5);
+    const count=group.rows.length;
+    const old=kb.getNodeDetails;
+    let reads=0;
+    kb.getNodeDetails=function(...args){reads++;return old.apply(this,args);};
+    const surface=$('.ge-canvas'),bounds=surface.getBoundingClientRect();
+    for(let i=0;i<120;i++){
+      const c=lens().cells[i%lens().cells.length];
+      surface.dispatchEvent(new PointerEvent('pointermove',{clientX:bounds.left+c.sx,clientY:bounds.top+c.sy,bubbles:true}));
+    }
+    surface.dispatchEvent(new PointerEvent('pointerleave'));
+    await sleep(420);
+    check(!info.ownedBy('graph')&&reads===0,'rapid pass skips expensive data reads');
+    await hit(group);await visible('graph');await shot('cluster');
+    check(card.dataset.type==='group' && card.querySelectorAll('.hc-row').length===5,'bounded group view');
+    $('#hover-card [data-action="expand"]').click();await paint();
+    check(kb.explorer.inspect().location.length===1 && lens().size===count,'expand group from preview');
+    kb.getNodeDetails=old;
+    out.large={nodes:kb.perfStats().nodes,count,reads};
+  }
+
+  async function hoverDetails(){
+    const check=(ok,name)=>{if(!ok)throw Error(name);(out.passed||=[]).push(name);};
+    await SF.bench.setView('wysiwyg');await paint();await sleep(410);
+    const card=$('#hover-card'),info=SF.info;
+    const move=(x,y)=>invoke('bench_measure',{name:'mouseHover',point:[x,y]});
+    async function enter(node,owner,kind){
+      const b=node.getBoundingClientRect();
+      const x=b.left+b.width/2,y=b.top+b.height/2;
+      // Approach through the margin if the previous preview covers the next mark.
+      if(card.contains(document.elementFromPoint(x,y))){await move(8,18);await sleep(475);}
+      check(node.contains(document.elementFromPoint(x,y)),'pointer can reach '+kind);
+      await move(x,y);
+      await wait(()=>info.ownedBy(owner) && $('#hover-card-kind').textContent===kind,'open '+kind,2300);
+      await sleep(220);
+    }
+    const shot=async name=>{
+      const b=card.getBoundingClientRect(),x=Math.max(0,Math.floor(b.x-28)),y=Math.max(0,Math.floor(b.y-58));
+      await invoke('bench_measure',{name:'shot-'+name,crop:[x,y,Math.min(innerWidth-x,Math.ceil(b.width+56)),Math.min(innerHeight-y,Math.ceil(b.height+123)),1]});
+    };
+    const fields=[
+      {bits:'31:12',name:'THRESHOLD',reset:'0x020',access:'RW',description:'达到阈值后触发采集请求。',enums:{0:'Disabled',1:'Enabled'}},
+      {bits:'5:4',name:'MODE',access:'RW',reset:'0x1',description:'数字滤波模式'},
+      {bits:'0',name:'RUN',access:'RW',reset:'0',description:'开始采样'}
+    ];
+    const register={name:'ADC_CTRL',fields,width:32,offset:'0x14',access:'RW',reset:'0x10',description:'配置采样阈值与滤波模式。'};
+    const fig=SF.regmap.renderFigure({name:'ADC0',base:'0x40000000',tables:[{name:'采样控制',registers:[register]}]},{windowed:true});
+    fig.hidden=true;
+    const slot=fig.querySelector('.regmap-slot'),host=document.createElement('div');
+    host.style.cssText='position:fixed;left:25%;top:25%;z-index:202;background:var(--paper);padding:14px;width:610px';
+    host.innerHTML='<div style="display:flex;gap:16px;align-items:center"><a id="hc-reg" href="#'+slot.id+'">ADC_CTRL</a><a id="hc-block" href="#'+fig.querySelector('section').id+'">地址块</a><a id="hc-file" href="capture.sv">capture.sv</a><span id="hc-ref" class="sf-pandoc-cite" data-cite-raw="[@ctrl]">[1]</span><a href="#no-such-anchor" id="hc-bad">断链</a></div>';
+    host.append(SF.regmap.renderRegisterGraphic(register,{splitBits:16}));
+    $('#doc').append(host,fig);await paint();await sleep(260);
+    await enter($('#hc-reg'),'link','寄存器');
+    check(card.textContent.includes('THRESHOLD')&&!slot.childElementCount,'detached register preview');await shot('register');
+    await enter($('#hc-block'),'link','地址块');
+    check(card.textContent.includes('采样控制')&&!card.querySelector('.regmap-fields'),'block summary');
+    await enter(host.querySelector('.regmap-seg[data-reg-field="0"]'),'register','位域');
+    check(card.textContent.includes('THRESHOLD')&&card.textContent.includes('Enabled')&&card.textContent.includes('0x020'),'full field across split rows');
+    await shot('field');
+    await enter($('#hc-bad'),'link','文内链接');
+    check(card.dataset.type==='missing' && !card.querySelector('[data-action="jump"]'),'broken target disabled');
+    const old={};
+    for(const k of ['ensureLoaded','itemByKey','authorText','itemYear','itemTitle'])old[k]=SF.refs[k];
+    Object.assign(SF.refs,{ensureLoaded:async()=>{},itemByKey:()=>({publisher:'Atlas Lab',DOI:'10.0000/example'}),authorText:()=>'设计验证组',itemYear:()=>'2026',itemTitle:()=>'时钟域交叉与异步 FIFO 设计检查'});
+    await enter($('#hc-ref'),'cite','文献');
+    check(card.textContent.includes('FIFO')&&card.textContent.includes('10.0000/example'),'reference detail');
+    await shot('citation');
+    Object.assign(SF.refs,old);
+    await enter($('#hc-file'),'link','工程文件');
+    check(card.querySelector('[data-action="open-file"]')&&!card.querySelector('[data-action="open"]'),'SV stays local');
+    await shot('file');
+    $('#hover-card [data-action="open-file"]').click();
+    await wait(()=>SF.bench.current.path.endsWith('capture.sv'),'open project file',5000);
+    check(!card.classList.contains('is-open'),'file jump dismisses preview');
+  }
+
+  async function hoverReader(){
+    const info=SF.info,card=$('#hover-card');
+    const check=(ok,name)=>{if(!ok)throw Error(name);(out.passed||=[]).push(name);};
+    const press=(key,extra={})=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,...extra}));
+    const anchor={left:140,top:124,width:40,height:18};
+    const text='Atlas 评审记录\n'.repeat(180);
+    info.show({kind:'笔记',title:'Private preview marker',body:text,owner:'note',anchor});
+    await paint();
+    const content=card.querySelector('.hover-card-scroll');
+    check(content.clientHeight>100&&content.scrollHeight>content.clientHeight,'scrollable body');
+    content.scrollTop=480;await paint();
+    check(info.ownedBy('note')&&content.scrollTop>0,'card scroll does not close');
+    press('i',{altKey:true});press('Enter');
+    if(!info.pinned())$('#hover-card-pin').click();
+    const before=card.getBoundingClientRect();
+    press('ArrowRight',{altKey:true});await paint();
+    check(Math.abs(card.getBoundingClientRect().x-before.x-10)<1,'pinned keyboard positioning');
+    document.dispatchEvent(new Event('scroll'));await paint();
+    check(info.pinned(),'pinned survives page scroll');
+    const style=async name=>(await fetch('css/'+name+'.css')).text();
+    const page=await SF.exporter.buildHtml({
+      title:'Atlas offline',html:'<p>Clock path</p><p><span class="term-mark" data-term-tip="PLL&#10;Clock reference">PLL</span></p><a href="#clock">Clock link</a><h2 id="clock">Clock setup</h2>',
+      annotations:[{id:'trial',path:[0],start:0,end:5,quote:'Clock',type:'note',note:'Timing note'}],
+      docCss:await style('doc-theme')+'\n'+await style('vscode-themes'),
+      hoverCss:await style('hover-info'),inlineImages:false
+    });
+    check(!page.includes('Private preview marker')&&!page.includes('Atlas 评审记录'),'live content excluded');
+    info.hide();
+    // Exercise a restricted origin with storage disabled, no host API and
+    // no external scripts. Receive only a small report from this frame.
+    const frame=document.createElement('iframe');
+    frame.sandbox='allow-scripts';
+    frame.style.cssText='position:fixed;left:0;top:0;z-index:42;width:900px;height:600px';
+    const callback=e=>{if(e.source===frame.contentWindow&&e.data?.readback)out.reader=e.data.readback;};
+    window.addEventListener('message',callback);
+    frame.srcdoc=page.replace('</body>',()=>'<script>('+readerCheck.toString()+')()</'+'script></body>');
+    document.body.append(frame);
+    try{
+      await wait(()=>!!out.reader,'offline reader',7500);
+      check(out.reader.join(',')==='term,link,note','offline controls and placement');
+    }finally{frame.remove();window.removeEventListener('message',callback);}
+    async function readerCheck(){
+      const found=[];
+      for(const selector of ['.term-mark','article a[href]','article mark.annot']){
+        const el=document.querySelector(selector);
+        if(!el)continue;
+        el.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));
+        await new Promise(r=>setTimeout(r,360));
+        const card=document.querySelector('#hover-card'),b=card.getBoundingClientRect();
+        if(card.classList.contains('is-open')&&b.width>200&&b.right<innerWidth&&b.bottom<innerHeight)found.push(card.dataset.owner);
+        document.querySelector('#hover-card-close').click();
+      }
+      parent.postMessage({readback:found},'*');
+    }
+  }
+
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -7329,6 +7655,10 @@
       case 'ideflow': return ideBuild();
       case 'studio': return studio();
       case 'vcsflow': return vcsFlow();
+      case 'hoverpreview': case 'hoverbefore': return hoverPreview();
+      case 'hoverhdl': case 'hovergraph': return hoverEngineering();
+      case 'hoverdetails': return hoverDetails();
+      case 'hoverreader': return hoverReader();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

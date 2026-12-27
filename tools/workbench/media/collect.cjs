@@ -13,6 +13,7 @@ const captureSet={
   pdf:['pdf','pdf-correct'],
   animation:Array.from({length:6},(_,i)=>'scene-'+i),
   writing:['writing'],
+  hover:['hover-term','hover-note'],
   figures:['figures'],
   regs:['registers','map','register-fields'],
   hdl:['hdl','hdl-design','netlist','hdl-wave'],

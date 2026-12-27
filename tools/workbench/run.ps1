@@ -124,8 +124,8 @@ if ($Case -like 'graphswitch*') {
   node "$PSScriptRoot\graph-switch.cjs" $workspace $Case
   if ($LASTEXITCODE) { throw 'Graph switch fixture failed' }
 }
-if ($Case -in 'sashsweep','sashprofile','guidelargegraph','graphstress','graphwide','graphlite','graphui','graphlocation','graphmodes','graphdamage','graphdetail','graphphysics','graphmedium','graphtrace','gallery') {
-  node "$PSScriptRoot\graph-fixture.cjs" $workspace $(if ($Case -in 'sashsweep','sashprofile','graphwide','graphtrace') { '--wide' } elseif ($Case -in 'graphui','graphlocation') { '--picker' } elseif ($Case -eq 'graphdamage') { '--damage' })
+if ($Case -in 'hovergraph','sashsweep','sashprofile','guidelargegraph','graphstress','graphwide','graphlite','graphui','graphlocation','graphmodes','graphdamage','graphdetail','graphphysics','graphmedium','graphtrace','gallery') {
+  node "$PSScriptRoot\graph-fixture.cjs" $workspace $(if ($Case -in 'hovergraph','sashsweep','sashprofile','graphwide','graphtrace') { '--wide' } elseif ($Case -in 'graphui','graphlocation') { '--picker' } elseif ($Case -eq 'graphdamage') { '--damage' })
   if ($LASTEXITCODE) { throw 'Graph fixture failed' }
 }
 if ($Case -in 'terminal','termsplit','termflow','termsoak','gallery') { Copy-Item -LiteralPath "$PSScriptRoot\terminal-fixture.cjs" -Destination "$workspace\Lab.cjs" }
