@@ -1,0 +1,318 @@
+use dw_wave::{
+    CacheMode, Fetch, Policy, ReadKind, RequestId, SignalId, Stage, Tick, Trace, TraceSource,
+};
+use std::fs;
+use std::io::{Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{atomic::AtomicBool, Arc};
+
+fn flag() -> Arc<AtomicBool> {
+    Arc::new(AtomicBool::new(false))
+}
+fn base() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
+}
+struct Temp(PathBuf);
+impl Temp {
+    fn create() -> Self {
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = base().join(".tmp-workbench").join("wave-tests");
+        fs::create_dir_all(&root).unwrap();
+        let dir = root.join(format!("dw-wave-{}-{seed}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        Temp(dir)
+    }
+    fn file(&self) -> PathBuf {
+        self.0.join("dut.vcd")
+    }
+    fn disk(&self) -> Policy {
+        Policy {
+            directory: self.0.join("cache"),
+            mode: CacheMode::Disk,
+            reserve_bytes: 28u64 << 30,
+            memory_bytes: 2 * 1024 * 1024,
+            disk_bytes: 32 * 1024 * 1024,
+        }
+    }
+}
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+fn fixture(file: &Path, n: usize) {
+    let mut out = std::io::BufWriter::new(fs::File::create(file).unwrap());
+    write!(out,"$timescale 1ns $end\n$scope module dut $end\n$var wire 1 c clk $end\n$var wire 1 c clk_alias $end\n$var wire 12 d data [11:0] $end\n$upscope $end\n$enddefinitions $end\n").unwrap();
+    for i in 0..n {
+        writeln!(out, "#{i}\n{}c", i & 1).unwrap();
+        if i % 11 == 0 {
+            writeln!(out, "b{:012b} d", (i * 13) & 4095).unwrap();
+        }
+    }
+    out.flush().unwrap();
+}
+fn scan(path: &Path, policy: Policy) -> Arc<Trace> {
+    let s = Trace::open(path, policy, flag()).unwrap();
+    s.scan(|_| {}).unwrap();
+    s
+}
+fn id(s: &Trace, name: &str) -> SignalId {
+    s.catalog()
+        .signals
+        .iter()
+        .find(|x| x.name == name)
+        .unwrap_or_else(|| panic!("{name} missing"))
+        .id
+}
+fn range(s: &Trace, n: &str, a: u64, b: u64) -> Vec<(u64, String)> {
+    let q = Fetch::exact(vec![id(s, n)], a, b);
+    let data = s.query(&q).unwrap();
+    let l = &data.signals[0];
+    l.at.iter()
+        .enumerate()
+        .map(|(i, t)| (*t, l.value(i).unwrap().text(l.bits)))
+        .collect()
+}
+#[test]
+fn vcd_orders_delta_cycles_and_exact_u64_time() {
+    let path = base().join("tools/workbench/trace-edge.vcd");
+    let src = scan(&path, Policy::default());
+    assert_eq!(src.progress().last, "9007199254740995");
+    assert_eq!(src.catalog().signals.len(), 4);
+    let changes = range(&src, "dut.clk", 3, 4);
+    assert_eq!(changes, [(0, "0".into()), (4, "1".into()), (4, "0".into())]);
+    assert_eq!(changes, range(&src, "dut.other_clock", 3, 4));
+    let flags = range(&src, "dut.flags", 4, 9007199254740995);
+    assert_eq!(flags[0].1, "xxz1");
+    assert_eq!(flags[2].1, "zzzz");
+    assert_eq!(flags.last().unwrap().1, "x0z1");
+    assert_eq!(flags[3].0 + 1, flags[4].0);
+    let q = Fetch::exact(
+        vec![id(&src, "dut.clk")],
+        9007199254740992,
+        9007199254740993,
+    );
+    let data = src.query(&q).unwrap().encode(123).0;
+    assert_eq!(&data[..4], b"DWV3");
+    assert_eq!(
+        u64::from_le_bytes(data[24..32].try_into().unwrap()),
+        9007199254740993
+    );
+}
+#[test]
+fn verilator_fst_and_vcd_agree_on_inputs_and_clocks() {
+    let dir = base().join("docs/example/Protocols");
+    let vcd = scan(&dir.join("capture.vcd"), Policy::default());
+    let fst = scan(&dir.join("capture.fst"), Policy::default());
+    assert_eq!(vcd.catalog().seconds, fst.catalog().seconds);
+    for s in [&vcd, &fst] {
+        assert_eq!(s.progress().last, "405");
+        assert_eq!(s.catalog().signals.len(), 102);
+    }
+    for name in [
+        "tb_capture.adc_clk",
+        "tb_capture.csr_wr",
+        "tb_capture.csr_addr",
+        "tb_capture.csr_wdata",
+        "tb_capture.u_dllp.data",
+        "tb_capture.u_tlp.data",
+        "tb_capture.u_usb.last",
+        "tb_capture.u_jesd.valid",
+    ] {
+        let a = range(&vcd, name, 0, 405);
+        let b = range(&fst, name, 0, 405);
+        assert_eq!(a, b, "{name}");
+    }
+    fst.purge_memory();
+    let w = range(&fst, "tb_capture.csr_wdata", 120, 120);
+    assert_eq!(w[0].1, "00000000000000000000000000000101");
+}
+#[test]
+fn segment_ready_allows_early_cursor_and_cancellation() {
+    let dir = Temp::create();
+    fixture(&dir.file(), 80000);
+    let src = Trace::open(&dir.file(), dir.disk(), flag()).unwrap();
+    let mut seen = false;
+    let result = src.scan(|status| {
+        if status.stage == Stage::Ready {
+            assert!(status.processed > 0 && status.processed < status.total);
+            assert_eq!(range(&src, "dut.clk", 2, 4).last().unwrap().0, 4);
+            assert!(src
+                .query(&Fetch::exact(vec![SignalId(0)], 0, 79999))
+                .is_err());
+            src.cancel();
+            seen = true;
+        }
+    });
+    assert_eq!(result.unwrap_err(), dw_wave::CANCELLED);
+    assert!(seen);
+    assert_eq!(src.progress().stage, Stage::Cancelled);
+    assert_eq!(dw_wave::cache_usage(&dir.disk().directory).files, 0);
+}
+#[test]
+fn random_intervals_preceding_values_and_revision_priority() {
+    let dir = Temp::create();
+    fixture(&dir.file(), 250000);
+    let src = scan(&dir.file(), Policy::default());
+    assert!(src.progress().pages > 2);
+    let mut seed = 884413u32;
+    for _ in 0..160 {
+        seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
+        let a = u64::from(seed) % 249000;
+        let b = a + u64::from(seed % 997);
+        let out = range(&src, "dut.data", a, b);
+        let first = if a % 11 == 0 && a >= 11 {
+            a - 11
+        } else {
+            a - a % 11
+        };
+        let reference: Vec<_> = (first..=b)
+            .step_by(11)
+            .map(|t| (t, format!("{:012b}", (t * 13) & 4095)))
+            .collect();
+        assert_eq!(out, reference, "{a} to {b}");
+    }
+    let mut query = Fetch::exact(vec![SignalId(0)], 0, 249999);
+    query.mode = ReadKind::View;
+    query.pixels = 300;
+    query.request = RequestId(9);
+    let data = src.query(&query).unwrap();
+    assert!(data.signals[0].at.len() < 2000);
+    assert_eq!(data.signals[0].total, 250000);
+    query.request = RequestId(8);
+    assert_eq!(src.query(&query).unwrap_err(), dw_wave::STALE);
+    query.mode = ReadKind::Value;
+    query.from = Tick(12545);
+    assert_eq!(
+        src.query(&query).unwrap().signals[0]
+            .value(0)
+            .unwrap()
+            .text(1),
+        "1"
+    );
+}
+#[test]
+fn warm_reopen_corruption_disk_budget_and_raw_integrity() {
+    let dir = Temp::create();
+    fixture(&dir.file(), 95000);
+    let path = dir.file();
+    let before = fs::read(&path).unwrap();
+    let policy = dir.disk();
+    let disk = policy.directory.clone();
+    let first = scan(&path, policy.clone());
+    assert!(!first.progress().reused);
+    if fs2::available_space(&dir.0).unwrap() < policy.reserve_bytes + (32 << 20) {
+        return;
+    }
+    assert_eq!(dw_wave::cache_usage(&disk).files, 1);
+    let expected = range(&first, "dut.data", 40999, 41301);
+    first.purge_memory();
+    assert_eq!(expected, range(&first, "dut.data", 40999, 41301));
+    let cache = disk.join(format!("{}.dwidx", first.version()));
+    drop(first);
+    let warm = scan(&path, policy.clone());
+    assert!(warm.progress().reused);
+    assert_eq!(expected, range(&warm, "dut.data", 40999, 41301));
+    drop(warm);
+    let mut handle = fs::OpenOptions::new().write(true).open(&cache).unwrap();
+    handle.seek(SeekFrom::Start(72)).unwrap();
+    handle.write_all(&[0; 4]).unwrap();
+    drop(handle);
+    let repaired = scan(&path, policy.clone());
+    assert!(!repaired.progress().reused);
+    assert_eq!(expected, range(&repaired, "dut.data", 40999, 41301));
+    drop(repaired);
+    fs::write(disk.join("retain.txt"), "unrelated").unwrap();
+    dw_wave::clear_cache(&disk).unwrap();
+    assert!(disk.join("retain.txt").is_file());
+    let low = scan(
+        &path,
+        Policy {
+            reserve_bytes: u64::MAX,
+            memory_bytes: 32,
+            ..policy.clone()
+        },
+    );
+    assert_eq!(low.progress().resident_bytes, 0);
+    assert_eq!(expected, range(&low, "dut.data", 40999, 41301));
+    assert_eq!(dw_wave::cache_usage(&disk).bytes, 0);
+    assert_eq!(fs::read(&path).unwrap(), before);
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_len(901)
+        .unwrap();
+    assert_eq!(
+        low.query(&Fetch::exact(vec![SignalId(0)], 3, 4))
+            .unwrap_err(),
+        dw_wave::CHANGED
+    );
+}
+#[test]
+fn reject_bad_and_decreasing_events() {
+    let dir = Temp::create();
+    for body in [
+        "#7\n1!\n#6\n0!\n",
+        "b101",
+        "bad VCD\n",
+        "b??? !\n",
+        "#18446744073709551616\n",
+    ] {
+        fs::write(
+            dir.file(),
+            format!("$var wire 4 ! x $end\n$enddefinitions $end\n{body}"),
+        )
+        .unwrap();
+        let reader = Trace::open(&dir.file(), Policy::default(), flag()).unwrap();
+        assert!(reader.scan(|_| {}).is_err(), "{body}");
+    }
+}
+
+#[test]
+fn edits_cover_aliases_cross_pages_and_restore_sparse_values() {
+    use dw_wave::{Action, Edit};
+    let dir = Temp::create();
+    fixture(&dir.file(), 150000);
+    let src = scan(&dir.file(), Policy::default());
+    assert_eq!(src.sample_time(99999).unwrap(), Tick(99999));
+    assert_eq!(src.sample_index(Tick(125001)).unwrap(), 125001);
+    let signal = id(&src, "dut.data");
+    let initial = src.query(&Fetch::exact(vec![signal], 20, 30)).unwrap();
+    let patch = |name: &str, a, b| {
+        Action::Write(Edit {
+            signal: id(&src, name),
+            first: a,
+            last: b,
+            values: vec!["x".into(), "z".into()],
+        })
+    };
+    src.edit(0, patch("dut.data", 18, 25)).unwrap();
+    assert!(src.edit(0, Action::Undo).is_err());
+    let edited = src.query(&Fetch::exact(vec![signal], 20, 30)).unwrap();
+    assert_eq!(
+        edited.signals[0].at_time(25).unwrap().text(12),
+        "z".repeat(12)
+    );
+    assert_eq!(
+        edited.signals[0].at_time(26),
+        initial.signals[0].at_time(26)
+    );
+    src.edit(1, Action::Undo).unwrap();
+    assert_eq!(
+        src.query(&Fetch::exact(vec![signal], 20, 30))
+            .unwrap()
+            .signals[0]
+            .at,
+        initial.signals[0].at
+    );
+    src.edit(2, Action::Redo).unwrap();
+    src.edit(3, patch("dut.clk", 0, 145000)).unwrap();
+    let rows = range(&src, "dut.clk_alias", 65000, 65010);
+    assert_eq!(rows.last().unwrap(), &(65010, "x".into()));
+    let seq = range(&src, "dut.clk_alias", 145000, 145002);
+    assert_eq!(seq.last().unwrap(), &(145002, "0".into()));
+}
