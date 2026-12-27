@@ -66,6 +66,10 @@
     if(t.busy){t.dirty=true;return;}
     const controller=t.controller=new AbortController(),owner=session;
     t.busy=true;t.error='';state();
+    const task=SF.jobs?.start({title:'协议解码',stage:t.title,file:t.spec.instance,owner:'track.'+t.uid,panel:'lab-transactions',
+      cancel:()=>{controller.abort();if(tracks.get(t.id)===t){t.busy=false;t.paused=true;refresh();}},
+      retry:()=>{if(tracks.get(t.id)===t)return compute(t);}});
+    t.paused=false;
     try{
       const raw=source.snapshot(Object.values(t.spec.mapping));
       const rows=await api.decode(raw,t.spec,controller.signal);
@@ -78,11 +82,12 @@
           throw Error('波形解码器必须按时间返回有效的起止刻度');
         times[i]=last=r.start;ends[i]=Math.max(r.end,ends[i-1]??0);
       }
-      t.rows=rows;t.starts=times;t.ends=ends;
+      t.rows=rows;t.starts=times;t.ends=ends;task?.done();
     }catch(e){
-      if(!controller.signal.aborted){t.error=reason(e);t.rows=[];t.starts=t.ends=[];}
+      if(!controller.signal.aborted){task?.fail(e);t.error=reason(e);t.rows=[];t.starts=t.ends=[];}
     }finally{
-      t.busy=false;
+      if(controller.signal.aborted)task?.invalidate('轨道已关闭');
+      if(t.controller===controller)t.busy=false;
       if(owner===session&&!controller.signal.aborted){
         if(presentation?.t===t&&!t.rows[presentation.i])presentation=null;
         if(choice?.t===t&&!t.rows[choice.i])choice=null;
@@ -110,7 +115,7 @@
     const owner=session;
     timer=setTimeout(()=>{
       timer=0;
-      if(owner===session)for(const t of tracks.values())compute(t);
+      if(owner===session)for(const t of tracks.values())if(!t.paused)compute(t);
     },140);
   }
   function clear(){

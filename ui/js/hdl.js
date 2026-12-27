@@ -549,6 +549,7 @@ window.SF.hdl = (function () {
   }
   function toIndex(t){return wave.trace?Math.max(0,SF.vcd.index(wave.trace.times,t)):Math.floor(t);}
   function liveWave(redraw=true){
+    SF.jobs?.release('hdl.vcd');
     traceWorker?.terminate();traceWorker=null;
     if($('trace-state'))$('trace-state').textContent='';
     if(!storedLive)return;
@@ -603,6 +604,7 @@ window.SF.hdl = (function () {
       if(data.to>times.at(-1))times.push(data.to);
       data={...data,times:Float64Array.from(times)};
     }
+    if(traceWorker)SF.jobs?.release('hdl.vcd');
     traceWorker?.terminate();traceWorker=null;
     stopSim();closeWaveMenu();
     if(!storedLive)storedLive={...wave};
@@ -654,19 +656,28 @@ window.SF.hdl = (function () {
 
   function importVcd(file){
     if(!file)return;
+    SF.jobs?.release('hdl.vcd');
     traceWorker?.terminate();
     const job=traceWorker=new Worker('js/hdl-vcd.js');
     const notice=$('trace-state');
+    const task=SF.jobs?.start({title:'波形读取',stage:'VCD',owner:'hdl.vcd',panel:'hdl',
+      file:file.name,version:file.lastModified,processed:0,total:file.size,unit:'bytes',
+      retry:()=>importVcd(file),locate:()=>{SF.dock.revealPanel('hdl');show('wave');},
+      cancel(){
+        job.terminate();
+        if(traceWorker===job){traceWorker=null;notice.textContent=wave.trace?.name||'';}
+      }});
     notice.textContent='正在读取 '+file.name;
-    function fail(message){job.terminate();if(job===traceWorker){traceWorker=null;notice.textContent=message;}}
+    function fail(message){job.terminate();if(job===traceWorker){traceWorker=null;notice.textContent=message;task?.fail(message);}}
     job.onerror=()=>fail('无法读取 VCD');
     job.onmessage=e=>{
       if(traceWorker!==job)return;
       const data=e.data;
+      if(data.phase){task?.update({processed:data.bytes,stage:data.phase});return;}
       if(data.error){fail(data.error);return;}
       job.terminate();traceWorker=null;
       data.name=file.name;data.origin='vcd';
-      try{setRecording(data);}catch(err){notice.textContent=err.message||String(err);}
+      try{setRecording(data);task?.done();}catch(err){notice.textContent=err.message||String(err);task?.fail(err);}
     };
     job.postMessage(file);
   }

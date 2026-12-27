@@ -20,11 +20,18 @@
       previous=ok?task.files:new Map();
       if (!ok) error=error||new Error(reply.error||'分析失败');
     }
+    if(task.progress){
+      if(error?.name==='AbortError')task.progress.invalidate('综合取消');
+      else if(error||!reply?.ok)task.progress.fail(error||reply?.error||'综合失败');
+      else task.progress.done();
+    }
     if (error) task.reject(error); else task.resolve(reply);
     pump();
   }
 
   function start(task) {
+    if(task.kind==='synth')task.progress=SF.jobs?.start({title:'HDL 综合',stage:'生成网表',panel:'hdl',
+      owner:'hdl.synthesis',version:task.data.id,cancel:()=>{if(active===task)cancel('synth');}});
     if (!worker) {
       const instance=new Worker('js/hdl-synth.worker.js',{type:'module'});
       SF.inputBridge?.attach(instance);
@@ -84,8 +91,8 @@
   function dispose() {
     for (const task of queue.values()) task.reject(cancelled());
     queue.clear();
-    active?.reject(cancelled());
-    active=null;
+    const previousTask=active;active=null;
+    previousTask?.progress?.invalidate();previousTask?.reject(cancelled());
     drop();
   }
 

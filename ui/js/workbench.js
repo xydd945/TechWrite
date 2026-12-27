@@ -33,7 +33,8 @@
       statusEl=el('button','wb-status');statusEl.type='button';statusEl.id='wb-status';
       statusEl.setAttribute('role','status');
       statusEl.onclick=()=>open('lab-properties');
-      document.getElementById('tabbar')?.insertBefore(statusEl,document.getElementById('tb-winctl'));
+      const footer=document.getElementById('studio-foot');
+      if(footer)footer.prepend(statusEl);else document.getElementById('tabbar')?.insertBefore(statusEl,document.getElementById('tb-winctl'));
     }
     statusEl.textContent=text||'';statusEl.title=text||'';statusEl.hidden=!text;
   }

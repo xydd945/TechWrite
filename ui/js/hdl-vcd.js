@@ -214,8 +214,17 @@
   else if(root.document)root.SF.vcd=api;
   else root.onmessage=async e=>{
     try{
-      const p=parser(),reader=e.data.stream().pipeThrough(new TextDecoderStream()).getReader();
-      while(true){const {value,done}=await reader.read();if(done)break;p.feed(value);}
+      const p=parser(),reader=e.data.stream().getReader(),decoder=new TextDecoder();
+      let bytes=0,last=0;
+      while(true){
+        const {value,done}=await reader.read();
+        if(done)break;
+        bytes+=value.byteLength;p.feed(decoder.decode(value,{stream:true}));
+        const now=performance.now();
+        if(now-last>=105){last=now;root.postMessage({phase:'读取并解析',bytes});}
+      }
+      p.feed(decoder.decode());
+      root.postMessage({phase:'整理列数据',bytes});
       const trace=p.finish(),buffers=transfer(trace);
       root.postMessage(trace,buffers);
     }catch(err){root.postMessage({error:err.message||String(err)});}

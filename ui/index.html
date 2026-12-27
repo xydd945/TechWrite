@@ -57,6 +57,7 @@
 <link rel="stylesheet" href="css/remote.css">
 <link rel="stylesheet" href="css/engineering.css">
   <link rel="stylesheet" href="css/scope.css">
+  <link rel="stylesheet" href="css/tasks.css">
 <link rel="stylesheet" href="css/vscode-themes.css">
 </head>
 <body>
@@ -76,20 +77,10 @@
   <div class="rs-handle rs-sw" data-dir="SouthWest"></div>
   <div class="rs-handle rs-se" data-dir="SouthEast"></div>
 </div>
-<section id="file-import" aria-label="正在导入" hidden>
-  <div class="file-import-info">
-    <strong id="file-import-name"></strong>
-    <span id="file-import-count"></span>
-  </div>
-  <button type="button" id="file-import-stop">取消</button>
-  <div id="file-import-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
-       aria-valuenow="0" aria-labelledby="file-import-name"><span id="file-import-fill"></span></div>
-</section>
-
-<div id="open-progress" class="hidden" role="status" aria-live="polite" aria-atomic="true">
-  <div id="open-progress-label">正在打开文档…</div>
-  <div class="open-progress-track"><span id="open-progress-fill"></span></div>
-</div>
+<footer id="studio-foot" class="studio-foot" aria-label="工作台状态">
+  <span id="performance-area"></span>
+  <span id="task-area"></span>
+</footer>
 
 <!-- ⑥ 单行 titlebar（40px）：原 #appbar（56px）已取消，控件全部迁入本行；id/事件绑定不变。
      文件信息同源显示在这行 + 原生窗口标题（setDocTitle/setWindowTitle），doc-path/doc-author 移到 .doc-foot。 -->
@@ -2785,7 +2776,9 @@
 <script src="js/action-menu.js"></script>
 <script src="js/panel-options.js"></script>
 <script src="js/api.js"></script>
-<script src="js/file-import.js"></script>
+<script src="js/job-model.js"></script>
+  <script src="js/tasks.js"></script>
+  <script src="js/file-import.js"></script>
 <script src="js/input-bridge.js"></script>
 <script src="js/local-drafts.js"></script>
 <script src="js/code-style.js"></script>

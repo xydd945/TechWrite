@@ -421,6 +421,62 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     ok(n===total()&&baseline===await SF.api.readTextFile(file),'circuit returned with byte-identical netlist');
     return;
   }
+  if(f==='guidehwtasks'){
+    await arrange([640,'editor'],[800,'hdl']);
+    await openFiles('rtl\\capture_lane.sv');h.show('wave');await stable(220);
+    const owner=SF.codeDesk.current(),input=$('#code-source .cm-content'),jobs=SF.jobs;
+    owner.editor.reveal(6,13);owner.editor.focus();await stable(100);
+    const rect=el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height].join(',');};
+    const sizes=()=>[rect($('#workspace')),rect($('#hdl-wave')),rect($('#dock-root'))].join('|');
+    const initial=sizes(),selection=JSON.stringify(owner.editor.selection),first=jobs.stats();
+    ok($('#dock-root').getBoundingClientRect().bottom<=$('#studio-foot').getBoundingClientRect().top+1,'footer does not overlap dock');
+    const event=new CompositionEvent('compositionstart',{bubbles:true,data:'采'});
+    input.dispatchEvent(event);
+    const short=jobs.start({title:'短任务',owner:'brief'});short.done();
+    ok(!jobs.list().some(x=>x.id===short.id),'short task does not show');
+    let cancelled=false,retried=false;
+    const sample=jobs.start({title:'基准波形',file:'capture.vcd',processed:0,total:20,unit:'块',cancel:()=>{cancelled=true;}});
+    const query=jobs.start({title:'后台检查',file:'Atlas.md',retry:()=>{retried=true;}});
+    let min=Infinity;
+    for(let i=1;i<=20;i++){
+      sample.update({processed:i});
+      if(i===12)sample.update({stage:'可浏览，后台索引中',ready:true});
+      await next();
+      if(sizes()!==initial)throw Error('dock moved during task');
+      if(document.activeElement!==input||selection!==JSON.stringify(owner.editor.selection))throw Error('editor input or selection changed');
+      min=Math.min(min,$('#task-area').offsetWidth);
+    }
+    ok(!document.querySelector('.job-popover:popover-open')&&min>0,'composition, focus, position and selection retained through progress');
+    input.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:''}));
+    const screen=$('#task-area .job-main');
+    ok(/另有 [1-9]\d* 项/.test(screen.textContent),'two simultaneous tasks');
+    screen.click();await wait(()=>$('.job-popover:popover-open .job-card'),'task popover');
+    const unknown=$$('.job-card').find(c=>c.querySelector('strong')?.textContent==='后台检查')?.querySelector('.job-meter');
+    ok(unknown?.classList.contains('unknown')&&!unknown.hasAttribute('aria-valuenow')&&!unknown.hidden,'unmeasured stage has no percent '+(unknown?.outerHTML||'missing'));
+    const abort=$('.job-actions [aria-label="取消 capture.vcd"]');abort.click();await next();
+    ok(cancelled&&!sample.update({stage:'stale'})&&sample.signal.aborted,'cancel rejects late progress');
+    query.fail(Error('可重试的离线数据错误'));await next();
+    const card=$('.job-card[data-state="failed"]');
+    ok(card?.textContent.includes('离线数据错误'),'error retained locally');
+    Array.from(card.querySelectorAll('button')).find(n=>n.textContent==='重试').click();
+    ok(retried,'safe retry callback');
+    $('.job-popover:popover-open').hidePopover();await stable(110);
+    ok(!jobs.list().some(t=>[sample.id,query.id,short.id].includes(t.id))&&sizes()===initial,'no stale progress when done');
+    await wait(()=>!jobs.list(true).some(t=>t.active()&&t.owner==='hdl.structure'),'background hierarchy completed',17000);
+    const tok=SF.samples.vcd(SF.samples.atlas());
+    h.importVcd(new File([tok],'atlas.vcd'));await wait(()=>SF.scope.info().name==='atlas.vcd','small waveform');
+    const good=SF.scope.info().id;
+    h.importVcd(new File(['error only'],'broken.vcd'));
+    await wait(()=>jobs.list().some(t=>t.file==='broken.vcd'&&t.state==='failed'),'broken file reports error');
+    ok(SF.scope.info().id===good,'failed load preserves previous recording');
+    const slow=makeRecording(180000);h.importVcd(slow);
+    const task=jobs.list(true).find(j=>j.owner==='hdl.vcd'&&j.active());
+    ok(task.cancel(),'wave cancellation accepted');
+    h.importVcd(new File([tok],'capture.vcd'));await wait(()=>SF.scope.info().name==='capture.vcd','replacement wave');await stable(260);
+    ok(SF.scope.info().count===121&&!jobs.list(true).some(t=>t.active()&&t.owner==='hdl.vcd'),'late cancelled result cannot replace new wave');
+    const end=jobs.stats();profile.status={updates:end.count-first.count,totalMs:+(end.totalMs-first.totalMs).toFixed(2),maxMs:+end.maxMs.toFixed(2)};
+    return;
+  }
   if(f==='guidehwsdk'||f==='guidehwsdkrestore'){
     const wb=SF.workbench,sdk=SF.extensions,id='atlas-monitor',view='ext-'+id;
     const file=cfg.root+'\\atlas-monitor.dwpanel';

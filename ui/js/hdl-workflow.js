@@ -179,9 +179,14 @@
     log.onmessage=msg=>{if(id===buildId){chunks+=msg;if(!frame)frame=requestAnimationFrame(flush);}};
     const begin=performance.now(),owner=workspace();
     note('正在执行 '+target);
+    const task=SF.jobs?.start({title:'工程构建',stage:target,session:id,independent:true,file,panel:'hdl',
+      cancel:()=>invoke('hdl_stop',{id}),locate:()=>{SF.dock.revealPanel('hdl');SF.hdl.show('project');$('output').open=true;}});
     let code;
     try{
       code=await invoke('hdl_run',{directory,file,target,id,log});
+    }catch(err){
+      if(task?.signal.aborted||String(err).includes('已停止')){task?.invalidate('已停止');note(target+' 已停止');}
+      else{task?.fail(err);throw err;}
     }finally{
       if(frame)cancelAnimationFrame(frame);
       flush();
@@ -189,6 +194,7 @@
       const {issues,vcsFatal}=diagnostics(stream.textContent);
       if(code!=null){
         const result=code?'失败，Make 退出码 '+code:vcsFatal?'Make 返回 0，但 VCS 报告 Fatal。请检查 simv -exitstatus':'成功';
+        if(code||vcsFatal)task?.fail(result);else task?.done();
         note(target+' · '+result+' · '+((performance.now()-begin)/1000).toFixed(2)+' s');
         $('state').dataset.status=code?'error':vcsFatal?'warning':'ok';
       }

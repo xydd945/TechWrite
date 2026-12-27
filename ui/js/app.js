@@ -13,9 +13,6 @@
   var source = document.getElementById('source');
   if (SF.sourceEditor) source = SF.sourceEditor.create(source);
   var lineNumbers = document.getElementById('line-numbers');
-  var openProgressEl = document.getElementById('open-progress');
-  var openProgressLabel = document.getElementById('open-progress-label');
-  var openProgressFill = document.getElementById('open-progress-fill');
   var editorScrollbarEl = document.getElementById('editor-scrollbar');
   var editorScrollThumb = document.getElementById('editor-scrollbar-thumb');
   var docTitle = document.getElementById('doc-title');
@@ -2359,7 +2356,7 @@
   // late result over a newer command or leave an edit made during the read.
   async function resumeTab(tab) {
     const path=tab.path, scope=tabScopeSeq;
-    const seq=beginOpenProgress('正在打开 '+tab.title+'…');
+    const seq=beginOpenProgress(path);
     const pending=()=>!workspaceChanging && scope===tabScopeSeq && seq===openProgressSeq &&
       findTab(path)===tab && tab.path===path;
     try {
@@ -2383,6 +2380,7 @@
       if (pending()) {
         // Keep a retryable placeholder when media are offline. Do not write an
         // empty file or silently replace the last saved document.
+        finishOpenProgress(seq,err);
         SF.toast('暂时无法读取「'+tab.title+'」。'+String(err?.message||err));
         if (!current.path) {resetSurfaceForSuspended();renderTabs();}
       }
@@ -2782,8 +2780,7 @@
   }
   async function activateTab(path, options) {
     if (workspaceChanging) return false;
-    if (openProgressEl) openProgressEl.classList.add('hidden');
-    clearTimeout(openProgressTimer);
+    clearOpen();
     const request=++openProgressSeq;
     var tab = findTab(path);
     if (!tab) return;
@@ -2819,16 +2816,17 @@
     captureCurrent();
     if (current.path) saveAnnotations();
     var readScope = tabScopeSeq;
-    var openSeq = beginOpenProgress('正在打开 ' + SF.basename(path) + '…');
+    var openSeq = beginOpenProgress(path);
+    const loading=currentOpen;
     try {
       var tab = { path: path, title: SF.basename(path), kind: kind, md: '', savedMd: '', dirty: false };
       if (kind === 'md' || kind === 'code') {
         var md = await api.readDoc(path);
-        if (readScope!==tabScopeSeq || workspaceChanging) {
+        if (loading.cancelled || readScope!==tabScopeSeq || workspaceChanging) {
           finishOpenProgress(openSeq);
           return false;
         }
-        updateOpenProgress(openSeq, '正在解析文档…', 42);
+        updateOpenProgress(openSeq, '解析');
         tab.md = md;
         tab.savedMd = md;
         if (SF.localDrafts) await SF.localDrafts.recover(tab);
@@ -2837,7 +2835,7 @@
       // A slow read finishing after another open may add an inactive tab, but may
       // never overwrite the newer selection or register a duplicate path.
       if (findTab(path) || openSeq !== openProgressSeq) {
-        if (tabScopeSeq === readScope && !findTab(path) && current.path && !tab.dirty) { tabs.push(tab); renderTabs(); }
+        if (!loading.cancelled && tabScopeSeq === readScope && !findTab(path) && current.path && !tab.dirty) { tabs.push(tab); renderTabs(); }
         finishOpenProgress(openSeq);
         return;
       }
@@ -2847,13 +2845,14 @@
       }
       if (openSeq !== openProgressSeq || findTab(path)) { finishOpenProgress(openSeq); return; }
       captureCurrent();
-      updateOpenProgress(openSeq, '正在渲染…', 72);
+      updateOpenProgress(openSeq, '绘制',true);
       tabs.push(tab);
       revealEditor();
       await showTab(tab);
       finishOpenProgress(openSeq);
     } catch (err) {
-      finishOpenProgress(openSeq);
+      if(loading.cancelled)return false;
+      finishOpenProgress(openSeq,err);
       SF.toast('打开失败：' + (err && err.message ? err.message : err));
     }
   }
@@ -3088,7 +3087,7 @@
     ++viewSeq;
     ++showTabSeq;
     ++openProgressSeq;
-    if (openProgressEl) openProgressEl.classList.add('hidden');
+    clearOpen();
     doc.inert = source.inert = false;
     annotations.unwrapAllMarks();
     annotations.load([]);
@@ -3369,7 +3368,7 @@
       if (SF.fileImport?.pending()) {SF.toast('正在导入文件，请等写入完成或点击取消。');return false;}
       workspaceChanging=true;
       ++openProgressSeq;
-      if (openProgressEl) openProgressEl.classList.add('hidden');
+      clearOpen();
       const surface=document.getElementById('dock-root') || document.getElementById('workspace');
       const wasInert=surface?.inert;
       if (surface) surface.inert=true;
@@ -8718,8 +8717,7 @@
 
   /* 面板挂载后性能提示悬浮在工作区右下角。 */
   function perfHudHost() {
-    if (document.body && document.body.classList && document.body.classList.contains('dock-mode')) return document.body;
-    return document.querySelector('.doc-foot .foot-right');
+    return document.getElementById('performance-area')||document.querySelector('.doc-foot .foot-right');
   }
   function syncPerfHudHost() {
     var node = perfState.node;
@@ -13478,42 +13476,33 @@
 
   /* ---------- open progress ---------- */
   var openProgressSeq = 0;
-  var openProgressTimer = 0;
-  function beginOpenProgress(label) {
-    var seq = ++openProgressSeq;
-    clearTimeout(openProgressTimer);
-    if (!openProgressEl) return seq;
-    openProgressEl.classList.add('hidden');
-    openProgressEl.classList.remove('is-indeterminate');
-    openProgressLabel.textContent = label;
-    openProgressFill.style.width = '4%';
-    openProgressTimer = setTimeout(function () {
-      if (seq !== openProgressSeq) return;
-      openProgressEl.classList.remove('hidden');
-      openProgressEl.classList.add('is-indeterminate');
-      openProgressFill.style.width = '34%';
-    }, 120);
+  let currentOpen=null;
+  function clearOpen(reason='操作已切换'){
+    const pending=currentOpen;
+    currentOpen=null;
+    pending?.job?.invalidate(reason);
+  }
+  function beginOpenProgress(path){
+    const seq=++openProgressSeq;
+    clearOpen();
+    const request=currentOpen={seq,cancelled:false};
+    request.job=SF.jobs?.start({title:'打开文档',stage:'读取',file:SF.basename(path),panel:'editor',
+      owner:'editor.open',version:seq,retry:()=>openFile(path),
+      cancel(reason){
+        if(reason==='已取消'&&currentOpen===request){
+          request.cancelled=true;currentOpen=null;
+          if(openProgressSeq===seq)++openProgressSeq;
+        }
+      }});
     return seq;
   }
-  function updateOpenProgress(seq, label, percent) {
-    if (seq !== openProgressSeq || !openProgressEl) return;
-    if (label) openProgressLabel.textContent = label;
-    if (typeof percent === 'number') {
-      openProgressEl.classList.remove('is-indeterminate');
-      openProgressFill.style.width = Math.max(0, Math.min(100, percent)).toFixed(1) + '%';
-      clearTimeout(openProgressTimer);
-      openProgressEl.classList.remove('hidden');
-    }
+  function updateOpenProgress(seq,stage,committing=false){
+    if(currentOpen?.seq===seq)currentOpen.job?.update({stage,cancellable:!committing});
   }
-  function finishOpenProgress(seq) {
-    if (seq !== openProgressSeq) return;
-    clearTimeout(openProgressTimer);
-    if (!openProgressEl || openProgressEl.classList.contains('hidden')) return;
-    openProgressEl.classList.remove('is-indeterminate');
-    openProgressFill.style.width = '100%';
-    setTimeout(function () {
-      if (seq === openProgressSeq) openProgressEl.classList.add('hidden');
-    }, 180);
+  function finishOpenProgress(seq,err){
+    if(currentOpen?.seq!==seq)return;
+    if(err)currentOpen.job?.fail(err);else currentOpen.job?.done();
+    currentOpen=null;
   }
 
   /* ---------- editor scrollbar ---------- */
@@ -14166,7 +14155,7 @@
     workspaceChanging=true;
     ++tabScopeSeq;
     ++openProgressSeq;
-    if (openProgressEl)openProgressEl.classList.add('hidden');
+    clearOpen();
     if(surface)surface.inert=true;
     try {
       if (affected && !await flushProjectFiles()) return false;

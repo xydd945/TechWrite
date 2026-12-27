@@ -9,10 +9,10 @@ const size=2*1024*1024;
 
 async function tests() {
   const html=fs.readFileSync(path.join(__dirname,'../ui/index.html'),'utf8');
-  const block=html.match(/<section id="file-import"[\s\S]*?<\/section>/)?.[0];
+  const block=html.match(/<footer id="studio-foot"[\s\S]*?<\/footer>/)?.[0];
   assert.ok(block);
   const {window:w}=new JSDOM(block,{runScripts:'outside-only'});
-  const d=w.document,box=d.getElementById('file-import');
+  const d=w.document;
   const calls=[];
   let id=0;
   const files=new Map();
@@ -46,6 +46,9 @@ async function tests() {
   }}};
   w.eval(fs.readFileSync(path.join(__dirname,'../ui/js/api.js'),'utf8'));
   const api=w.SF.api;
+  w.SF.basename=p=>p.split('/').pop();
+  for(const name of ['job-model','tasks'])w.eval(fs.readFileSync(path.join(__dirname,'../ui/js/'+name+'.js'),'utf8'));
+  const busy=()=>w.SF.jobs.list(true).some(row=>row.active());
   const controller=create(api,d,w);
   const copy=(file,valid)=>controller.copy({dir:'test',name:'原理图.pdf',file,valid});
 
@@ -58,7 +61,7 @@ async function tests() {
   await copy(new Blob([]));
   assert.equal(files.get('2').size,0);
   assert.equal(controller.pending(),0);
-  assert.equal(box.hidden,true);
+  assert.equal(busy(),false);
 
   // Delayed acknowledgement of a write. No new read before a successful ACK.
   let ack;
@@ -67,17 +70,18 @@ async function tests() {
   const queued=copy(new Blob(['next']));
   await new Promise(r=>setTimeout(r,15));
   assert.equal(controller.pending(),2);
-  assert.equal(box.hidden,false);
-  assert.ok(d.getElementById('file-import-name').textContent.includes('原理图.pdf'));
+  assert.equal(busy(),true);
+  w.SF.jobs.open();
+  assert.ok(d.querySelector('.job-file').textContent.includes('原理图.pdf'));
   assert.equal(id,3);
-  d.getElementById('file-import-stop').click();
+  d.querySelector('.job-actions [aria-label^="取消 "]').click();
   ack();
   awaiting=null;
   await assert.rejects(slow,{name:'AbortError'});
   assert.ok(!files.has('3'));
   await queued;
   assert.ok(files.get('4').saved);
-  assert.equal(box.hidden,true);
+  assert.equal(busy(),false);
   assert.equal(controller.pending(),0);
 
   // An editor that changed since the snapshot must survive. Do not commit
@@ -107,7 +111,7 @@ async function tests() {
   await controller.cancelAll();
   assert.ok((await settled).every(r=>r.status==='rejected' && r.reason.name==='AbortError'));
   assert.equal(controller.pending(),0);
-  assert.equal(box.hidden,true);
+  assert.equal(busy(),false);
   await tick();
   w.close();
   console.log('File imports verified: binary transport, exact tail, queue, cancellation and write errors');

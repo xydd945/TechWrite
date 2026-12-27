@@ -1,0 +1,727 @@
+{
+  "baseline": "3c85028",
+  "samples": "wave-b.json.gz",
+  "summary": {
+    "pbe-history": {
+      "input": {
+        "bytes": 9951720,
+        "format": "digwriter.bench-wave/1",
+        "id": "history",
+        "sha256": "64a782b88cbb20e22d674c161e46340a5e2ca74831dcc3dc552f922bd0854718",
+        "signals": 256,
+        "timestamps": 350000,
+        "updates": 1400000,
+        "visible": 80
+      },
+      "mode": "B",
+      "scene": "guidehwprofile",
+      "display": [
+        1440,
+        940,
+        1.5
+      ],
+      "median": {
+        "firstMs": 299.6,
+        "indexMs": 244.4,
+        "installMs": 288,
+        "bindAndDrawMs": 18.3,
+        "bufferBytes": 15400000,
+        "handoffMs": 1.8,
+        "packMs": 19.5,
+        "parseMs": 225.2,
+        "rowMs": 0,
+        "startMs": 12.2,
+        "nativePeakMiB": 8.2,
+        "webviewPeakMiB": 420,
+        "gpuProcessPeakMiB": 55.1,
+        "groupPeakMiB": 455.4,
+        "inputCount": 0,
+        "longestTaskMs": 0,
+        "longTasks": 0,
+        "jsRetainedMiB": 34.84,
+        "jsReleasedMiB": 20.09,
+        "gpuMaxPercent": 7
+      },
+      "frameMs": {
+        "count": 1080,
+        "p50": 16.6,
+        "p95": 22.4,
+        "p99": 24.9,
+        "max": 56.5,
+        "over50": 1
+      },
+      "syncMs": {
+        "count": 1080,
+        "p50": 1.2,
+        "p95": 2.1,
+        "p99": 2.6,
+        "max": 3.3,
+        "over50": 0
+      },
+      "pathsMs": {
+        "count": 1080,
+        "p50": 1,
+        "p95": 1.9,
+        "p99": 2.4,
+        "max": 3.1,
+        "over50": 0
+      },
+      "svgSwapMs": {
+        "count": 1080,
+        "p50": 0.2,
+        "p95": 0.3,
+        "p99": 0.4,
+        "max": 0.4,
+        "over50": 0
+      },
+      "requestFrameMs": {
+        "count": 1080,
+        "p50": 16.6,
+        "p95": 22.4,
+        "p99": 24.8,
+        "max": 56.5,
+        "over50": 1
+      },
+      "inputMs": null,
+      "inputToFrameMs": null,
+      "duringLoadInputMs": null,
+      "longestTaskMs": 0,
+      "runs": [
+        {
+          "label": "hw-pbe-history-1",
+          "metrics": {
+            "firstMs": 289.3,
+            "indexMs": 237.4,
+            "installMs": 278.2,
+            "bindAndDrawMs": 17.2,
+            "bufferBytes": 15400000,
+            "handoffMs": 1.5,
+            "packMs": 19.5,
+            "parseMs": 225.2,
+            "rowMs": 0,
+            "startMs": 12.2,
+            "nativePeakMiB": 8.2,
+            "webviewPeakMiB": 420,
+            "gpuProcessPeakMiB": 55.1,
+            "groupPeakMiB": 455.4,
+            "inputCount": 0,
+            "longestTaskMs": 0,
+            "longTasks": 0,
+            "jsRetainedMiB": 34.81,
+            "jsReleasedMiB": 20.07,
+            "gpuMaxPercent": 7
+          }
+        },
+        {
+          "label": "hw-pbe-history-2",
+          "metrics": {
+            "firstMs": 300.5,
+            "indexMs": 246.9,
+            "installMs": 289.7,
+            "bindAndDrawMs": 18.3,
+            "bufferBytes": 15400000,
+            "handoffMs": 1.9,
+            "packMs": 19.8,
+            "parseMs": 216.8,
+            "rowMs": 0,
+            "startMs": 30.1,
+            "nativePeakMiB": 12.9,
+            "webviewPeakMiB": 425.8,
+            "gpuProcessPeakMiB": 60.5,
+            "groupPeakMiB": 461.7,
+            "inputCount": 0,
+            "longestTaskMs": 0,
+            "longTasks": 0,
+            "jsRetainedMiB": 34.84,
+            "jsReleasedMiB": 20.1,
+            "gpuMaxPercent": 8
+          }
+        },
+        {
+          "label": "hw-pbe-history-3",
+          "metrics": {
+            "firstMs": 299.6,
+            "indexMs": 244.4,
+            "installMs": 288,
+            "bindAndDrawMs": 18.3,
+            "bufferBytes": 15400000,
+            "handoffMs": 1.8,
+            "packMs": 19.4,
+            "parseMs": 233.2,
+            "rowMs": 0,
+            "startMs": 11.2,
+            "nativePeakMiB": 7.3,
+            "webviewPeakMiB": 416.3,
+            "gpuProcessPeakMiB": 48.3,
+            "groupPeakMiB": 451.8,
+            "inputCount": 0,
+            "longestTaskMs": 0,
+            "longTasks": 0,
+            "jsRetainedMiB": 34.84,
+            "jsReleasedMiB": 20.09,
+            "gpuMaxPercent": 7
+          }
+        }
+      ]
+    },
+    "pbe-medium": {
+      "input": {
+        "bytes": 67108864,
+        "format": "digwriter.bench-wave/1",
+        "id": "medium",
+        "sha256": "1f8d37fea49eacba9fb8052bab84ea43be5af479b9ad3bc72a922206590ad103",
+        "signals": 256,
+        "timestamps": 123827,
+        "updates": 495794,
+        "visible": 80
+      },
+      "mode": "B",
+      "scene": "guidehwprofile",
+      "display": [
+        1440,
+        940,
+        1.5
+      ],
+      "median": {
+        "firstMs": 468,
+        "indexMs": 326.8,
+        "installMs": 456.3,
+        "bindAndDrawMs": 9.5,
+        "bufferBytes": 4532504,
+        "handoffMs": 104.6,
+        "packMs": 7,
+        "parseMs": 299.9,
+        "rowMs": 0.1,
+        "startMs": 31.3,
+        "nativePeakMiB": 11.6,
+        "webviewPeakMiB": 537.3,
+        "gpuProcessPeakMiB": 59.1,
+        "groupPeakMiB": 573.7,
+        "inputCount": 0,
+        "longestTaskMs": 70,
+        "longTasks": 1,
+        "jsRetainedMiB": 88.69,
+        "jsReleasedMiB": 20.08,
+        "gpuMaxPercent": 7
+      },
+      "frameMs": {
+        "count": 1080,
+        "p50": 16.4,
+        "p95": 21.1,
+        "p99": 23.4,
+        "max": 25.2,
+        "over50": 0
+      },
+      "syncMs": {
+        "count": 1080,
+        "p50": 1.2,
+        "p95": 2.3,
+        "p99": 2.7,
+        "max": 3,
+        "over50": 0
+      },
+      "pathsMs": {
+        "count": 1080,
+        "p50": 1,
+        "p95": 2.1,
+        "p99": 2.5,
+        "max": 2.7,
+        "over50": 0
+      },
+      "svgSwapMs": {
+        "count": 1080,
+        "p50": 0.2,
+        "p95": 0.3,
+        "p99": 0.3,
+        "max": 0.5,
+        "over50": 0
+      },
+      "requestFrameMs": {
+        "count": 1080,
+        "p50": 16.4,
+        "p95": 21.1,
+        "p99": 23.4,
+        "max": 25.2,
+        "over50": 0
+      },
+      "inputMs": null,
+      "inputToFrameMs": null,
+      "duringLoadInputMs": null,
+      "longestTaskMs": 71,
+      "runs": [
+        {
+          "label": "hw-pbe-medium-1",
+          "metrics": {
+            "firstMs": 457.2,
+            "indexMs": 326.7,
+            "installMs": 447.8,
+            "bindAndDrawMs": 9.6,
+            "bufferBytes": 4532504,
+            "handoffMs": 98.2,
+            "packMs": 6.9,
+            "parseMs": 299.9,
+            "rowMs": 0.1,
+            "startMs": 26.8,
+            "nativePeakMiB": 12.9,
+            "webviewPeakMiB": 537.3,
+            "gpuProcessPeakMiB": 60.5,
+            "groupPeakMiB": 573.7,
+            "inputCount": 0,
+            "longestTaskMs": 66,
+            "longTasks": 1,
+            "jsRetainedMiB": 88.71,
+            "jsReleasedMiB": 20.1,
+            "gpuMaxPercent": 7
+          }
+        },
+        {
+          "label": "hw-pbe-medium-2",
+          "metrics": {
+            "firstMs": 481.5,
+            "indexMs": 342.3,
+            "installMs": 470.6,
+            "bindAndDrawMs": 9.5,
+            "bufferBytes": 4532504,
+            "handoffMs": 104.6,
+            "packMs": 7,
+            "parseMs": 311,
+            "rowMs": 0.1,
+            "startMs": 31.3,
+            "nativePeakMiB": 11.6,
+            "webviewPeakMiB": 536.6,
+            "gpuProcessPeakMiB": 59.1,
+            "groupPeakMiB": 571.9,
+            "inputCount": 0,
+            "longestTaskMs": 71,
+            "longTasks": 1,
+            "jsRetainedMiB": 88.69,
+            "jsReleasedMiB": 20.08,
+            "gpuMaxPercent": 7
+          }
+        },
+        {
+          "label": "hw-pbe-medium-3",
+          "metrics": {
+            "firstMs": 468,
+            "indexMs": 326.8,
+            "installMs": 456.3,
+            "bindAndDrawMs": 8.3,
+            "bufferBytes": 4532504,
+            "handoffMs": 104.7,
+            "packMs": 8.6,
+            "parseMs": 295.4,
+            "rowMs": 0.1,
+            "startMs": 31.4,
+            "nativePeakMiB": 10,
+            "webviewPeakMiB": 547.6,
+            "gpuProcessPeakMiB": 55,
+            "groupPeakMiB": 584.2,
+            "inputCount": 0,
+            "longestTaskMs": 70,
+            "longTasks": 1,
+            "jsRetainedMiB": 88.69,
+            "jsReleasedMiB": 20.08,
+            "gpuMaxPercent": 8
+          }
+        }
+      ]
+    },
+    "pbe-board1g": {
+      "input": {
+        "bytes": 1073741824,
+        "format": "digwriter.bench-wave/1",
+        "id": "board1g",
+        "sha256": "3b041dfaf750b4ce81d2e66cb9927b0aa30a661bfd2b0aa64132fcb703ac8e18",
+        "signals": 256,
+        "timestamps": 1976581,
+        "updates": 7914050,
+        "visible": 80
+      },
+      "mode": "B",
+      "scene": "guidehwprofile",
+      "display": [
+        1440,
+        940,
+        1.5
+      ],
+      "median": {
+        "firstMs": 6158.1,
+        "indexMs": 4362.4,
+        "installMs": 6146.7,
+        "bindAndDrawMs": 35.5,
+        "bufferBytes": 72349422,
+        "handoffMs": 1660.9,
+        "packMs": 58.4,
+        "parseMs": 4331.9,
+        "rowMs": 0.1,
+        "startMs": 30.5,
+        "nativePeakMiB": 11.8,
+        "webviewPeakMiB": 3808.3,
+        "gpuProcessPeakMiB": 60.5,
+        "groupPeakMiB": 3843.3,
+        "inputCount": 0,
+        "longestTaskMs": 903,
+        "longTasks": 1,
+        "jsRetainedMiB": 1114.53,
+        "jsReleasedMiB": 20.08,
+        "gpuMaxPercent": 8
+      },
+      "frameMs": {
+        "count": 1080,
+        "p50": 16.4,
+        "p95": 20.9,
+        "p99": 24.1,
+        "max": 25.5,
+        "over50": 0
+      },
+      "syncMs": {
+        "count": 1080,
+        "p50": 1.3,
+        "p95": 3.4,
+        "p99": 3.9,
+        "max": 4.4,
+        "over50": 0
+      },
+      "pathsMs": {
+        "count": 1080,
+        "p50": 1,
+        "p95": 3.1,
+        "p99": 3.6,
+        "max": 4,
+        "over50": 0
+      },
+      "svgSwapMs": {
+        "count": 1080,
+        "p50": 0.2,
+        "p95": 0.3,
+        "p99": 0.4,
+        "max": 0.6,
+        "over50": 0
+      },
+      "requestFrameMs": {
+        "count": 1080,
+        "p50": 16.4,
+        "p95": 20.9,
+        "p99": 24.1,
+        "max": 25.5,
+        "over50": 0
+      },
+      "inputMs": null,
+      "inputToFrameMs": null,
+      "duringLoadInputMs": null,
+      "longestTaskMs": 954,
+      "runs": [
+        {
+          "label": "hw-pbe-board1g-1",
+          "metrics": {
+            "firstMs": 6047.4,
+            "indexMs": 4341.9,
+            "installMs": 6034.8,
+            "bindAndDrawMs": 35.5,
+            "bufferBytes": 72349422,
+            "handoffMs": 1593.8,
+            "packMs": 61.1,
+            "parseMs": 4309.2,
+            "rowMs": 0.1,
+            "startMs": 32.7,
+            "nativePeakMiB": 27.4,
+            "webviewPeakMiB": 3653.3,
+            "gpuProcessPeakMiB": 60.6,
+            "groupPeakMiB": 3688.4,
+            "inputCount": 0,
+            "longestTaskMs": 880,
+            "longTasks": 1,
+            "jsRetainedMiB": 1114.54,
+            "jsReleasedMiB": 20.08,
+            "gpuMaxPercent": 7
+          }
+        },
+        {
+          "label": "hw-pbe-board1g-2",
+          "metrics": {
+            "firstMs": 6158.1,
+            "indexMs": 4389.7,
+            "installMs": 6146.7,
+            "bindAndDrawMs": 34.2,
+            "bufferBytes": 72349422,
+            "handoffMs": 1660.9,
+            "packMs": 58.4,
+            "parseMs": 4359.7,
+            "rowMs": 0,
+            "startMs": 30,
+            "nativePeakMiB": 10.7,
+            "webviewPeakMiB": 3808.3,
+            "gpuProcessPeakMiB": 54.4,
+            "groupPeakMiB": 3843.3,
+            "inputCount": 0,
+            "longestTaskMs": 903,
+            "longTasks": 1,
+            "jsRetainedMiB": 1114.53,
+            "jsReleasedMiB": 20.08,
+            "gpuMaxPercent": 8
+          }
+        },
+        {
+          "label": "hw-pbe-board1g-3",
+          "metrics": {
+            "firstMs": 6191.5,
+            "indexMs": 4362.4,
+            "installMs": 6176.5,
+            "bindAndDrawMs": 70.9,
+            "bufferBytes": 72349422,
+            "handoffMs": 1682.4,
+            "packMs": 57.6,
+            "parseMs": 4331.9,
+            "rowMs": 0.2,
+            "startMs": 30.5,
+            "nativePeakMiB": 11.8,
+            "webviewPeakMiB": 4751.6,
+            "gpuProcessPeakMiB": 60.5,
+            "groupPeakMiB": 4787,
+            "inputCount": 0,
+            "longestTaskMs": 954,
+            "longTasks": 1,
+            "jsRetainedMiB": 1114.53,
+            "jsReleasedMiB": 20.08,
+            "gpuMaxPercent": 8
+          }
+        }
+      ]
+    },
+    "idle-b-history": {
+      "input": null,
+      "mode": "B",
+      "scene": "guidehwprofileidle",
+      "display": [
+        1440,
+        940,
+        1.5
+      ],
+      "median": {
+        "nativePeakMiB": 12,
+        "webviewPeakMiB": 287.6,
+        "gpuProcessPeakMiB": 59.1,
+        "groupPeakMiB": 319.1,
+        "inputCount": 380,
+        "longestTaskMs": 0,
+        "longTasks": 0,
+        "jsRetainedMiB": null,
+        "jsReleasedMiB": null,
+        "gpuMaxPercent": 6
+      },
+      "frameMs": null,
+      "syncMs": null,
+      "pathsMs": null,
+      "svgSwapMs": null,
+      "requestFrameMs": null,
+      "inputMs": {
+        "count": 1140,
+        "p50": 16.9,
+        "p95": 33.2,
+        "p99": 37.7,
+        "max": 47.2,
+        "over50": 0
+      },
+      "inputToFrameMs": {
+        "count": 1140,
+        "p50": 12.2,
+        "p95": 24.2,
+        "p99": 28.6,
+        "max": 32.7,
+        "over50": 0
+      },
+      "duringLoadInputMs": null,
+      "longestTaskMs": 0,
+      "runs": [
+        {
+          "label": "hw-idle-b-history-1",
+          "metrics": {
+            "nativePeakMiB": 14.5,
+            "webviewPeakMiB": 292.2,
+            "gpuProcessPeakMiB": 59.1,
+            "groupPeakMiB": 322.8,
+            "inputCount": 380,
+            "longestTaskMs": 0,
+            "longTasks": 0,
+            "jsRetainedMiB": null,
+            "jsReleasedMiB": null,
+            "gpuMaxPercent": 6
+          }
+        },
+        {
+          "label": "hw-idle-b-history-2",
+          "metrics": {
+            "nativePeakMiB": 12,
+            "webviewPeakMiB": 287.6,
+            "gpuProcessPeakMiB": 48.3,
+            "groupPeakMiB": 319.1,
+            "inputCount": 380,
+            "longestTaskMs": 0,
+            "longTasks": 0,
+            "jsRetainedMiB": null,
+            "jsReleasedMiB": null,
+            "gpuMaxPercent": 5
+          }
+        },
+        {
+          "label": "hw-idle-b-history-3",
+          "metrics": {
+            "nativePeakMiB": 8.7,
+            "webviewPeakMiB": 280.3,
+            "gpuProcessPeakMiB": 60.5,
+            "groupPeakMiB": 310.7,
+            "inputCount": 380,
+            "longestTaskMs": 0,
+            "longTasks": 0,
+            "jsRetainedMiB": null,
+            "jsReleasedMiB": null,
+            "gpuMaxPercent": 7
+          }
+        }
+      ]
+    },
+    "busy-b-board1g": {
+      "input": {
+        "bytes": 1073741824,
+        "format": "digwriter.bench-wave/1",
+        "id": "board1g",
+        "sha256": "3b041dfaf750b4ce81d2e66cb9927b0aa30a661bfd2b0aa64132fcb703ac8e18",
+        "signals": 256,
+        "timestamps": 1976581,
+        "updates": 7914050,
+        "visible": 80
+      },
+      "mode": "B",
+      "scene": "guidehwprofilebusy",
+      "display": [
+        1440,
+        940,
+        1.5
+      ],
+      "median": {
+        "indexMs": 4671.6,
+        "installMs": 6478.2,
+        "bindAndDrawMs": 37.5,
+        "bufferBytes": 72349422,
+        "handoffMs": 1722.9,
+        "packMs": 59.5,
+        "parseMs": 4631.7,
+        "rowMs": 0.1,
+        "startMs": 42,
+        "nativePeakMiB": 106.9,
+        "webviewPeakMiB": 3986.5,
+        "gpuProcessPeakMiB": 60.8,
+        "groupPeakMiB": 4017.5,
+        "inputCount": 420,
+        "longestTaskMs": 962,
+        "longTasks": 1,
+        "jsRetainedMiB": 1119.6,
+        "jsReleasedMiB": null,
+        "gpuMaxPercent": 5
+      },
+      "frameMs": null,
+      "syncMs": null,
+      "pathsMs": null,
+      "svgSwapMs": null,
+      "requestFrameMs": null,
+      "inputMs": {
+        "count": 1260,
+        "p50": 17.1,
+        "p95": 34.1,
+        "p99": 40.6,
+        "max": 1081.1,
+        "over50": 5
+      },
+      "inputToFrameMs": {
+        "count": 1260,
+        "p50": 12,
+        "p95": 24.9,
+        "p99": 30.8,
+        "max": 1075.3,
+        "over50": 3
+      },
+      "duringLoadInputMs": {
+        "count": 797,
+        "p50": 17,
+        "p95": 32.8,
+        "max": 52.6,
+        "over50": 2
+      },
+      "longestTaskMs": 994,
+      "runs": [
+        {
+          "label": "hw-busy-b-board1g-1",
+          "metrics": {
+            "indexMs": 4671.6,
+            "installMs": 6490.3,
+            "bindAndDrawMs": 37.5,
+            "bufferBytes": 72349422,
+            "handoffMs": 1722.9,
+            "packMs": 54.5,
+            "parseMs": 4631.7,
+            "rowMs": 0.1,
+            "startMs": 39.9,
+            "nativePeakMiB": 107.7,
+            "webviewPeakMiB": 3864.9,
+            "gpuProcessPeakMiB": 59.4,
+            "groupPeakMiB": 3996.6,
+            "inputCount": 420,
+            "longestTaskMs": 962,
+            "longTasks": 1,
+            "jsRetainedMiB": 1119.59,
+            "jsReleasedMiB": null,
+            "gpuMaxPercent": 5
+          }
+        },
+        {
+          "label": "hw-busy-b-board1g-2",
+          "metrics": {
+            "indexMs": 4465.4,
+            "installMs": 6340.6,
+            "bindAndDrawMs": 67.2,
+            "bufferBytes": 72349422,
+            "handoffMs": 1745.1,
+            "packMs": 59.5,
+            "parseMs": 4423.4,
+            "rowMs": 0.1,
+            "startMs": 42,
+            "nativePeakMiB": 106.9,
+            "webviewPeakMiB": 4866.3,
+            "gpuProcessPeakMiB": 60.8,
+            "groupPeakMiB": 4897.4,
+            "inputCount": 420,
+            "longestTaskMs": 994,
+            "longTasks": 1,
+            "jsRetainedMiB": 1119.6,
+            "jsReleasedMiB": null,
+            "gpuMaxPercent": 5
+          }
+        },
+        {
+          "label": "hw-busy-b-board1g-3",
+          "metrics": {
+            "indexMs": 4677.8,
+            "installMs": 6478.2,
+            "bindAndDrawMs": 34.5,
+            "bufferBytes": 72349422,
+            "handoffMs": 1698.4,
+            "packMs": 64,
+            "parseMs": 4634.9,
+            "rowMs": 0.1,
+            "startMs": 42.9,
+            "nativePeakMiB": 106.1,
+            "webviewPeakMiB": 3986.5,
+            "gpuProcessPeakMiB": 60.8,
+            "groupPeakMiB": 4017.5,
+            "inputCount": 420,
+            "longestTaskMs": 918,
+            "longTasks": 1,
+            "jsRetainedMiB": 1119.64,
+            "jsReleasedMiB": null,
+            "gpuMaxPercent": 5
+          }
+        }
+      ]
+    }
+  }
+}

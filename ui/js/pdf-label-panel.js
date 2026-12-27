@@ -1,6 +1,8 @@
 window.SF=window.SF||{};
 SF.schematicOutline=(function() {
   'use strict';
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
+  let job=null;
   const el=name=>document.getElementById('sheet-'+name);
   if(!el('tabs')) return {setContext(){}};
   const results=el('results'),spacer=results.firstElementChild;
@@ -20,6 +22,17 @@ SF.schematicOutline=(function() {
   function handle(error) {if(error?.name!=='AbortError') message(error.message||String(error));}
   function status(value) {
     const {running,settling,ready,done,count,empty,total,ocr,error,warning,tile}=value;
+    if(running&&session&&!job){
+      const owner=session;
+      job=SF.jobs?.start({title:'原理图标签',file:SF.basename(file),panel:'outline',owner:'pdf.labels',
+        unit:'页',cancel:()=>{if(owner===session&&owner.stats().running)owner.cancel();},
+        retry:()=>{if(owner===session&&!owner.stats().running)return owner.scan(el('ocr').checked);}});
+    }
+    if(job){
+      if(error){job.fail(error);job=null;}
+      else if(running||settling)job.update({stage:tile?'OCR':settling?'保存索引':'提取',processed:done,total:count,cancellable:!settling});
+      else{const ended=job;job=null;if(done===count)ended.done();else ended.invalidate('已暂停');}
+    }
     const more=done<count || (empty && el('ocr').checked);
     const button=el('scan');
     lastStatus=value;
@@ -208,6 +221,7 @@ SF.schematicOutline=(function() {
     raf=requestAnimationFrame(()=>{raf=0;paint().catch(handle);});
   }
   function stop() {
+    job?.invalidate('图纸已关闭');job=null;
     ++queryId;++windowId;++jumpId;
     results.inert=false;
     results.removeAttribute('aria-busy');

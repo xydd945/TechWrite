@@ -105,7 +105,7 @@
   function returnNodes(id,destroyed,remember){
     const s=active.get(id);if(!s)return false;
     s.styles?.disconnect();clearTimeout(s.timer);
-    s.stop?.abort();s.header?.dispose();active.delete(id);stopTracking();
+    s.stop?.abort();s.header?.dispose();s.tasks?.();active.delete(id);stopTracking();
     const nodes=s.nodes;
     try{
       const resume=SF.extensions?.parkView(id);
@@ -171,6 +171,9 @@
       s.host=clone;s.body=body;s.nodes=Array.from(slot.body.childNodes);
       doc.body.replaceChildren(root);
       showHeader(s,root);root.append(clone);
+      const foot=el('footer','studio-foot');
+      root.append(foot);
+      s.tasks=SF.jobs?.mount(foot);
       s.stop=new AbortController();
       active.set(id,s);
       SF.surfaces.add(id,doc,s.stop.signal);

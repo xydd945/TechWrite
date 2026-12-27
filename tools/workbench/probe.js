@@ -6076,12 +6076,15 @@
         const copying=send([bin,new File(['later'],'queued.txt')]);
         try {
           await wait(token.entered,'first write');
-          check(!$('#file-import').hidden,'visible progress');
-          $('#file-import-stop').click();
+          SF.jobs.open();
+          await wait(()=>$('.job-actions [aria-label^="取消 "]'),'import cancellation');
+          check(SF.jobs.list(true).some(t=>t.title==='文件导入'&&t.active()),'visible progress');
+          $('.job-actions [aria-label^="取消 "]').click();
+          $('.job-popover').hidePopover();
         } finally {token.done();}
         check(!(await copying) && token.entered()===1,'cancel after one chunk');
         const items=await list();
-        check(!items.has(bin.name)&&!items.has('queued.txt')&&!SF.fileImport.pending()&&$('#file-import').hidden,'cancel current batch');
+        check(!items.has(bin.name)&&!items.has('queued.txt')&&!SF.fileImport.pending()&&!SF.jobs.list(true).some(t=>t.title==='文件导入'&&t.active()),'cancel current batch');
         const payload=new File([Uint8Array.of(239,187,191),'# Demo\r\n\r\nTiming\r\n'],'原文.md');
         check(await send([new File([],'empty.bin'),payload]),'empty and UTF8 files');
         await verify(payload);

@@ -4,9 +4,17 @@
   'use strict';
   const {native,key,same}=SF.hdlFiles;
   let current=null,pending=null,rev=0,listener=null;
+  let job=null;
   let status={phase:'idle',message:'选择源文件后展开设计'};
   const stop=()=>new DOMException('分析已取消','AbortError');
   function set(phase,message='') {
+    if(phase==='running')job?.update({stage:message});
+    else if(job){
+      const old=job;job=null;
+      if(phase==='error')old.fail(message);
+      else if(phase==='ok')old.done();
+      else old.invalidate(message||'设计已更新');
+    }
     status={phase,message};
     listener?.(status,current);
   }
@@ -81,6 +89,8 @@
   }
   async function analyze(path='',text,force=false) {
     const ticket=++rev;
+    job=SF.jobs?.start({title:'HDL 层级',owner:'hdl.structure',version:ticket,panel:'hdl',
+      cancel:()=>{if(rev===ticket&&job?.signal.aborted)cancel();},retry:()=>open(true)});
     if (force) SF.hdlFiles.reset();
     set('running','读取工程…');
     try {

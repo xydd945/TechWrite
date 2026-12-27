@@ -1,0 +1,48 @@
+/* One reserved strip. Starting or finishing work never resizes a dock. */
+:root{--job-height:23px}
+body.dock-mode>.dock-root{bottom:var(--job-height)}
+.studio-foot{display:flex;align-items:center;justify-content:flex-end;box-sizing:border-box;gap:10px;
+  flex:none;height:var(--job-height);padding:0 10px;border-top:1px solid var(--line-soft);min-width:0;
+  background:var(--paper-2);color:var(--ink-soft);font:11px/1.3 var(--interface);font-variant-numeric:tabular-nums;user-select:none}
+#studio-foot{position:fixed;inset:auto 0 0;z-index:61}
+#studio-foot .wb-status{margin:0 auto 0 0;max-width:39vw;font-size:11px}
+#studio-foot .perf-hud{min-width:0;overflow:hidden}
+#studio-foot .perf-top{max-width:16vw}
+#task-area{display:flex;align-items:center;justify-content:flex-end;flex:0 1 auto;min-width:0}
+.studio-foot button{font:inherit;cursor:pointer;color:inherit;border:0;background:none;min-height:18px;padding:1px 5px;border-radius:4px}
+.studio-foot button:hover{color:var(--ink);background:var(--accent-bg)}
+.studio-foot button:focus-visible{outline:1px solid var(--accent)}
+.studio-foot [hidden]{display:none!important}
+.studio-foot .job-main{display:flex;align-items:center;justify-content:flex-end;gap:7px;height:21px;min-width:0;white-space:nowrap}
+.job-main.active .job-label,.job-percent{color:var(--accent-link)}
+.job-main.failed .job-label,.job-card[data-state=failed] .job-summary{color:var(--term-red)}
+.job-label,.job-amount,.job-title span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start}
+.job-label{max-width:27ch}
+.job-more,.job-arrow,.job-percent{flex:none}
+.job-meter{position:relative;display:block;overflow:hidden;height:4px;border-radius:8px;width:clamp(48px,8vw,118px);
+  flex:none;background:color-mix(in srgb,var(--ink) 13%,transparent)}
+.job-meter i{display:block;position:absolute;inset:0;background:var(--accent);transform-origin:left;border-radius:inherit}
+.job-meter.unknown i{width:35%;animation:task-moving 1.15s ease-in-out infinite alternate}
+@keyframes task-moving{from{transform:translateX(0)}to{transform:translateX(185%)}}
+@media(prefers-reduced-motion:reduce){.job-meter.unknown i{animation:none;transform:none!important;
+  width:auto;background:repeating-linear-gradient(120deg,var(--accent) 0 3px,transparent 3px 6px)}}
+.job-popover{position:fixed;margin:0;inset:auto 8px calc(var(--job-height) + 5px) auto;background:var(--paper);color:var(--ink);
+  padding:0;border:1px solid var(--line);box-shadow:var(--dw-shadow);border-radius:10px;overflow:hidden;
+  font:12px/1.5 var(--interface);width:min(420px,calc(100vw - 16px));max-height:calc(100dvh - 40px)}
+.job-popover:popover-open{display:flex;flex-direction:column}
+.job-popover header,.job-title,.job-actions{display:flex;align-items:center;gap:7px;min-width:0}
+.job-popover header{padding:8px 11px;border-bottom:1px solid var(--line-soft)}
+.job-count{flex:1;color:var(--ink-soft);font-size:11px}
+.job-list{max-height:53dvh;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.job-card{display:grid;gap:5px;padding:11px 14px;border-bottom:1px solid var(--line-soft)}
+.job-card:last-child{border:0}
+.job-title strong{flex:none}
+.job-title span{color:var(--ink-soft)}
+.job-card .job-meter{width:100%}
+.job-summary{user-select:text;color:var(--ink-soft);font:11.5px/1.5 var(--font-mono);overflow-wrap:anywhere}
+.job-actions{justify-content:end}
+.job-actions button{color:var(--accent-link)}
+@media(max-width:960px){.job-main .job-amount,#studio-foot .perf-top{display:none}}
+@media(max-width:600px){.job-main.active .job-label,.job-main .job-percent{display:none}
+  .job-main.failed .job-label{display:block}}
+@media print{.studio-foot{display:none!important}}
