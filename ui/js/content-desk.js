@@ -35,8 +35,8 @@
   }
   const runAction=SF.lab.handle(async()=>{
     const flow=SF.hdlWorkflow;
-    if(flow.state().busy)return flow.stop();
-    if(await flow.ensure())return flow.run();
+    if(flow.state().busy)return wb.invoke('hdl','flow.stop');
+    if(await flow.ensure())return wb.invoke('hdl','flow.run');
     project();
   });
   function openFlow(e,kind){

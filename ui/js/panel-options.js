@@ -12,9 +12,10 @@
     density:Object.hasOwn(densities,raw?.density)?raw.density:'normal',
     tone:Object.hasOwn(tones,raw?.tone)?raw.tone:'theme',
     font:Number.isInteger(raw?.font) && raw.font>=11 && raw.font<=18 ? raw.font : 0,
+    hidden:Array.isArray(raw?.hidden)?[...new Set(raw.hidden.filter(s=>typeof s==='string'&&pinPattern.test(s)))]:[],
     pins:Array.isArray(raw?.pins)?[...new Set(raw.pins.filter(s=>typeof s==='string'&&s.length<90&&pinPattern.test(s)))]:[]
   });
-  const isDefault=v=>v.density==='normal' && v.tone==='theme' && !v.font && !v.pins.length;
+  const isDefault=v=>v.density==='normal' && v.tone==='theme' && !v.font && !v.pins.length && !v.hidden.length;
   function load(){
     const settings=Object.create(null);
     try{
@@ -69,7 +70,10 @@
       !/(^|[.-])(close|clear|remove|delete|discard|forget|disconnect|reset)([.-]|$)/.test(item.id);
   }
   function prioritize(id,result){
-    const pins=config(id).pins;
+    const {pins,hidden}=config(id);
+    if(hidden.length)for(const name of ['main','more']){
+      result[name]=result[name].map(group=>({...group,items:group.items.filter(a=>!hidden.includes(a.id))})).filter(g=>g.items.length);
+    }
     if(!pins.length)return;
     const byId=new Map();
     for(const group of [...result.main,...result.more])for(const item of group.items){
@@ -109,7 +113,7 @@
       const name=item?.label||'当前视图不可用的操作';
       const toggle=control(name,marked?'check':'pin',()=>{
         const order=marked?pins.filter(p=>p!==pid):pins.concat(pid);
-        change({pins:order});
+        change({pins:order,hidden:config(selected).hidden.filter(p=>p!==pid)});
         renderPins(pid);
       });
       toggle.className='po-toggle';
@@ -131,7 +135,13 @@
           row.appendChild(btn);
         }
       }
-      container.appendChild(row);
+      const hidden=config(selected).hidden;
+      const hide=control((hidden.includes(pid)?'显示 ':'隐藏 ')+name,hidden.includes(pid)?'add':'close',()=>{
+        change({hidden:hidden.includes(pid)?hidden.filter(p=>p!==pid):[...hidden,pid],pins:pins.filter(p=>p!==pid)});
+        renderPins(pid);
+      });
+      hide.setAttribute('aria-pressed',String(hidden.includes(pid)));
+      row.appendChild(hide);container.appendChild(row);
       if(focus===pid)toggle.focus({preventScroll:true});
     }
     if(!list.length)container.textContent='当前面板没有可固定的操作。';
@@ -169,7 +179,7 @@
     if(save){
       const next=Object.create(null);
       for(const [id,c] of Object.entries(draft))if(!isDefault(c))next[id]=c;
-      try {localStorage.setItem(key,JSON.stringify(next));}
+      try {localStorage.setItem(key,JSON.stringify(next,(k,v)=>k==='hidden'&&!v.length?undefined:v));}
       catch {q('.po-warning').textContent='设置无法写入本机，请检查可用空间。';return;}
       saved=next;
     }
@@ -264,7 +274,7 @@
     if(pinned)value.pins=value.pins.filter(p=>p!==item.id);
     else value.pins.push(item.id);
     if(isDefault(value))delete next[id];else next[id]=value;
-    try{localStorage.setItem(key,JSON.stringify(next));saved=next;}
+    try{localStorage.setItem(key,JSON.stringify(next,(k,v)=>k==='hidden'&&!v.length?undefined:v));saved=next;}
     catch{SF.toast?.('无法保存面板操作');return;}
     SF.toast?.(pinned?'已取消固定':'已固定到此面板的右键菜单');
   }

@@ -167,6 +167,9 @@
         hide(true);
         SF.panelOptions.togglePin(panel,item);return;
       }
+      if(current.valid&&!current.valid()){
+        hide(true);SF.toast('操作对象已变更，请重新打开菜单');return;
+      }
       const {zone}=current;
       if(item.id && zone!=='menubar' && SF.ctxmenu?.smartEnabled()) SF.ctxmenu.noteUse(zone,item.id);
       hide(true);
@@ -282,13 +285,15 @@
   function show({root,groups,x,y,zone,panel,trigger,onClose,onCycle,keyboard=keyboardOrigin}){
     hide();
     if(!root || !groups?.some(g=>g?.items?.length))return false;
-    const origin=keyboard?trigger:document.activeElement;
+    const doc=trigger?.ownerDocument||SF.surfaces?.here?.()||document;
+    const origin=doc.activeElement&&doc.activeElement!==doc.body?doc.activeElement:trigger;
+    const valid=SF.workbench?.commandTarget?.(panel);
     const modal=trigger?.closest('dialog[open]');
     const owner=root.parentElement;
     const destination=modal||trigger?.ownerDocument?.body||SF.surfaces?.here().body;
     if(destination && root.ownerDocument!==destination.ownerDocument) destination.appendChild(root);
     if(modal && owner!==modal) modal.appendChild(root);
-    current={root,owner,zone,panel,x,y,origin,trigger,onClose,onCycle,alternates:new WeakMap(),stack:[],hover:0,text:'',time:0};
+    current={root,owner,zone,panel,x,y,valid,origin,trigger,onClose,onCycle,alternates:new WeakMap(),stack:[],hover:0,text:'',time:0};
     const entry=render(root,groups);
     position(root,x,y);
     if(keyboard)focusItem(entry,enabled(entry)[0]);

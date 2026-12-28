@@ -232,6 +232,14 @@
     for(const item of extra(id))insert(item);
     return items;
   }
+  function commandTarget(panel){
+    const root=SF.lab?.project?.(),desk=SF.deskState?.mode();
+    const file=SF.appActions?.activeDocument?.(),wave=SF.traceNative?.active();
+    const view=views.get(panel);
+    return ()=>root===SF.lab?.project?.()&&desk===SF.deskState?.mode()&&
+      (!view||views.get(panel)===view)&&file===SF.appActions?.activeDocument?.()&&
+      wave===SF.traceNative?.active();
+  }
   function invoke(panel,id){
     if(views.has(panel)&&!materialize(panel))return false;
     const action=actions(panel).get(id);
@@ -248,7 +256,7 @@
     const baseline=dynamic.length?[...new Set([...dynamic,'wb.properties','wb.lock'])].slice(0,Math.max(3,dynamic.length)):
       (defaults[id]||Array.from(list.keys()).filter(k=>!list.get(k)?.danger));
     const settings=prefs[id]||{};
-    const pinned=settings.pinned||SF.panelOptions?.pinned?.(id)||[];
+    const pinned=settings.pinned||[];
     const chosen=new Set([...pinned,...baseline]);
     return [...new Set([...(settings.order||[]),...chosen])].filter(k=>chosen.has(k)&&list.has(k)&&!settings.hidden?.includes(k));
   }
@@ -454,7 +462,7 @@
     }
     refresh();
   }
-  SF.workbench={define,retitle,materialize,open,closed,provide,extra,context,actions,invoke,preferred,profileItems,configure,menuItems,topItems,palette,
+  SF.workbench={commandTarget,define,retitle,materialize,open,closed,provide,extra,context,actions,invoke,preferred,profileItems,configure,menuItems,topItems,palette,
     header,refresh,status,inspect,follow,lock,locked:id=>locks.has(id),selection:()=>selection,
     views:()=>Array.from(views.values(),v=>({id:v.id,title:v.title,mounted:!!v.mounted})),
     el,btn};

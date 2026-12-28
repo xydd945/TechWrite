@@ -13948,7 +13948,7 @@
       ctx.tabActive = !!(ctx.tab && ctx.path === current.path);
       ctx.tabDirty = !!(ctx.tab && ctx.tab.dirty);
     }
-    var tabEl = target.closest('#tabs .tab');
+    var tabEl = target.closest('#tabs .tab,.desk-mirror .tab');
     if (tabEl) {
       ctx.path = tabEl.getAttribute('data-path') || '';
       ctx.fileKind = ctxFileKind(ctx.path);
@@ -15858,7 +15858,7 @@
         ? { zone: 'input', groups: ctxInputContextGroups(modalField), ctx: ctx }
         : { zone: 'app', groups: ctxAppContextGroups(), ctx: ctx };
     }
-    if (target.closest('#tabs .tab')) return {zone:'tab',groups:ctxTabContextGroups(target.closest('#tabs .tab')),ctx,footer:ctxPanelTail('editor',true)};
+    if (target.closest('#tabs .tab,.desk-mirror .tab')) return {zone:'tab',groups:ctxTabContextGroups(target.closest('#tabs .tab,.desk-mirror .tab')),ctx,footer:ctxPanelTail('editor',true)};
     if (target.closest('#editor-tabstrip') || target.id==='workspace')
       return {zone:'panel:editor',groups:ctxPanelContextGroups('editor',target),ctx};
     if (target.closest('#tabbar')) return { zone: 'tabbar', groups: ctxTabbarContextGroups(), ctx: ctx };
@@ -16437,6 +16437,12 @@
         });
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'w') {
+        if(event.shiftKey||event.altKey||event.target.closest?.('.xterm,dialog,[role=dialog]'))return;
+        const pane=event.target.closest?.('.dock-pane-body');
+        const id=SF.dock?.currentPanel?.();
+        if(pane&&id&&id!=='editor'&&!event.target.closest('.dock-host-editor')){
+          event.preventDefault();SF.dock.closePanel(id);return;
+        }
         if (!current.path) return;
         event.preventDefault();
         closeTab(current.path);

@@ -39,6 +39,11 @@ const boot=require('./lib-ui-boot');
     assert(dock.restoreWorkspaceLayout(original));
     assert(dock.contentMode());assert.equal(dock.getLayoutSnapshot().groups.length,2);
     assert(!h.cmds.some(c=>['write_doc','hdl_run','write_text_file'].includes(c.cmd)));
+    const menus=[...win.document.querySelectorAll('#menubar .mb-btn')];
+    assert.deepEqual(menus.map(x=>x.textContent),['文件','编辑','视图','工程','运行','工具','窗口','帮助']);
+    for(const i of [3,4,5,6]){
+      menus[i].click();assert(win.SF.actionMenu.isOpen());win.SF.actionMenu.hide();
+    }
     win.document.querySelector('#desk-mode').click();
     assert.match(win.document.querySelector('#desk-mode-list').textContent,/多面板工作台/);
     win.SF.actionMenu.hide();

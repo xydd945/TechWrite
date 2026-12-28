@@ -48,7 +48,7 @@ window.SF = window.SF || {};
       ]
     },
     {
-      label: '布局', accel: 'L',
+      label: '窗口', accel: 'W', legacy:'布局',
       items: [
         {id:'content-desk',label:'内容工作台 / 返回原布局',enabled:dockActive,run:()=>SF.dock.useContentDesk()},
         {sep:true},
@@ -67,7 +67,7 @@ window.SF = window.SF || {};
       ]
     },
     {
-      label: '工程', accel: 'W', tools:true, items:[]
+      label: '工具', accel: 'T', tools:true, items:[]
     },
     {
       label: '帮助', accel: 'H',
@@ -182,6 +182,28 @@ window.SF = window.SF || {};
   }
   // Keep commands, shortcuts and enabled predicates in the menu model. The
   // same renderer handles mouse, keyboard and edge placement for all levels.
+  // Commands keep their original IDs even when moved to another menu.
+  function projectItems(run){
+    if(!SF.projectDeck)return [];
+    const parts=SF.projectDeck.build();
+    const convert=groups=>groups.filter(g=>g.items?.length).flatMap((g,i)=>[
+      ...(i?[{sep:true}]:[]),...g.items.map(a=>{
+        const children=a.childrenGroups||(a.children&&[{items:a.children}]);
+        return {id:a.id,label:a.label,glyph:a.glyph,title:a.disabled?a.reason:a.hint,enabled:!a.disabled,check:a.checked,
+          sub:children?()=>convert(children):null,
+          run:()=>SF.workbench.actions('hdl').has(a.id)?SF.workbench.invoke('hdl',a.id):a.action?.()};
+      })
+    ]);
+    if(run)return [...convert(parts.run),...(SF.hdlWorkflow.taskItems?.()||[])];
+    return [{id:'open-project',label:'打开 HDL 工程',run:()=>{SF.workbench.open('hdl');SF.hdl.show('project');}},
+      {id:'source',label:'源码与层级',sub:()=>convert(parts.source)},
+      {id:'flow',label:'Makefile 流程',sub:()=>convert(parts.file)},
+      {id:'project-view',label:'工程视图',sub:()=>convert(parts.view)}];
+  }
+  const windows=MENUS.splice(3,1)[0];
+  MENUS.splice(3,0,{label:'工程',accel:'P',items:[],dynamic:()=>projectItems(false)},
+    {label:'运行',accel:'R',items:[],dynamic:()=>projectItems(true)});
+  MENUS.splice(6,0,windows);
   function actionGroups(items){
     const groups=[];
     let group=[];
@@ -394,7 +416,7 @@ window.SF = window.SF || {};
   function commandList() {
     var out = [];
     paletteSkipped = [];
-    MENUS.forEach(function (menu) { flattenItems(menu.items, menu.label, [], out, paletteSkipped); });
+    MENUS.forEach(function (menu) { flattenItems(menu.items,menu.legacy||menu.label,[],out,paletteSkipped); });
     if(SF.workbench&&SF.dock)out.push(...SF.workbench.palette());
     appendPluginCommands(out);
     return out;
@@ -616,6 +638,9 @@ window.SF = window.SF || {};
 
   function runCommand(cmd) {
     if (!cmd) return false;
+    if(paletteEl&&paletteTarget&&!paletteTarget()){
+      closePalette();SF.toast('操作对象已变更，请重新选择命令');return false;
+    }
     if(cmd.disabled){SF.toast?.(cmd.reason||'当前不可用');return false;}
     paletteLastRun = cmd.id;
     paletteRecordRecent(cmd.id);
@@ -704,7 +729,9 @@ window.SF = window.SF || {};
     return el;
   }
 
+  let paletteTarget;
   function openPalette() {
+    paletteTarget=SF.workbench?.commandTarget?.();
     rememberSurface(document.activeElement);
     if (!paletteEl) buildPalette();
     else if (paletteEl.parentNode !== document.body) document.body.appendChild(paletteEl);
@@ -746,7 +773,7 @@ window.SF = window.SF || {};
     openIndex=i;
     SF.actionMenu.show({
       root:pop,trigger:button,zone:'menubar',keyboard,
-      x:rect.left,y:rect.bottom+3,groups:actionGroups(MENUS[i].tools?(SF.workbench?.topItems()||[]):MENUS[i].items),
+      x:rect.left,y:rect.bottom+3,groups:actionGroups(MENUS[i].tools?(SF.workbench?.topItems()||[]):MENUS[i].dynamic?.()||MENUS[i].items),
       onCycle:delta=>open((i+delta+MENUS.length)%MENUS.length,true),
       onClose(){
         pop.classList.remove('open');
@@ -800,7 +827,8 @@ window.SF = window.SF || {};
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'mb-btn';
-      btn.textContent = menu.label + (menu.accel ? '(' + menu.accel + ')' : '');
+      btn.textContent = menu.label;
+      btn.title=menu.label+' · Alt+'+menu.accel;
       btn.setAttribute('role','menuitem');
       btn.setAttribute('aria-haspopup','menu');
       btn.setAttribute('aria-keyshortcuts','Alt+'+menu.accel);
