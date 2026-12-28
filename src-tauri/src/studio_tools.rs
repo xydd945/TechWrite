@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 struct Pipe {
     root: PathBuf,
+    background: bool,
     tx: mpsc::Sender<Value>,
     _stop: oneshot::Sender<()>,
 }
@@ -200,6 +201,7 @@ pub async fn studio_tool_open(
         id.clone(),
         Pipe {
             root,
+            background: matches!(protocol.as_str(), "trace" | "verilator" | "device"),
             tx,
             _stop: stop,
         },
@@ -261,6 +263,7 @@ pub async fn studio_tool_open(
 #[tauri::command]
 pub async fn studio_tool_send(
     id: String,
+    owner: Option<String>,
     message: Value,
     services: State<'_, Services>,
     state: State<'_, crate::AppState>,
@@ -268,14 +271,16 @@ pub async fn studio_tool_send(
     if !message.is_object() {
         return Err("消息不是对象".into());
     }
-    let (root, tx) = services
+    let (root, tx, background) = services
         .0
         .lock()
         .map_err(|e| e.to_string())?
         .get(&id)
-        .map(|p| (p.root.clone(), p.tx.clone()))
+        .map(|p| (p.root.clone(), p.tx.clone(), p.background))
         .ok_or("工具已断开")?;
-    if root != crate::canonical_workspace(&state)? {
+    if root != crate::canonical_workspace(&state)?
+        && !(background && owner.as_deref().is_some_and(|s| Path::new(s) == Path::new(&crate::display_path(&root))))
+    {
         return Err("工具未连接到此工程".into());
     }
     tokio::time::timeout(std::time::Duration::from_secs(5), tx.send(message))

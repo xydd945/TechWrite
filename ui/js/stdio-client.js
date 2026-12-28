@@ -84,7 +84,7 @@
     if(!core)throw Error('需要桌面版工具服务');
     let id,queued=[],ended=false;
     const events=new core.Channel();
-    const client=new Client(spec.protocol,message=>core.invoke('studio_tool_send',{id,message}),event,reply);
+    const client=new Client(spec.protocol,message=>core.invoke('studio_tool_send',{id,message,owner:spec.workspace}),event,reply);
     const deliver=msg=>{
       if(!id){queued.push(msg);return;}
       if(ended)return;

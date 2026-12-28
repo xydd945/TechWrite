@@ -287,7 +287,13 @@
       frames:[],points:new Map(),variables:[],threads:[]};
     draw();
     const event=async(name,p)=>{
-      if(debug!==s)return;
+      if(debug!==s){
+        if(name==='output'&&p.category!=='telemetry')s.output=(s.output+(p.output||'')).slice(-160000);
+        if(name==='stopped'){s.status='paused';s.threadId=p.threadId;}
+        if(name==='continued')s.status='running';
+        if(name==='terminated')s.status='ended';
+        return;
+      }
       if(name==='output'&&p.category!=='telemetry'){consoleLine(s,p.output||'');return;}
       if(name==='initialized'){
         s.initialized=true;
@@ -310,7 +316,7 @@
       s.client=await open({program,localPort,arguments:args,workspace:s.root,protocol:'dap'},{
         event,warning:err=>{if(s===debug&&s.status!=='ended')error(err);},
         closed:(why,log)=>{
-          if(s!==debug)return;
+          if(s!==debug){s.status='ended';return;}
           if(s.status!=='ended')error(why||log||'调试适配器已退出');
           running(s,'ended');
         }
@@ -505,9 +511,15 @@
       if(settings&&s.doc)await notify(s,'textDocument/didSave',{textDocument:{uri:s.doc.uri},...(settings.includeText?{text:s.doc.text}:{})});
     }catch(err){error(err);}
   });
+  const parkedDebug=new Map();
   document.addEventListener('sf:workspace-changed',()=>{
     for(const lang of [...sessions.keys()])safe(disconnect)(lang);
-    safe(stop)();breakpoints.clear();lastError='';draw();
+    if(debug&&debug.status!=='ended')parkedDebug.set(debug.root,{debug,points:[...breakpoints]});
+    const back=parkedDebug.get(project());parkedDebug.delete(project());
+    debug=back?.debug||null;breakpoints.clear();
+    for(const [path,points] of back?.points||[])breakpoints.set(path,points);
+    lastError='';draw();
+    if(debug?.status==='paused'&&debug.threadId!=null)safe(loadStack)(debug,debug.threadId,false);
   });
   SF.languageTools={activate,linked,suggest,references,rename,connect,disconnect,configure,
     start,stop,move,toggleBreakpoint,state:()=>debug};

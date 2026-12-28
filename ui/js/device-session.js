@@ -379,9 +379,8 @@
         ...detail.fields,'异常':row.errors.join(' · ')||'无'}});
     }
   }
-  document.addEventListener('sf:workspace-changed',()=>{
-    for(const s of controllers.values())if(s.project!==SF.lab.project())s.dispose().catch(()=>{});
-  });
+  // The original transport and append-only writer keep their project
+  // identity until disconnect, even while another project's panel is active.
   window.addEventListener('pagehide',()=>{for(const s of controllers.values())s.dispose().catch(()=>{});});
   SF.deviceHub={Session,request,route,listen(fn){listeners.add(fn);return()=>listeners.delete(fn);},
     sessions:(panel)=>[...controllers.values()].filter(s=>!panel||s.panel===panel),serialTypes,encode,decode};

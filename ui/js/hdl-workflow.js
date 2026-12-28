@@ -91,7 +91,7 @@
   };
   const isMakefile=path=>/^(?:gnumakefile|makefile(?:\..+)?|[^/]+\.(?:mk|mak))$/i.test(norm(path).split('/').at(-1));
   const guard=fn=>async(...args)=>{try{return await fn(...args);}catch(e){SF.toast?.(e?.message||String(e));return false;}};
-  let loose=null,generation=0,buildId='',revision=0,flow=null,pending=null,loadError='',stale=false,runOwner=0;
+  let loose=null,generation=0,buildId='',revision=0,flow=null,pending=null,loadError='',stale=false;
   const selected=()=>loose?.root===workspace()?loose.files:null;
   const top=()=>selected()?$('top').value:document.getElementById('hdl-top').value.trim();
   function roots(answer){
@@ -289,74 +289,144 @@
       '将执行所选 Makefile 的命令，请确认它和包含的文件均可信。所有输入以磁盘内容为准。')))return false;
     if(active!==flow||owner!==workspace()||buildId)return false;
     setTarget(target,true);
-    const id=buildId=crypto.randomUUID(),log=new window.__TAURI__.core.Channel(),token=++runOwner;
-    const stream=$('log');
-    let chunks='',frame=0,code,keep=()=>runOwner===token&&owner===workspace();
-    stream.textContent=command+'\n';$('issues').replaceChildren();
-    function flush(){
-      frame=0;if(!keep())return;
-      const follow=stream.scrollTop+stream.clientHeight>=stream.scrollHeight-16;
-      if(chunks)stream.append(document.createTextNode(chunks));
-      chunks='';
-      while(stream.childNodes.length>1&&stream.firstChild.textContent.length<stream.__bytes-160000){
-        stream.__bytes-=stream.firstChild.textContent.length;stream.firstChild.remove();
-      }
-      if(follow)stream.scrollTop=stream.scrollHeight;
-    }
-    stream.__bytes=stream.textContent.length;
-    log.onmessage=msg=>{if(id===buildId&&keep()){stream.__bytes+=msg.length;chunks+=msg;if(!frame)frame=requestAnimationFrame(flush);}};
-    const begin=performance.now();report('正在执行 '+target,'running');
-    const task=SF.jobs?.start({title:'工程构建',stage:target,session:id,independent:true,file:file||'内置 Makefile',panel:'hdl',
-      cancel:()=>invoke('hdl_stop',{id}),locate:()=>SF.projectDeck.output()});
+    const id=buildId=crypto.randomUUID(),log=new window.__TAURI__.core.Channel();
+    const job={owner,id,target,directory,command,live:true,stage:'正在执行',text:command+'\n',issues:[],listeners:new Set()};
+    records.set(id,job);currentLog=id;
+    const begin=performance.now();
+    $('issues').replaceChildren();
+    paint(job);report('正在执行 '+target,'running');
+    const task=SF.jobs?.start({title:SF.basename(owner)+' · 构建',stage:target,session:id,independent:true,file:file||'内置 Makefile',panel:'hdl',
+      cancel:()=>stop(id),locate:()=>inspect(job)});
+    log.onmessage=msg=>{
+      if(!job.live)return;
+      job.text=(job.text+msg).slice(-160000);
+      if(!job.frame)job.frame=requestAnimationFrame(()=>paint(job));
+    };
+    let code;
     try{
       code=await invoke('hdl_run',{directory:SF.hdlFiles.native(directory),file,preset,target,id,log});
+      const {issues,vcsFatal}=diagnostics(job.text);job.issues=issues;
+      job.stage=code?'失败，Make 退出码 '+code:vcsFatal?'VCS 报告 Fatal，请检查 simv -exitstatus':'成功';
+      job.status=code?'error':vcsFatal?'warning':'ok';
+      if(code||vcsFatal)task?.fail(job.stage);else task?.done();
     }catch(err){
-      if(!keep()||task?.signal.aborted||String(err).includes('已停止')){task?.invalidate('已停止');if(keep())report(target+' 已停止');}
-      else{task?.fail(err);report(err,'error');throw err;}
-    }finally{
-      if(frame)cancelAnimationFrame(frame);
-      if(buildId===id)buildId='';
-      if(!keep())task?.invalidate('工程已切换');
-      else{
-        flush();
-        const {issues,vcsFatal}=diagnostics(stream.textContent);
-        if(code!=null){
-          const result=code?'失败，Make 退出码 '+code:vcsFatal?'Make 返回 0，但 VCS 报告 Fatal。请检查 simv -exitstatus':'成功';
-          if(code||vcsFatal)task?.fail(result);else task?.done();
-          report(target+' · '+result+' · '+((performance.now()-begin)/1000).toFixed(2)+' s',code?'error':vcsFatal?'warning':'ok');
-        }
-        const fragment=document.createDocumentFragment();
-        for(const {path,row,column} of issues){
-          const link=document.createElement('button');
-          link.type='button';link.textContent=path+':'+row;
-          link.title='跳转到 '+path+' 第 '+row+' 行，第 '+column+' 列';
-          link.onclick=guard(async()=>{
-            if(workspace()!==owner)throw Error('工作区已切换，请重新构建');
-            const full=SF.hdlFiles.native(makePath(directory,path));
-            const opened=await SF.appActions.withVisibleEditor(()=>SF.appActions.openDocAtLine(full,row-1,
-              {kind:'hdl',column:column-1,width:1}));
-            if(opened===false)SF.toast?.('无法定位到 '+link.textContent);
-          });
-          fragment.append(link);
-        }
-        $('issues').replaceChildren(fragment);
+      if(task?.signal.aborted||String(err).includes('已停止')){
+        job.stage='已停止';task?.invalidate(job.stage);
+      }else{
+        job.stage=String(err?.message||err);job.status='error';task?.fail(err);
+        if(owner===workspace())throw err;
       }
+    }finally{
+      job.live=false;job.duration=((performance.now()-begin)/1000).toFixed(2);
+      if(job.frame)cancelAnimationFrame(job.frame);
+      if(buildId===id)buildId='';
+      paint(job);
+      if(currentLog===id&&owner===workspace()){
+        report(target+' · '+job.stage+' · '+job.duration+' s',job.status);
+        renderIssues(job,$('issues'));
+      }
+      const archived=[...records.values()].filter(x=>!x.live&&!x.listeners.size);
+      for(const old of archived.slice(0,-40))records.delete(old.id);
       changed();
     }
     return code;
   }
-  function stop(){if(buildId)return invoke('hdl_stop',{id:buildId});}
+  const records=new Map();
+  let currentLog='';
+  function paint(job){
+    job.frame=0;
+    if(job.owner===workspace()&&job.id===currentLog){
+      const stream=$('log'),follow=stream.scrollTop+stream.clientHeight>=stream.scrollHeight-16;
+      stream.textContent=job.text;
+      if(follow)stream.scrollTop=stream.scrollHeight;
+    }
+    for(const fn of job.listeners)fn();
+  }
+  function renderIssues(job,node){
+    node.replaceChildren();
+    for(const {path,row,column} of job.issues){
+      const link=document.createElement('button');
+      link.type='button';link.textContent=path+':'+row;
+      link.title=job.owner+' · '+path+' 第 '+row+' 行';
+      link.onclick=guard(async()=>{
+        const full=SF.hdlFiles.native(makePath(job.directory,path));
+        if(!inside(full,job.owner))throw Error('诊断路径不在原工程内');
+        if(workspace()!==job.owner){
+          if(!confirm('切回 '+job.owner+' 定位诊断？'))return;
+          if(!await SF.appActions.switchWorkspace(job.owner))return;
+        }
+        if(workspace()!==job.owner)return;
+        node.closest('dialog')?.close();
+        await SF.appActions.withVisibleEditor(()=>SF.appActions.openDocAtLine(full,row-1,
+          {kind:'hdl',column:column-1,width:1}));
+      });
+      node.append(link);
+    }
+  }
+  function inspect(job){
+    const {modal,note,btn}=SF.lab;
+    const dlg=modal('make '+job.target,{wide:true,text:job.directory});
+    const state=note(''),output=document.createElement('pre'),issues=document.createElement('div');
+    output.className='desk-build-log';
+    const cancel=btn('停止此任务',null,guard(()=>stop(job.id)));
+    const refresh=()=>{
+      const follow=output.scrollHeight-output.scrollTop-output.clientHeight<24;
+      output.textContent=job.text;if(follow)output.scrollTop=output.scrollHeight;
+      state.textContent=job.stage;cancel.disabled=!job.live;
+      if(!job.live)renderIssues(job,issues);
+    };
+    dlg.body.append(state,output,issues,cancel);
+    job.listeners.add(refresh);
+    dlg.body.closest('dialog').addEventListener('close',()=>job.listeners.delete(refresh),{once:true});
+    dlg.show(cancel);refresh();
+  }
+  function taskItems(){
+    const groups=new Map();
+    function group(owner){
+      if(!groups.has(owner))groups.set(owner,[]);
+      return groups.get(owner);
+    }
+    for(const job of [...records.values()].reverse()){
+      const id=job.id;
+      group(job.owner).push({id:'job-'+id,label:job.target+' · '+job.stage,sub:[
+        {id:'log-'+id,label:'查看输出与诊断',run:()=>inspect(job)},
+        {id:'stop-'+id,label:'停止此构建',enabled:job.live,title:job.live?'':'任务已结束',run:()=>stop(id)}]});
+    }
+    for(const session of SF.simSession?.sessions()||[]){
+      const owner=session.owner,attached=session.options.method==='attach';
+      group(owner).push({id:'sim-'+session.ctx.id,label:session.tape.record.name,sub:[
+        {id:'sim-select',label:'查看仿真',enabled:owner===workspace(),title:'请先切回仿真工程',run:()=>SF.simSession.present(session)},
+        {id:'sim-detach',label:attached?'断开附加':'结束仿真',run:guard(async()=>{
+          if(!session.closed&&confirm('确认操作 '+owner+' 的仿真会话？'))await SF.simSession.disconnect(session,!attached);
+        })}]});
+    }
+    for(const device of SF.deviceHub?.sessions()||[]){
+      group(device.project).push({id:'device-'+device.id,label:device.name+' · 断开设备',enabled:!!device.streaming,
+        title:device.streaming?'':'设备未连接',run:guard(()=>device.registered&&device.disconnect())});
+    }
+    return [...groups].map(([owner,sub],i)=>({id:'jobs-'+i,label:SF.basename(owner)+' · '+sub.length+' 项任务',title:owner,sub}));
+  }
+  function stop(id=buildId){
+    if(records.get(id)?.live)return invoke('hdl_stop',{id});
+  }
   function reset(){
-    if(buildId)stop()?.catch(()=>{});
-    generation++;revision++;runOwner++;
+    buildId=currentLog='';
+    generation++;revision++;
     loose=flow=pending=null;stale=false;loadError='';
     $('top').replaceChildren();$('top').hidden=$('scan-state').hidden=true;
     $('scan-state').textContent='';$('log').textContent='';$('issues').replaceChildren();report('');
     document.getElementById('hdl-panel').classList.remove('flow-loose');
     SF.projectDeck?.opened();
   }
+  document.addEventListener('sf:workspace-changed',()=>{
+    const latest=[...records.values()].reverse().find(x=>x.owner===workspace());
+    if(latest){
+      currentLog=latest.id;if(latest.live)buildId=latest.id;
+      paint(latest);renderIssues(latest,$('issues'));report(latest.target+' · '+latest.stage,latest.status);
+    }
+  });
   function saved(path){if(path&&flow?.paths.has(norm(path))){stale=true;changed();}}
-  SF.hdlWorkflow={reset,selected,mode,scan,roots,selectBuild:folder,top:()=>selected()?top():null,recipes,template,
+  SF.hdlWorkflow={taskItems,tasks:()=>[...records.values()],reset,selected,mode,scan,roots,selectBuild:folder,top:()=>selected()?top():null,recipes,template,
     state,ensure,load,folder,create,refresh,run,stop,preview,stored,isMakefile,saved,
     builtin:async()=>{const ok=await apply('','lint',true);if(ok)report('');return ok;},
     pickTarget:setTarget};

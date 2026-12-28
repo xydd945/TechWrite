@@ -3493,10 +3493,14 @@
       await SF.sessions?.flush();
       // Keep all live tabs until both the native root and its first listing
       // have succeeded. Nothing below the commit point writes to the old root.
-      const root=await api.setWorkspace(picked);
+      if(SF.languageTools?.state()?.status==='starting'){
+        SF.toast('正在连接调试器，请等待会话就绪后切换工程');return false;
+      }
+      const opened=await api.setWorkspace(picked,true);
+      const root=typeof opened==='string'?opened:opened.root;
       let entries;
       try {
-        entries=await api.listDir(root);
+        entries=opened.entries?api.directoryEntries(opened.entries):await api.listDir(root);
         if (!releaseEngineeringEditor()) throw Error('画布仍有未保存的内容');
       } catch(err) {
         if (previous) await api.setWorkspace(previous);

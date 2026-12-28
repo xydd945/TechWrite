@@ -51,6 +51,7 @@
     return pins;
   }
   function present(s){
+    if(s&&s.owner!==project())throw Error('请先切回仿真所在工程');
     if(!s?.tape.record.signals.length)throw Error('未收到第一帧');
     selection=s.ctx.id;
     wb.open('hdl');SF.hdl.show('wave');
@@ -174,7 +175,7 @@
       tape.context=ctx;
       tape.record.name=options.label||old?.tape.record.name||(bridge?'Verilator':attached?'已附加仿真':'外部仿真');
       s=old||{pipe:Promise.resolve(),follow:true,closed:false};
-      Object.assign(s,{ctx,client,tape,status:hello,options:{...options},clock:hello.clock,
+      Object.assign(s,{owner:workspace,ctx,client,tape,status:hello,options:{...options},clock:hello.clock,
         half:hello.halfPeriod||1,breaks:hello.breakpoints||[],warning:'',forceRender:true});
       services.set(ctx.id,s);
       let ids=hello.watched;
@@ -472,7 +473,7 @@
     if(!ui)return;
     const s=active(),data=w.info(),attached=s?.options.method==='attach',live=!!s||embedded();
     const update=(button,dis,why)=>{button.disabled=!!dis;button.title=dis?why:button.getAttribute('aria-label');};
-    const names=[['',data.offline?'离线 · '+data.name:'内置仿真'],...[...services.values()].map(v=>[v.ctx.id,v.tape.record.name+' · '+flags(v)])];
+    const names=[['',data.offline?'离线 · '+data.name:'内置仿真'],...[...services.values()].filter(v=>v.owner===project()).map(v=>[v.ctx.id,v.tape.record.name+' · '+flags(v)])];
     if(ui.listKey!==JSON.stringify(names)||ui.choose.value!==(s?.ctx.id||'')){
       ui.listKey=JSON.stringify(names);
       SF.lab.options(ui.choose,names,s?.ctx.id||'');
@@ -618,7 +619,11 @@
     else if(s?pin?.force:sig.dir==='in')menu.append(item('强制信号…',false,safe(()=>inputDialog('force',sig.name))));
     if(pin?.write)menu.append(item('修改激励…',false,safe(()=>inputDialog('write',sig.name))));
   });
-  document.addEventListener('sf:workspace-changed',destroy);
+  document.addEventListener('sf:workspace-changed',()=>{
+    inc++;selection='';errorText='';nextModel='';
+    if(active()?.owner&&active().owner!==project())w.source.live();
+    changed();
+  });
   window.addEventListener('pagehide',destroy);
   SF.simSession={toggleFollow,start,show,active,reconnect,disconnect,capability,send,watch,act,ctl,breakOn,stateBreak,addWord,
     editMemory:memoryDialog,demo,connect,exportTape,present,presentLocal,exampleDialog,watches,untilDialog,inputDialog,

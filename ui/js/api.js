@@ -43,7 +43,7 @@ window.SF.api = (function () {
     saveGraph: function (path, content, expected) { return invoke('save_workspace_graph', { path: path, content: content, expected: expected }); },
     workspaceStamps: function (paths) { return invoke('workspace_stamps', {paths:paths}); },
     workspaceReadBatch: function (paths) { return invoke('workspace_read_batch', {paths:paths}); },
-    setWorkspace: function (path) { return invoke('set_workspace', { path: path }); },
+    setWorkspace: function (path,withEntries=false) { return invoke('set_workspace', withEntries?{path,withEntries}:{path}); },
     refsBootstrap: function () { return referenceCommand('refs_bootstrap'); },
     refsList: function (query, collectionId, libraryId) {
       return referenceCommand('refs_list', {
@@ -62,6 +62,9 @@ window.SF.api = (function () {
     refsRemoveCitations: function (key) { return referenceCommand('refs_remove_citations', { key: key }); },
     listDir: async function (path) {
       const data=await invoke('list_dir',{path,compact:true});
+      return window.SF.api.directoryEntries(data);
+    },
+    directoryEntries: function(data){
       if (Array.isArray(data)) return data; // A previous desktop process.
       const {prefix,rows}=data;
       if (typeof prefix!=='string' || !prefix || !Array.isArray(rows)) throw Error('目录数据无效');

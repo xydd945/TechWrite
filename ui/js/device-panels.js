@@ -11,7 +11,10 @@
   };
   const stateLabels={offline:'离线',playing:'回放',online:'已连接',error:'已断开',opening:'连接中',loading:'导入中',retry:'等待重连'};
   const surfaces=new Map(),current=new Map();
-  const list=id=>hub.sessions(id);
+  const list=id=>hub.sessions(id).filter(s=>s.project===SF.lab.project());
+  document.addEventListener('sf:workspace-changed',()=>{
+    for(const id of surfaces.keys())refresh(id,true);
+  });
   const active=id=>list(id).find(s=>s.id===current.get(id))||list(id)[0];
   const attempt=fn=>handle(fn,e=>{if(e?.name!=='AbortError'){wb.status(reason(e));SF.toast(reason(e));}});
   function choose(s){current.set(s.panel,s.id);refresh(s.panel,true);}
@@ -311,6 +314,7 @@
   document.addEventListener('sf:view-lock',e=>{if(panels[e.detail?.panel])refresh(e.detail.panel,true);});
   SF.scope.when('time',t=>{
     for(const s of hub.sessions()){
+      if(s.project!==SF.lab.project())continue;
       const i=s.waveRef?.records[Math.round(t)];
       if(s.waveRef?.revision===SF.scope.info().id&&i!=null&&!wb.locked(s.panel)&&s===active(s.panel))s.select(i);
     }

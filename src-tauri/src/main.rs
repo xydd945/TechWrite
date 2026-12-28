@@ -312,9 +312,10 @@ async fn refs_remove_citations(
 #[tauri::command(async)]
 fn set_workspace(
     path: String,
+    with_entries: Option<bool>,
     app: tauri::AppHandle,
     state: State<AppState>,
-) -> Result<String, String> {
+) -> Result<serde_json::Value, String> {
     log_line("set_workspace: validating");
     let dir = PathBuf::from(&path)
         .canonicalize()
@@ -334,6 +335,13 @@ fn set_workspace(
     }
     // Verify directory access before changing the active root or migrating data.
     fs::read_dir(&dir).map_err(|e| format!("无法读取所选目录: {e}"))?;
+    // Validate the full initial listing before revoking any previous owner.
+    let result = if with_entries.unwrap_or(false) {
+        let entries = list_directory(&dir, true)?;
+        serde_json::json!({"root":display_path(&dir),"entries":entries})
+    } else {
+        serde_json::Value::String(display_path(&dir))
+    };
     app.asset_protocol_scope()
         .allow_directory(&dir, true)
         .map_err(|e| format!("无法授权工作区图片: {e}"))?;
@@ -345,13 +353,12 @@ fn set_workspace(
         .map_err(|_| "工作区状态不可用".to_string())?;
     if *guard != dir {
         app.state::<file_import::Imports>().reset();
-        app.state::<device_archive::Archives>().clear();
-        app.state::<studio_tools::Services>().shutdown();
+        // Long-lived runs, recording writers and transports have their own
+        // owners. Their handles are closed explicitly or during app shutdown.
         app.state::<wave_service::Waves>().clear();
-        app.state::<std::sync::Arc<dw_devices::Devices>>().clear();
     }
-    *guard = dir.clone();
-    Ok(display_path(&dir))
+    *guard = dir;
+    Ok(result)
 }
 
 // The directory path is shared by every result. Keep the full object array
