@@ -3,12 +3,12 @@
   "meta": {
     "product": "DigWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
-    "generatedAt": "2026-12-27",
-    "latest": "3.1.0",
+    "generatedAt": "2026-12-28",
+    "latest": "3.2.0",
     "dataSources": [
       {
-        "name": "docs/reports/2026-12-27-3.1.0-发布说明.md",
-        "use": "v3.1.0 版本发布：波形图改用分类菜单和可定制快捷工具条，支持按需读取本机和远端 VCD、FST。新增网络、串口和 PCIe 调试面板，支持多屏独立窗口。"
+        "name": "docs/reports/2026-12-28-3.2.0-发布说明.md",
+        "use": "v3.2.0 版本发布：内容工作台把源码、波形、终端和分析工具放在同一条标签栏中。可切回多面板工作台，分别保存布局。波形支持左键框选放大，Make 构建可在切换工程后继续运行。"
       }
     ],
     "conventions": {
@@ -20,6 +20,111 @@
     }
   },
   "releases": [
+    {
+      "version": "3.2.0",
+      "date": "2026-12-28",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已构建",
+      "gitTag": "v3.2.0",
+      "summary": "内容工作台把源码、波形、终端和分析工具放在同一条标签栏中。可切回多面板工作台，分别保存布局。波形支持左键框选放大，Make 构建可在切换工程后继续运行。",
+      "highlights": [
+        "在顶部选择内容工作台或多面板工作台。两种模式共享文档和波形，独立保留布局和视图。支持工程专用布局、通用布局与跨模式常驻窗口。",
+        "内容工作台按类别合并工具标签，固定文件导航和新建、分屏操作。Ctrl+Tab 切换当前分屏的标签，Ctrl+W 关闭当前视图。",
+        "在主波形或对照波形按住左键横向拖框，松开放大，Esc 取消，双击全览。Shift 拖动平移，选中信号后 Shift 滚轮可调整总线和单比特信号高度。",
+        "本地波形支持采样修改和虚拟信号增量草稿。重新打开时核对文件版本，远端和临时记录需单独授权。",
+        "工程菜单管理源码和 Makefile，运行菜单按工程列出任务。构建可后台运行，按资源排队或并行，执行前再次核对可追踪的流程文件。",
+        "X11 增加显示配置和能力诊断。更新离线手册与 Atlas 示例，补充双工作台和波形框选图解。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（三卡片向导）",
+          "fileName": "DigWriter_3.2.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "93b2bbc5b2dc4711ab6bc7ecd5c3a6f2a0a067067f837ed0679e4ae15fbd833b",
+          "sizeBytes": 117714432,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/DigWriter_3.2.0_x64-setup.exe",
+          "note": "Rust/WebView2 向导内嵌 Inno Setup 7 引擎，包含离线手册和许可证。程序版本 3.2.0。",
+          "giteeNote": "待发布回填"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "DigWriter_3.2.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "e2a1e5db8c917b847eca6604f8463fad7ee14ee8062e14ed8de81976e0360b0a",
+          "sizeBytes": 109666675,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/DigWriter_3.2.0_x64-portable.zip",
+          "note": "内含桌面程序、图标、离线图文手册、Atlas 工程、许可及三个运行资源目录。已逐项校验压缩包内容。需要随附 X Server 时请使用安装版。",
+          "giteeNote": "待发布回填"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v3.2.0.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "b0d5f511fc133c17052fd914e330144e3124628de4ecad589635dffc7732abbd",
+          "sizeBytes": 315,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/SHA256SUMS-v3.2.0.txt",
+          "note": "3 行（安装版 / 便携版 / 独立可执行文件），格式 `sha256  name  size`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF），逐项与发布说明 §5 一致。",
+          "giteeNote": "待发布回填"
+        }
+      ],
+      "assetNote": "本地安装版、便携包和校验清单已生成。独立主程序 dig-writer.exe 随便携包分发。发布校验完成后提供下载链接。",
+      "published": null,
+      "verification": [
+        {
+          "label": "发布与校验",
+          "value": "使用同一批本机构建的文件生成校验清单。"
+        },
+        {
+          "label": "前端检查与回归",
+          "value": "126 个 Node 回归脚本、核心 JS 语法检查和安装向导默认 Rust 测试均通过。"
+        },
+        {
+          "label": "站点数据",
+          "value": "`node site/check-data.js` 全部检查通过（内嵌快照一致、离线检查、产物文件名 / 体积 / SHA256 与实测一致）"
+        },
+        {
+          "label": "构建与打包",
+          "value": "Tauri Release 主程序 dig-writer.exe（104,811,008 B）。Rust/WebView2 向导内嵌 Inno Setup 7（lzma2）安装引擎（117,714,432 B）。便携包包含图文手册，逐文件验证完成（109,666,675 B）。"
+        },
+        {
+          "label": "真机验证",
+          "value": "发布前在隔离的 Windows WebView2 预览中验证了跨工程 Make 执行与排队取消、本地波形草稿和文件替换保护。使用 Atlas 和两份合成 VCD 复验了正反向框选、取消、游标保持与分屏独立缩放。浏览器使用 10,005 个模拟文件检查导航固定和文件树虚拟化。 桌面 Rust 测试通过 230 项，另有 13 项忽略。隔离安装测试验证了首次安装、只读保护、重装、卸载、旧日志保留和 2,212 个文件的校验值。便携包逐项核验了 1,194 个文件，离线手册含 30 章和 71 张图。"
+        }
+      ],
+      "knownIssues": [
+        "Windows 10 / 11 x64 需要 WebView2。发布文件未签名，请核对来源和 SHA-256。更新前保存工作、退出旧版并备份工程和 .digwriter 元数据。",
+        "便携版请完整解压。需要随附 X Server 时请选择安装版。远端 GUI 仍依赖转发授权、显示服务和应用所需扩展。",
+        "Make 动态依赖与硬件独占关系需手动确认。自定义流程默认独占，跨工程并行需明确允许并正确声明共享资源。",
+        "FSDB 需要授权的外部读取器。商业仿真器、物理板卡、不同 DPI 多屏和远端组合未在本轮逐项实机复验。",
+        "新布局与波形草稿使用独立存储。降级前请导出重要修改。跨工程循环测试完成 132 轮，未完成一小时稳定性验收。"
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-28-3.2.0-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "3.1.0",
       "date": "2026-12-27",

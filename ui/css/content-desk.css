@@ -86,7 +86,7 @@ body:not(.content-desk) :is(.desk-action,.desk-brand,.desk-nav,.desk-tools,.desk
   width:clamp(160px,22vw,360px);margin-inline:auto;color:var(--ink-soft);
   background:var(--paper);border:1px solid var(--line);border-radius:7px
 }
-.content-desk #desk-commands kbd{font:10px var(--mono);margin-left:auto}
+.content-desk #desk-commands kbd{font:10px var(--font-mono);margin-left:auto}
 .content-desk .tb-spacer{flex:0 1 36px}
 .content-desk .desk-nav,.content-desk .desk-tools{
   display:flex;align-items:center;min-width:0;flex:none;gap:2px
@@ -96,7 +96,7 @@ body:not(.content-desk) :is(.desk-action,.desk-brand,.desk-nav,.desk-tools,.desk
 .content-desk .desk-nav button{flex:1;padding-inline:3px;height:100%;border-radius:0}
 .content-desk .desk-nav button[aria-pressed=true]{background:none;color:var(--accent);box-shadow:inset 0 -2px var(--accent)}
 .content-desk #desk-project{border-top:1px solid var(--desk-line);height:37px;border-radius:0;justify-content:flex-start;padding:0 14px;color:var(--accent)}
-.content-desk .desk-time{margin-right:auto;white-space:pre;color:var(--accent);font:12px var(--mono)}
+.content-desk .desk-time{margin-right:auto;white-space:pre;color:var(--accent);font:12px var(--font-mono)}
 .content-desk #studio-foot .desk-tools{border-left:1px solid var(--desk-line);padding-left:8px}
 .content-desk #studio-foot .desk-tools button{height:24px;padding:1px 8px;font-size:12px}
 .content-desk .desk-mirror{display:flex;align-items:stretch;height:100%;min-width:0;overflow:auto hidden;scrollbar-width:none;position:relative}
@@ -184,7 +184,7 @@ html:is([data-theme*="light"],[data-theme-kind=light]) body.content-desk{
 .content-desk #tabbar #tb-winctl{order:3}
 .content-desk #tabbar .tb-logo img{width:27px;height:27px}
 .content-desk .desk-controls{display:flex;align-items:center;gap:3px;flex:none}
-.content-desk #desk-run,.content-desk #desk-targets{color:var(--accent);background:var(--accent-bg);font:600 12px var(--mono)}
+.content-desk #desk-run,.content-desk #desk-targets{color:var(--accent);background:var(--accent-bg);font:600 12px var(--font-mono)}
 .content-desk #desk-run{border-radius:6px 0 0 6px;max-width:155px}
 .content-desk #desk-run.is-busy{color:var(--desk-gold)}
 .content-desk #desk-targets{border-radius:0 6px 6px 0;margin-left:-2px;margin-right:8px;padding:0 4px}

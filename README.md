@@ -9,7 +9,7 @@
 <p align="center">
   <a href="#安装和启动">安装</a>　·　
   <a href="#跟着-atlas-做一次评审">动手试用</a>　·　
-  <a href="docs/guide/dual-workbench.md">双工作台预览</a>　·　
+  <a href="docs/guide/dual-workbench.md">双工作台</a>　·　
   <a href="docs/guide/README.md">图文手册</a>　·　
   <a href="docs/guide/shortcuts.md">快捷键</a>　·　
   <a href="#性能验证">实测数据</a>　·　
@@ -23,7 +23,7 @@
 DigWriter 面向 FPGA、数字电路和嵌入式团队。可以先在 PDF 定位网络名，沿实例走到信号定义，在寄存器表里核对偏移，再把仿真波形和命令结果写进评审记录。文档和源码仍放在你的项目文件夹里，可以用 Git 审阅和交付。常用阅读、编辑、图谱、离线识别与 HDL 分析均在本机运行。SSH 和模型服务按需连接。
 
 <!-- digwriter-version -->
-当前版本 **v3.1.0**。 波形图改用分类菜单和可定制快捷工具条，支持按需读取本机和远端 VCD、FST。新增网络、串口和 PCIe 调试面板，支持多屏独立窗口。 TechWrite 是仓库名，应用沿用 DigWriter 产品身份。 [发布页](https://github.com/xydd945/TechWrite/releases/tag/v3.1.0) · [变更记录](CHANGELOG.md)
+当前版本 **v3.2.0**。 内容工作台把源码、波形、终端和分析工具放在同一条标签栏中。可切回多面板工作台，分别保存布局。波形支持左键框选放大，Make 构建可在切换工程后继续运行。 TechWrite 是仓库名，应用沿用 DigWriter 产品身份。 [发布页](https://github.com/xydd945/TechWrite/releases/tag/v3.2.0) · [变更记录](CHANGELOG.md)
 <!-- /digwriter-version -->
 
 ## 安装和启动
@@ -57,7 +57,7 @@ DigWriter 面向 FPGA、数字电路和嵌入式团队。可以先在 PDF 定位
 
 ## 按任务组织工作台
 
-**双工作台预览**　内容工作台把文件导航、编辑区、波形和底部工具放在一起。需要对照多个工具时，从顶部下拉框切到多面板工作台，再拖动面板标签分组、浮动或送到其他显示器。两种模式共享工作内容，各自保留布局。详见[上手示例](docs/guide/dual-workbench.md)和[验证记录](docs/engineering/dual-workbench.md)。
+**双工作台**　内容工作台把文档、波形和工具放在同一条标签栏中，按类别合并。需要对照多个工具时，从顶部下拉框切到多面板工作台，再拖动面板标签分组、浮动或送到其他显示器。两种模式共享工作内容，各自保留布局。详见[上手示例](docs/guide/dual-workbench.md)和[验证记录](docs/engineering/dual-workbench.md)。
 
 |常用分组|面板|典型用途|
 |---|---|---|
