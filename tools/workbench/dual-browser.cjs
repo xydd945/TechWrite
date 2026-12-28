@@ -7,18 +7,22 @@ try{
  page.on('pageerror',e=>{console.log(e.stack.slice(0,400));errors.push(e.message)});
  await page.route('**/*',route=>{const u=new URL(route.request().url()),base=path.resolve('ui'),file=path.resolve(base,'.'+decodeURIComponent(u.pathname));
  if(u.host!=='localhost'||!file.startsWith(base+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.abort();return route.fulfill({path:file})});
- await page.addInitScript((files)=>{
+ await page.addInitScript(({files,many})=>{
  window.__writes=[];
  const root='C:/test/Atlas',names=['atlas_top.sv','atlas_csr.sv','capture_lane.sv','Atlas.md','Makefile'];
+ if(many)for(let i=0;i<10000;i++)names.push('test_'+String(i).padStart(5,'0')+'.sv');
  window.__TAURI__={core:{invoke:async (c,args)=>{
  if(c==='write_doc')window.__writes.push({path:args.path,stack:new Error().stack});
  if(c==='list_dir')return names.map(name=>({name,path:root+'/'+name,is_dir:false,mtime:1234,size:471}));
  return ({set_workspace:root,workspace_root:root,choose_workspace:root,open_workspace:root,read_doc:files[args?.path?.split('/').at(-1)]||'# Atlas',read_text_file:'module atlas_top;\nendmodule',app_version:'3.1.0',profile_get:{},ssh_profile_list:[],refs_list:[],refs_libraries:[],git_repo_info:{isRepo:false},write_doc:args?.path})[c]??null;
  }},event:{listen:async()=>()=>{}},convertFileSrc:p=>p,dialog:{open:async()=>null,save:async()=>null},window:{getCurrentWindow:()=>({setTitle:async()=>{},isMaximized:async()=>false})}};
- },Object.fromEntries(['atlas_top.sv','atlas_csr.sv','capture_lane.sv'].map(n=>[n,fs.readFileSync('docs/example/Atlas/rtl/'+n,'utf8')])));
+ },{many:process.argv.includes('--tabs'),files:Object.fromEntries(['atlas_top.sv','atlas_csr.sv','capture_lane.sv'].map(n=>[n,fs.readFileSync('docs/example/Atlas/rtl/'+n,'utf8')]))});
  const wait=(n=430)=>page.waitForTimeout(n),ev=s=>page.evaluate(s),shot=async n=>{await wait();await page.screenshot({path:'.tmp-workbench/results/dual-ui/'+n+'.png'})};
  await page.goto('http://localhost/index.html');await page.waitForFunction('!!window.SF?.dock?.isActive()',{},{timeout:10000});await wait(700);
 
+if(process.argv.includes('--tabs')){
+  await require('./tabs-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
+}
 const click=sel=>page.locator(sel).first().click({timeout:4400});
 const ui=async (title)=>{await page.mouse.move(0,500);await shot(title);};
 const f=name=>page.locator('.tree-row[data-path$="'+name+'"]');

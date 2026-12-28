@@ -832,7 +832,7 @@ window.SF.dock = (function () {
     return {
       v: SCHEMA,
       preset: state.preset,
-      ...(state.contentReturn?{contentReturn:{stock:true},pinnedTool}:{}),
+      ...(state.contentReturn?{contentReturn:{stock:true},pinnedTool,deskTabs:1}:{}),
       savedAt: Date.now(),
       grid: json,
       floats: floats,
@@ -1032,7 +1032,7 @@ window.SF.dock = (function () {
     finishAttach();
     applyConstraints();
     /* v1.32.0 D.3：命中「刚被 × 关掉的浮窗」则恢复浮动态与原位置（会话内单步 undo） */
-    restoreClosedFloat(id);
+    if(!state.contentReturn)restoreClosedFloat(id);
     updateToolbar();
     refreshMenus();
     scheduleSave(0);
@@ -1045,6 +1045,7 @@ window.SF.dock = (function () {
     var panel = panelOf(id);
     if (!def || !panel) return false;
     if (def.closable === false) { toast('「' + def.title + '」不可关闭'); return false; }
+    if(id===pinnedTool)pinnedTool=null;
     try { panel.api.close(); } catch (err) { warn('关闭 ' + id, err); return false; }
     return true;
   }
@@ -1062,58 +1063,73 @@ window.SF.dock = (function () {
   }
 
   /* ---------- 预设 / 重置 ---------- */
+  function previouslyUsingHDL(rec){
+    return !!(rec?.grid?.panels?.hdl && (SF.scope?.info().count || SF.hdlWorkflow?.state?.()?.busy));
+  }
   const bottomTools=['terminal','lab-make-output','lab-transactions','lab-measure','lab-spectrum'];
   let pinnedTool=null;
+  // In the content desk, only Files owns a navigation column. All tools
+  // enter a content group. Explicit splits and floating windows take priority.
+  const inlinePage=p=>p&&p.id!=='files'&&!isFloating(p)&&!external(p.id);
+  function deskGroups(){
+    if(!state.contentReturn||!state.api)return [];
+    return state.api.groups.filter(g=>g.panels.some(inlinePage)).map(g=>({
+      header:g.element?.querySelector('.dv-tabs-and-actions-container'),
+      ids:g.panels.filter(inlinePage).map(p=>p.id),active:g.activePanel?.id
+    }));
+  }
+  function moveDeskPage(id,position='right',target){
+    if(!state.contentReturn||!['left','right','center'].includes(position))return false;
+    const p=panelOf(id);
+    if(!inlinePage(p))return false;
+    const own=groupOf(p);
+    let dest=groupOf(panelOf(target));
+    if(!dest&&position==='center'){
+      const anchor=[panelOf('editor'),panelOf('hdl'),...apiPanels()].find(x=>inlinePage(x)&&groupOf(x)!==own);
+      if(!anchor)return false;
+      dest=groupOf(anchor);
+    }
+    dest=dest||own;
+    if(!dest.panels.some(inlinePage))return false;
+    if(dest===own&&(position==='center'||own.panels.length===1))return false;
+    const nav=groupOf(panelOf('files')),width=nav?.api?.width;
+    p.api.moveTo({group:dest,position});
+    if(width)nav.api.setSize({width});
+    activatePanel(id);applyConstraints();syncEditorHeader();scheduleSave(0);announceVisible();
+    return true;
+  }
   function pinTool(id){
     if(!state.contentReturn||!bottomTools.includes(id))return;
-    const old=panelOf(pinnedTool),next=panelOf(id);
-    pinnedTool=id===pinnedTool?null:id;
-    if(old&&old!==next&&!isFloating(old)&&!isFloating(next)){
-      old.api.moveTo({group:groupOf(next),position:'center'});
-      activatePanel(id);
-    }else if(!pinnedTool&&next){
-      const peer=bottomTools.map(panelOf).find(p=>p&&p!==next&&!isFloating(p));
-      if(peer&&groupOf(peer)!==groupOf(next))next.api.moveTo({group:groupOf(peer),position:'center'});
+    if(pinnedTool===id){moveDeskPage(id,'center');pinnedTool=null;}
+    else{
+      if(pinnedTool)moveDeskPage(pinnedTool,'center');
+      if(moveDeskPage(id,'right'))pinnedTool=id;
     }
     SF.contentDesk?.sync();scheduleSave(0);
   }
   function toolForDesk(){
-    return bottomTools.find(k=>k!==pinnedTool&&isPanelVisible(k))||bottomTools.find(isPanelVisible);
+    const active=state.api?.activePanel?.id;
+    return bottomTools.includes(active)?active:bottomTools.find(isPanelVisible);
   }
-  function shareToolRow(id){
-    const p=panelOf(id),pin=panelOf(pinnedTool);
-    if(!pin||!p||pin===p||isFloating(pin)||isFloating(p)||groupOf(pin)!==groupOf(p))return;
-    pin.api.moveTo({group:groupOf(p),position:'left'});
-    activatePanel(id);
-  }
-  function previouslyUsingHDL(rec){
-    return !!(rec?.grid?.panels?.hdl && (SF.scope?.info().count || SF.hdlWorkflow?.state?.()?.busy));
-  }
-  function toggleDeskTool(id) {
+  function toggleDeskTool(id){
     if(!state.contentReturn||!bottomTools.includes(id))return;
-    const p=panelOf(id),g=groupOf(p);
-    if (p&&!isFloating(p)&&isPanelVisible(id)&&g?.panels.every(item=>bottomTools.includes(item.id))
-        &&g.api.setVisible) {
-      g.api.setVisible(false);scheduleSave(0);SF.contentDesk.sync();return;
+    const p=panelOf(id);
+    if(p&&isPanelVisible(id)){
+      const other=groupOf(p)?.panels.find(x=>x.id!==id&&x.id==='hdl')||
+        groupOf(p)?.panels.find(x=>x.id!==id&&x.id==='editor');
+      if(other)return revealPanel(other.id);
     }
-    SF.workbench.open(id);
-    shareToolRow(id);
-    SF.contentDesk.sync();
+    SF.workbench.open(id);SF.contentDesk.sync();
   }
-  function deskPlacement(id,original) {
-    const docked=k=>panelOf(k)&&!isFloating(panelOf(k))&&!external(k);
-    const middle=['editor','hdl'].find(docked);
-    if(bottomTools.includes(id)){
-      const same=bottomTools.find(k=>docked(k)&&k!==pinnedTool)||bottomTools.find(docked);
-      if(same)return {referencePanel:same,direction:'within'};
-      if(middle)return {referencePanel:middle,direction:'below',initialHeight:248};
-    }
-    if(id==='editor'||id==='hdl'){
-      if(middle)return {referencePanel:middle,direction:'within'};
-      if(docked('files'))return {referencePanel:'files',direction:'right'};
-    }
-    if(id==='files'&&middle)return {referencePanel:middle,direction:'left',initialWidth:244};
-    if(id==='remote'&&docked('files'))return {referencePanel:'files',direction:'within'};
+  function deskPlacement(id,original){
+    const candidates=apiPanels().filter(inlinePage);
+    const middle=candidates.find(p=>p.id==='editor')||candidates.find(p=>p.id==='hdl')||candidates[0];
+    if(id==='files')return middle?{referencePanel:middle.id,direction:'left',initialWidth:244}:original;
+    const category=SF.deskTabs?.category(id);
+    const peer=candidates.find(p=>p.id!==pinnedTool&&category&&SF.deskTabs?.category(p.id)===category);
+    const destination=peer||middle;
+    if(destination)return {referencePanel:destination.id,direction:'within'};
+    if(panelOf('files')&&!external('files'))return {referencePanel:'files',direction:'right'};
     return original;
   }
   function useContentDesk() {
@@ -1986,8 +2002,8 @@ window.SF.dock = (function () {
 
   function editorGroupTarget(group) {
     var panels = (group && group.panels) || [];
-    if(state.contentReturn && panels.length && panels.every(p=>p.id==='editor'||p.id==='hdl'||panels.length===1&&p.id==='files')
-        && group.api?.location?.type!=='floating')return true;
+    if(state.contentReturn&&group.api?.location?.type!=='floating')
+      return panels.length===1&&panels[0].id==='files';
     if (panels.length !== 1) return false;          /* 拖动混排后不隐藏，避免连带藏掉别的面板标签 */
     if (!panels[0] || panels[0].id !== 'editor') return false;
     var loc = null;
@@ -1996,6 +2012,7 @@ window.SF.dock = (function () {
   }
   function syncEditorHeader() {
     if (!state.active || !state.api) return editorHeader.hidden;
+    state.hosts.editor?.classList.toggle('desk-tabbed-editor',!!state.contentReturn&&!!inlinePage(panelOf('editor')));
     if(window.document?.body){
       const enabled=!!state.contentReturn;
       if(document.body.classList.contains('content-desk')!==enabled)
@@ -2520,6 +2537,21 @@ window.SF.dock = (function () {
     var ok = false;
     try {
       api.fromJSON(grid);
+      // Older content snapshots placed consoles in an implicit bottom group
+      // and Remote alongside Files. Retain explicit splits and floating views.
+      if(state.contentReturn&&!rec.deskTabs){
+        const anchor=[panelOf('editor'),panelOf('hdl')].find(inlinePage);
+        if(anchor){
+          const dest=groupOf(anchor),selected=dest.activePanel?.id;
+          for(const p of apiPanels().filter(inlinePage)){
+            const source=groupOf(p);
+            if(!source||source===dest||p.id===pinnedTool)continue;
+            if(source.panels.some(x=>x.id==='files')||source.panels.every(x=>bottomTools.includes(x.id)))
+              p.api.moveTo({group:dest,position:'center'});
+          }
+          if(selected)activatePanel(selected);
+        }
+      }
       for(const id of SF.screens?.list()||[]){
         const duplicate=panelOf(id);
         if(duplicate){duplicate.api.close();hidden[id]=true;}
@@ -2875,7 +2907,7 @@ window.SF.dock = (function () {
   return {
     registerView, unregisterView,
     useContentDesk,arrangeContent,toggleDeskTool,toggleDeskNavigation,startContentDesk,
-    pinTool,toolForDesk,pinnedTool:()=>pinnedTool,
+    deskGroups,moveDeskPage,pinTool,toolForDesk,pinnedTool:()=>pinnedTool,
     rebuilding:()=>state.building||state.rebuilding,
     contentMode:()=>!!state.contentReturn,
     contentSplit:()=>!!(panelOf('editor')&&panelOf('hdl')&&groupOf(panelOf('editor'))!==groupOf(panelOf('hdl'))),

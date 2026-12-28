@@ -10,7 +10,7 @@
     ['lab-transactions','协议事务','scopeDecode'],['lab-measure','测量','scopeMeasure'],
     ['lab-spectrum','FFT 频谱','scopeSpectrum']
   ];
-  let frame=0,mounted=false,drag=null,mirror,strip,waveButton,split,merge,previous='',lastTool='terminal';
+  let frame=0,mounted=false,drag=null,previous='',lastTool='terminal';
   let ready=false,focus=false,beforeFocus=null;
   const captions=new Map();
   function button(id,text,glyph,run,tip=text){
@@ -135,33 +135,13 @@
     get('files-panel').append(bar);syncFlow();
     const area=el('nav','desk-tools');
     for(const [id,title,glyph] of tools)area.append(button(id,title,glyph,()=>openTool(id)));
-    area.append(button('pin','','deskPin',()=>d.pinTool(d.toolForDesk()),'固定工具，再打开另一工具并排查看'),
+    area.append(button('pin','','deskPin',()=>d.pinTool(d.toolForDesk()),'将当前工具分屏或合并'),
       button('pop','','deskPop',()=>SF.screens.toggle(d.toolForDesk()),'在独立窗口中打开'),
-      button('dock','','deskDock',()=>openTool(d.toolForDesk()||lastTool),'切换辅助工具区 · Ctrl+J'));
+      button('dock','','deskDock',()=>openTool(d.toolForDesk()||lastTool),'切换最近工具 · Ctrl+J'));
     foot.append(area);
     const time=el('span','desk-time');time.id='desk-time';foot.prepend(time);
     foot.prepend(button('workspace','工作区','deskBranch',()=>get('btn-open-folder').click(),'切换工作区'));
     const openDocument=path=>app.activateDocument(path);
-    const head=get('hdl-panel').querySelector('.hdl-head');
-    const holder=el('div','desk-strip');
-    strip=el('div','desk-mirror');strip.setAttribute('role','tablist');
-    mirror=SF.tabStrip(strip,{path:v=>v,icon:kind=>({pdf:'PDF',code:'SV',md:'MD'})[kind]||'◇',
-      activate:openDocument,close:app.closeDocument,retain:app.retainDocument,move:app.moveDocument});
-    const active=button('active','波形','deskWave',wave,'查看波形');
-    const doc=button('editor','编辑区','edit',()=>d.revealPanel('editor'));
-    split=button('split','','split',()=>arrange(d.contentSplit()?'center':'right'),'源码与 HDL 分屏 / 合并');
-    const records=el('div','desk-records');records.id='desk-records';
-    const examples=el('div','desk-examples');examples.id='desk-examples';
-    for(const file of ['atlas_top.sv','atlas_csr.sv']){
-      const b=wb.btn('打开内置示例 '+file,null,SF.lab.handle(()=>app.openAtlasSource(file)),'desk-action');
-      b.replaceChildren(el('small','','SV'),el('span','',file));examples.append(b);
-    }
-    holder.append(strip,doc,examples,records,active,split,button('close-hdl','','close',()=>SF.traceNative.active()?SF.traceNative.closeCurrent():d.closePanel('hdl'),'关闭 HDL 视图'));
-    const band=el('div','desk-band');
-    head.before(band);band.append(holder,head);
-    waveButton=button('wave','波形','deskWave',wave,'打开波形');
-    merge=button('arrange','','split',()=>arrange(d.contentSplit()?'center':'right'),'与 HDL 分屏 / 合并');
-    get('tabs').after(waveButton,merge);
     const lens=el('div','desk-drop');get('dock-root').append(lens);
     const clear=()=>{
       drag=null;lens.hidden=true;document.querySelectorAll('.desk-before,.desk-after').forEach(n=>n.classList.remove('desk-before','desk-after'));
@@ -169,12 +149,21 @@
     clear();
     const tabOf=e=>e.target.closest('#tabs .tab,.desk-mirror .tab');
     document.addEventListener('dragstart',e=>{
-      const t=tabOf(e),rec=e.target.closest('[data-desk-record]');
-      if(!d.contentMode()||!t&&!rec)return;
-      drag=rec?{id:rec.dataset.deskRecord}:{path:t.dataset.path};
+      const t=tabOf(e),rec=e.target.closest('[data-desk-record]'),page=e.target.closest('[data-desk-panel]');
+      if(!d.contentMode()||!t&&!rec&&!page)return;
+      drag=page?{panel:page.dataset.deskPanel}:rec?{id:rec.dataset.deskRecord}:{path:t.dataset.path};
       e.dataTransfer.setData('application/x-digwriter-tab','document');e.dataTransfer.effectAllowed='move';
     });
     function landing(e){
+      if(drag.panel){
+        const head=e.target.closest('.desk-page-header');
+        const host=e.target.closest('.dock-host[data-panel-id]');
+        const target=d.deskGroups().find(g=>g.header===head||host&&g.ids.includes(host.dataset.panelId));
+        if(!target)return null;
+        const r=(host||head).getBoundingClientRect(),k=(e.clientX-r.left)/r.width;
+        const middle=e.target.closest('.desk-page-header')||k>=.28&&k<=.72;
+        return {panel:target.active,side:middle?'center':k<.28?'right':'left',r};
+      }
       const t=tabOf(e);
       if(t){const r=t.getBoundingClientRect();return {tab:t,after:e.clientX>r.left+r.width/2};}
       const pane=e.target.closest('#hdl-panel,#workspace,#viewer-pane,.dock-host-editor');
@@ -191,13 +180,15 @@
       if(to?.side){
         const {r,side}=to;
         Object.assign(lens.style,{left:(r.left+(side==='right'?0:r.width/2))+'px',top:r.top+'px',width:r.width/2+'px',height:r.height+'px'});
-        lens.textContent=side==='right'?'左侧打开文档':'右侧打开文档';
+        if(side==='center'){lens.style.left=r.left+'px';lens.style.width=r.width+'px';}
+        lens.textContent=side==='center'?'合并为标签':(side==='right'?'左侧分屏':'右侧分屏');
       }
     },true);
     document.addEventListener('drop',e=>{
       if(!drag)return;
       e.stopPropagation();e.preventDefault();
       const from=drag,to=landing(e);clear();
+      if(from.panel){if(to?.panel)d.moveDeskPage(from.panel,to.side==='center'?'center':to.side==='left'?'right':'left',to.panel);return;}
       if(from.id){if(to?.side)SF.deskPair.wave(from.id,to.side==='right'?'left':'right');return;}
       const path=from.path;
       if(to?.tab)app.moveDocument(path,to.tab.dataset.path,to.after);
@@ -229,48 +220,18 @@
     SF.scope.when('measures',renderTime);
     SF.scope.when('bind',sync);
     SF.contentDesk.time=renderTime;
-    strip.addEventListener('wheel',e=>{
-      if(strip.scrollWidth>strip.clientWidth){strip.scrollLeft+=e.deltaY;e.preventDefault();}
-    },{passive:false});
+
   }
   function paint(){
     frame=0;
     SF.deskPair.sync();
-    if(!d.contentMode()){
+    if(!d.isActive()||!d.contentMode()){
       if(focus)leaveFocus();
-      if(mounted)for(const b of document.querySelectorAll('#tabs .tab'))b.draggable=false;
+      SF.deskTabs.clear();
       return;
     }
     if(!mounted)mount();
-    const splitView=d.contentSplit(),items=app.documentTabs();
-    strip.hidden=splitView||!items.length;get('desk-editor').hidden=splitView||items.length>0;
-    mirror(splitView?[]:items,'');
-    for(const b of document.querySelectorAll('#tabs .tab'))b.draggable=true;
-    const w=SF.scope.info(),label=w.origin==='desk-atlas'?'sim.vcd · 示例':w.count?w.name:'波形';
-    const example=w.origin==='desk-atlas'&&!items.length&&!splitView;
-    get('desk-examples').hidden=!example;
-    if(example)get('desk-editor').hidden=true;
-    const list=get('desk-records'),records=SF.traceNative?.recordings?.()||[];
-    const key=records.map(s=>s.id).join(',');
-    if(list.dataset.key!==key){
-      list.dataset.key=key;list.replaceChildren();
-      for(const item of records){
-        const select=wb.btn(item.path,'scopeMeasure',()=>SF.traceNative.activate(item.id),'desk-action');
-        select.draggable=true;select.dataset.deskRecord=item.id;
-        select.append(el('span','',item.name));
-        list.append(select,wb.btn('关闭 '+item.name,'close',()=>SF.traceNative.closeParked(item.id),'desk-action'));
-      }
-    }
-    for(const b of [get('desk-active'),waveButton]){
-      if(captions.get(b).textContent!==label)captions.get(b).textContent=label;
-      b.title='波形 · '+label;
-    }
-    get('desk-active').classList.toggle('current',w.active);
-    waveButton.hidden=splitView;
-    for(const b of [split,merge]){
-      b.title=splitView||SF.deskPair.active()?'合并分屏':'左右分屏 · 可拖动标签到两侧';
-      b.classList.toggle('current',splitView||SF.deskPair.active());
-    }
+    SF.deskTabs.sync();
     for(const [id] of tools)get('desk-'+id).setAttribute('aria-pressed',String(d.isPanelVisible(id)));
     const currentTool=d.toolForDesk();
     if(currentTool)lastTool=currentTool;

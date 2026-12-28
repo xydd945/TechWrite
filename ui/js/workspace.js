@@ -14,7 +14,7 @@ window.SF.createWorkspace = function (options) {
   var root = '';
   var activePath = '', cursor = '', activeDir = '';
   var generation = 0, revealSerial = 0, sequence=0;
-  const host=treeEl.closest('.side-panel') || treeEl;
+  const host=treeEl.closest('[data-tree-scroll]') || treeEl.closest('.side-panel') || treeEl;
   const stage=document.createElement('div');
   stage.className='tree-stage';
   const byPath=new Map(), open=new Set(), pending=new Map(), rendered=new Map(), positions=new Map();

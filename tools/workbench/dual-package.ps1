@@ -6,10 +6,14 @@ Assert-WorkbenchSpace $repo 22GB
 $source=Join-Path $repo ".tmp-build/dual-$Label"
 $bin=Join-Path $source 'bin'
 $config=Get-Content -Raw -LiteralPath (Join-Path $source 'src-tauri/tauri.conf.json')|ConvertFrom-Json
-if($config.identifier -ne 'com.digwriter.dualtest'){throw 'Not a preview binary'}
+$tabs=$Label.StartsWith('tabs')
+$identity=if($tabs){'com.digwriter.tabsdesk'}else{'com.digwriter.dualtest'}
+$mutex=if($tabs){'DigWriter.TabsDesk'}else{'DigWriter.DualTest'}
+$folder=if($tabs){'DigWriter-TabsPreview'}else{'DigWriter-DualPreview'}
+if($config.identifier -ne $identity){throw 'Not a preview binary'}
 $src=Get-Content -Raw -LiteralPath (Join-Path $source 'src-tauri/src/main.rs')
-if(!$src.Contains('DigWriter.DualTest') -or !$src.Contains('DigWriter-DualPreview') -or $src.Contains('    migrate_legacy_app_dirs();')){throw 'Preview identity checks failed'}
-$dest=Join-Path $repo 'dist/dual-workbench-preview'
+if(!$src.Contains($mutex) -or !$src.Contains($folder) -or $src.Contains('    migrate_legacy_app_dirs();')){throw 'Preview identity checks failed'}
+$dest=if($tabs){Join-Path $repo 'dist/tabs-workbench-preview'}else{Join-Path $repo 'dist/dual-workbench-preview'}
 if(Test-Path -LiteralPath $dest){throw 'Preview already exists'}
 [void](New-Item -ItemType Directory -Path $dest)
 foreach($item in 'dig-writer.exe','ai-tools','billion-context','digwriter-server','xorg','xserver'){

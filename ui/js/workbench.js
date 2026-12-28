@@ -305,13 +305,14 @@
         const id=editor?'editor':group.activePanel?.id;
         if(!bar.isConnected || !id || !SF.dock?.isActive())return;
         const size=width||bar.parentElement?.clientWidth||300;
-        const cap=editor?(size<520?1:size<770?2:4):(size<210?1:size<255?2:size<370?3:size<505?4:5);
+        const inDesk=!editor&&SF.dock.contentMode?.()&&group?.api?.location?.type!=='floating';
+        const cap=inDesk?(size<620?0:size<860?1:3):editor?(size<520?1:size<770?2:4):(size<210?1:size<255?2:size<370?3:size<505?4:5);
         const items=actions(id);
-        const ids=id==='hdl'&&SF.waveDeck?.active()?['wb.lock']:id==='hdl'&&SF.projectDeck?.active()?profileItems(SF.projectDeck.profile(),items).slice(0,cap):preferred(id,items).slice(0,cap);
-        const signature=id+'|'+JSON.stringify(ids.map(k=>{const a=items.get(k);return [k,a.label,a.hint,a.reason,a.checked,!!a.disabled,a.glyph];}))+'|'+locks.has(id);
+        const ids=inDesk&&id==='hdl'?[]:id==='hdl'&&SF.waveDeck?.active()?['wb.lock']:id==='hdl'&&SF.projectDeck?.active()?profileItems(SF.projectDeck.profile(),items).slice(0,cap):preferred(id,items).slice(0,cap);
+        const signature=id+'|'+inDesk+'|'+JSON.stringify(ids.map(k=>{const a=items.get(k);return [k,a.label,a.hint,a.reason,a.checked,!!a.disabled,a.glyph];}))+'|'+locks.has(id);
         if(signature===key)return;
         key=signature;bar.dataset.wbPanel=id;
-        bar.hidden=!editor&&id==='editor';
+        bar.hidden=!editor&&id==='editor'&&!inDesk;
         bar.setAttribute('aria-label',title(id)+'常用操作');
         SF.panelOptions?.decorate(bar,id);
         const nodes=ids.map(k=>{

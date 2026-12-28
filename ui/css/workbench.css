@@ -355,8 +355,15 @@ html:not(.reduce-motion) .modal-overlay:not(.hidden) > .modal-card {
   #tabbar button.tb-logo {transition:none;transform:none}
 }
 
-/* The side panel is the one scroll container for the header and tree.
-   A single height applies both to the visible rows and the range ruler. */
+/* Only the virtual file rows scroll. Keep the measurement origin inside the viewport. */
+#files-panel:not(.hidden){display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#files-panel>.files-list{flex:1 1 0;min-height:0;position:relative;overflow:auto;overscroll-behavior:contain}
+#files-panel>.ws-head{flex:none}
+.panel-commands-fixed,#outline-panel>#sheet-tabs,
+:is(#annex-panel,#terms-panel,#registers-panel)>.panel-head,#git-panel>.git-repo-head{
+  position:sticky;top:0;z-index:3;background:var(--paper)
+}
+.panel-commands-fixed{max-height:70%;overflow:auto;overscroll-behavior:contain}
 #files-panel {position:relative;--tree-line:calc(max(28px,var(--panel-font-size,13px) + 14px) + var(--dw-step,0px))}
 #file-tree {outline-offset:-2px;overflow-anchor:none}
 .tree-stage {position:relative}
