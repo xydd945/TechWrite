@@ -202,6 +202,34 @@
     }
     for(const b of bars.values())if(!used.has(b.header))remove(b);
   }
+  function activeGroup(){
+    const groups=d.deskGroups();
+    return groups.find(g=>g.active===d.currentPanel())||groups.find(g=>g.ids.includes('editor'))||groups[0];
+  }
+  function cycle(delta){
+    const group=activeGroup();
+    if(!group)return false;
+    const pages=[];
+    if(group.ids.includes('editor')){
+      const files=app.documentTabs();
+      if(!files.length)pages.push({active:group.active==='editor',run:()=>open('editor')});
+      for(const t of files)pages.push({active:group.active==='editor'&&app.activeDocument()===t.path,
+        run:()=>app.activateDocument(t.path)});
+    }
+    for(const id of group.ids)if(id!=='editor'){
+      if(id==='hdl')for(const r of SF.traceNative.recordings())pages.push({run:()=>SF.traceNative.activate(r.id)});
+      pages.push({active:group.active===id,run:()=>open(id)});
+    }
+    if(!pages.length)return false;
+    const index=pages.findIndex(p=>p.active);
+    pages[(index+delta+pages.length)%pages.length].run();
+    return true;
+  }
+  function closeActive(){
+    const group=activeGroup();
+    if(!group||group.active==='editor')return false;
+    close(group.active);return true;
+  }
   function clear(){for(const b of bars.values())remove(b);}
-  SF.deskTabs={sync,clear,category};
+  SF.deskTabs={sync,clear,category,cycle,closeActive};
 })(window.SF);

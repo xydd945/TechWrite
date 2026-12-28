@@ -1623,7 +1623,7 @@ window.SF.hdl = (function () {
           }
         }
         var busKnown = function (r) { return r.val !== 'x' && r.val !== 'z'; };
-        var busSlant = function (r) { return Math.max(2, Math.min(6+half*.36, (r.x1 - r.x0) / 4)); };
+        var busSlant = function (r) { return Math.max(2, Math.min(Math.max(9,Math.round(half*.6)), (r.x1 - r.x0) / 4)); };
 
         /* 单元格轮廓 */
         var dBus = '';

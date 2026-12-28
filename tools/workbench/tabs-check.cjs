@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-module.exports=async function({page,ev,shot,wait}){
+module.exports=async function({page,ev,shot,wait,native=false}){
   const click=sel=>page.locator(sel).first().click({timeout:4000});
   const ready=async()=>{await page.waitForFunction('SF.scope.info().origin==="desk-atlas"');await wait(230);};
   await ready();
@@ -56,7 +56,7 @@ module.exports=async function({page,ev,shot,wait}){
   assert((await page.locator('.tree-row').count())<120);
   await click('#desk-find');await wait();assert.deepEqual((await nav()).slice(2),positions.slice(2));
   await click('#desk-files');await tree.evaluate(n=>n.scrollTop=0);await wait();
-  console.log('PASS pinned navigation, 10005 entries, virtual rows, gap',gap);
+  console.log('PASS pinned navigation, virtual rows, gap',gap);
   const open=async id=>{await page.evaluate(id=>SF.workbench.open(id),id);await wait(240);};
   for(const id of ['lab-measure','lab-transactions','lab-spectrum','terminal','lab-make-output','kb'])await open(id);
   assert.equal(await ev('SF.dock.deskGroups().length'),1);
@@ -84,9 +84,17 @@ module.exports=async function({page,ev,shot,wait}){
   await click('.tree-row[data-path$="atlas_top.sv"]');await wait();
   assert.equal(await page.locator('#editor-tabstrip:visible').count(),0);
   assert.equal(await pos(),initial);
+  await page.evaluate(()=>SF.sessions.cycle(1));await wait();
+  assert(await ev('SF.dock.isPanelVisible("hdl")'));
+  await page.evaluate(()=>SF.sessions.cycle(-1));await wait();
+  assert(await ev('SF.dock.isPanelVisible("editor")'));
+  await click(byId('kb')+' .desk-page-title');await wait();
+  await page.keyboard.press('Control+w');await wait();
+  assert(await ev('!SF.dock.isPanelOpen("kb")&&SF.appActions.activeDocument().endsWith("atlas_top.sv")'));
+  await click('.desk-mirror .tab');await wait();
   await click('[data-desk-action=new]');await wait(120);
   assert(await page.locator('#new-file-editor').isVisible());await page.keyboard.press('Escape');await wait();
-  await page.setViewportSize({width:940,height:710});await wait();await shot('tabs-source');
+  if(!native)await page.setViewportSize({width:940,height:710});await wait();await shot('tabs-source');
   await ev('SF.dock.useContentDesk()');await wait();
   assert.equal(await page.locator('.desk-page-header').count(),0);
   assert.equal(await ev('SF.dock.getLayoutSnapshot().groups.length'),6);

@@ -148,6 +148,7 @@ window.SF.createSessions=function(host) {
     try {return enabled ? await store.list() : [];} catch {warn();return [];}
   }
   function cycle(offset) {
+    if(SF.dock?.contentMode?.()&&SF.deskTabs?.cycle(offset))return;
     const tabs=host.visibleTabs?.()||host.tabs(),length=tabs.length;
     if (!length) return;
     const i=tabs.findIndex(t=>t.path===host.current());

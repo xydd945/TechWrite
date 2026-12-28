@@ -16467,6 +16467,9 @@
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'w') {
         if(event.shiftKey||event.altKey||event.target.closest?.('.xterm,dialog,[role=dialog]'))return;
+        if(SF.dock?.contentMode()&&SF.deskTabs?.closeActive()){
+          event.preventDefault();return;
+        }
         const pane=event.target.closest?.('.dock-pane-body');
         const id=SF.dock?.currentPanel?.();
         if(pane&&id&&id!=='editor'&&!event.target.closest('.dock-host-editor')){
