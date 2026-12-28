@@ -1735,6 +1735,23 @@
     <section class="settings-section">
       <h2 class="settings-section-title">X Server（终端 X11）</h2>
       <div class="settings-section-body">
+        <div id="x11-profile">
+          <label class="x11-check"><input type="checkbox" id="x11-autostart">启动应用时预热内置显示服务</label>
+          <p class="settings-hint">默认按需启动。仅可信的 SSH 会话可请求图形转发，启动本机服务不会改变已有终端。</p>
+          <div class="x11-grid">
+            <label>窗口模式<select data-xoption="mode"><option value="multi">独立窗口 · 多屏</option><option value="window">单一桌面窗口</option><option value="fullscreen">全屏桌面</option></select></label>
+            <label>显示器<select data-xoption="monitor" data-number><option value="0">自动</option></select></label>
+            <label>起始显示号<input type="number" data-xoption="offset" data-number min="0" max="99" value="0" required></label>
+            <label>界面 DPI<select data-xoption="dpi" data-number><option value="0">自动</option><option>96</option><option>120</option><option>144</option><option>168</option><option>192</option><option>240</option><option>288</option></select></label>
+            <label>剪贴板<select data-xoption="clipboard"><option value="shared">双向共享</option><option value="explicit">仅显式复制</option><option value="off">隔离</option></select></label>
+            <label>键盘映射<select data-xoption="keyboard"><option value="auto">系统默认</option><option value="us">美式</option><option value="gb">英式</option><option value="de">德式</option><option value="fr">法式</option><option value="jp">日式</option></select></label>
+            <label>OpenGL<select data-xoption="graphics"><option value="auto">自动 · 失败重试软件</option><option value="wgl">本机 WGL</option><option value="software">软件渲染</option><option value="off">禁用 GLX</option></select></label>
+            <label id="x11-resolution" hidden>桌面尺寸<select id="x11-size"><option value="0x0">默认 · 1280 × 800</option><option>1024x768</option><option>1366x768</option><option>1600x900</option><option>1920x1080</option><option>2560x1440</option><option>3840x2160</option></select></label>
+          </div>
+          <label class="x11-check"><input type="checkbox" data-xoption="requireXi2">要求 XInput2，协商失败时停止启动</label>
+          <p id="x11-policy-hint" class="settings-hint"></p>
+        </div>
+        <details class="x11-custom"><summary>自定义显示服务与参数</summary>
         <label class="field-label">自定义 X Server 路径
           <input id="settings-xserver-cmd" type="text" spellcheck="false" placeholder="留空用内置 VcXsrv；可填 X410 / Xming 的 exe 路径">
         </label>
@@ -1742,9 +1759,11 @@
           <input id="settings-xserver-args" type="text" spellcheck="false" placeholder=":{display} -multiwindow -auth {auth} -listen tcp -logfile {log}">
         </label>
         <p class="settings-hint">可用占位符为 {display}、{port}、{log}、{fonts} 和 {auth}。留空时使用带临时授权的默认参数。自定义后端需自行确认访问控制。</p>
+        </details>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
           <button type="button" class="btn" id="xserver-location">选择 X11 工作目录</button>
           <button type="button" class="btn" id="xserver-location-reset">恢复默认目录</button>
+          <button type="button" class="btn" id="xserver-save">仅保存</button>
           <button type="button" class="btn" id="xserver-save-restart">保存并重启</button>
           <button type="button" class="btn" id="xserver-diagnose">诊断</button>
         </div>

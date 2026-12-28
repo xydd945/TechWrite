@@ -425,6 +425,18 @@
 #x11-indicator[data-stage="local"]::before{background:var(--ink-soft);box-shadow:none}
 #x11-indicator[data-stage="ready"]{color:var(--ink);background:var(--accent-bg)}
 #x11-popover[hidden]{display:none!important}
+#x11-profile{display:grid;gap:10px;margin:4px 0 12px}
+#x11-profile .x11-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,184px),1fr));gap:10px 16px}
+#x11-profile .x11-grid label{display:grid;gap:5px;color:var(--ink-soft);font-size:12px}
+#x11-profile .x11-grid [hidden]{display:none}
+#x11-profile .x11-grid :is(input,select){width:100%;min-width:0;height:32px;box-sizing:border-box;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:0 8px}
+#x11-profile .x11-check{display:flex;align-items:center;gap:7px;font-size:13px}
+#x11-profile .x11-check input{width:15px;height:15px;accent-color:var(--accent)}
+#x11-profile .settings-hint{margin:0}
+.x11-custom{padding-block:9px;border-block:1px solid var(--line-soft);margin-bottom:12px}
+.x11-custom summary{cursor:pointer;font-size:13px;color:var(--ink-soft)}
+.x11-custom[open] summary{margin-bottom:10px}
+#x11-service-info{margin:0 3px 6px;color:var(--ink-soft);font-size:12px;overflow-wrap:anywhere}
 #x11-popover{
   position:fixed;z-index:4400;width:min(338px,calc(100vw - 16px));max-height:calc(100dvh - 60px);
   overflow:auto;background:var(--paper);border:1px solid var(--dw-edge);border-radius:12px;

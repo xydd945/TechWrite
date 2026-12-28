@@ -2078,6 +2078,12 @@ window.SF.terminal = (function () {
       if(!view || view.hidden)return;
       targetId=session?.sessionId||'';
       $('x11-local-state').textContent=on?'运行中 · '+displayStatus.display:changing?'处理中…':'未运行';
+      const p=displayStatus?.profile;
+      const mode={multi:'多窗口',window:'桌面窗口',fullscreen:'全屏桌面'};
+      const clip={off:'剪贴板隔离',explicit:'显式复制',shared:'共享剪贴板'};
+      const graphics=p?.graphics==='off'?'GLX 关闭':displayStatus?.software?'软件渲染':p?.graphics==='wgl'?'WGL':'自动渲染';
+      $('x11-service-info').textContent=on?(p?[mode[p.mode],clip[p.clipboard],graphics,p.dpi?p.dpi+' DPI':'自动 DPI'].join(' · '):
+        (displayStatus.binary?.split(/[\\/]/).pop()||'外部显示服务')):'按需启动 · 仅对授权的新会话转发';
       $('x11-local-action').textContent=on?'停止服务':'启动服务';
       $('x11-local-action').disabled=changing;
       $('x11-inspect').disabled=!on||changing;
@@ -2102,6 +2108,8 @@ window.SF.terminal = (function () {
         const result=await api.xserverDiagnose();
         if(seq!==inspectSeq || !displayStatus?.running || port!==displayStatus.port)return;
         const xi=result?.checks?.find(c=>c.name==='XInput2');
+        const ext=result?.checks?.find(c=>c.name==='显示扩展');
+        $('x11-caps').textContent=ext?.ok?ext.detail:'';
         label.textContent=xi?.detail||'未取得版本';
         label.dataset.ready=String(!!xi?.ok);
       }catch(err){if(seq===inspectSeq)label.textContent=errMsg(err);}
@@ -2115,11 +2123,15 @@ window.SF.terminal = (function () {
         view.setAttribute('role','dialog');view.setAttribute('aria-label','X11 图形转发');
         view.innerHTML='<header><strong>X11 图形转发</strong><button type="button" id="x11-menu-close" aria-label="关闭">×</button></header>'+
           '<div class="x11-row"><span>本机显示服务</span><span id="x11-local-state"></span><button id="x11-local-action" type="button"></button></div>'+
+          '<div id="x11-service-info"></div>'+
+          '<div class="x11-row"><span>显示配置</span><span>窗口、剪贴板、OpenGL</span><button id="x11-settings" type="button">设置</button></div>'+
           '<div class="x11-row"><span>XInput2</span><span id="x11-version">尚未检测</span><button id="x11-inspect" type="button">检测</button></div>'+
+          '<small id="x11-caps" title="服务声明的扩展，实际应用兼容性还需分别测试"></small>'+
           '<div class="x11-current"><small id="x11-session-title"></small><strong id="x11-session-host"></strong>'+
           '<p id="x11-session-note" role="status"></p><button id="x11-session-open" type="button"></button></div>';
         document.body.append(view);
         $('x11-local-action').onclick=toggleX11;
+        $('x11-settings').onclick=()=>{hideDisplayMenu();SF.appActions.openSettings('X Server（终端 X11）');};
         $('x11-inspect').onclick=inspectDisplay;
         $('x11-menu-close').onclick=()=>hideDisplayMenu(true);
         $('x11-session-open').onclick=()=>{
@@ -2177,33 +2189,100 @@ window.SF.terminal = (function () {
       var store = (window.SF && SF.settings) ? SF.settings : null;
       cmdEl.value = store ? (store.get('sf-desk-xserver-cmd', '') || '') : '';
       if (argsEl) argsEl.value = store ? (store.get('sf-desk-xserver-args', '') || '') : '';
-      function applyBackend() {
-        return Promise.resolve(api.xserverSetBackend(
-          (cmdEl.value || '').trim(),
-          argsEl ? (argsEl.value || '').trim() : ''
-        ));
+      const panel=$('x11-profile'),saveOnly=$('xserver-save'),auto=$('x11-autostart'),size=$('x11-size');
+      const options=Object.fromEntries(Array.from(panel.querySelectorAll('[data-xoption]'),field=>[field.dataset.xoption,field]));
+      const profileKey='sf-desk-xserver-profile',autoKey='sf-desk-xserver-autostart';
+      const saved=store?.get(profileKey,{})||{};
+      function populateMonitors(screens,current){
+        options.monitor.length=1;
+        screens.slice(0,16).forEach(s=>options.monitor.add(new Option('显示器 '+s.order+' · '+s.width+' × '+s.height,String(s.order))));
+        if(current>0&&current<=16&&!Array.from(options.monitor.options).some(o=>o.value===String(current))){
+          options.monitor.add(new Option('显示器 '+current+' · 未检测到',String(current)));
+        }
+        options.monitor.value=String(current||0);
       }
-      applyBackend().catch(function () {});
-      if (saveBtn) saveBtn.addEventListener('click', function () {
-        var cmd = (cmdEl.value || '').trim();
-        var args = argsEl ? (argsEl.value || '').trim() : '';
-        if (store) { store.set('sf-desk-xserver-cmd', cmd); store.set('sf-desk-xserver-args', args); }
-        applyBackend().then(function () {
-          return api.xserverStop();
-        }).then(function () {
-          return api.xserverStart();
-        }).then(function (st) {
-          x11LastError = '';
+      populateMonitors([],saved.monitor);
+      for(const [key,field] of Object.entries(options)){
+        if(field.type==='checkbox')field.checked=saved[key]===true;
+        else if(field.tagName==='SELECT'){
+          if(Array.from(field.options).some(o=>o.value===String(saved[key])))field.value=saved[key];
+        }else if(Number.isInteger(saved[key])&&saved[key]>=0&&saved[key]<=99)field.value=saved[key];
+      }
+      const res=saved.width+'x'+saved.height;
+      if(Array.from(size.options).some(o=>o.value===res))size.value=res;
+      auto.checked=store?.get(autoKey,false)===true&&!cmdEl.value.trim();
+      function syncPolicy(){
+        const custom=!!cmdEl.value.trim(),multi=options.mode.value==='multi';
+        auto.disabled=custom;
+        if(custom)auto.checked=false;
+        $('x11-resolution').hidden=options.mode.value!=='window';
+        $('x11-policy-hint').textContent=custom?'自定义程序使用下方参数，不能自动预热。窗口和渲染选项仅作用于内置 VcXsrv。':
+          (multi?'图形程序使用独立的 Windows 窗口。':'桌面模式需在远端启动窗口管理器才能完整管理窗口。')+
+          ' 端口冲突时从所选显示号向后顺延。共享剪贴板时，仅向可信主机授权。';
+      }
+      panel.addEventListener('change',syncPolicy);cmdEl.addEventListener('input',syncPolicy);syncPolicy();
+      function readConfig(){
+        const profile={};
+        for(const [key,field] of Object.entries(options)){
+          profile[key]=field.type==='checkbox'?field.checked:field.hasAttribute('data-number')?Number(field.value):field.value;
+        }
+        if(profile.mode==='window')[profile.width,profile.height]=size.value.split('x').map(Number);
+        return {cmd:cmdEl.value.trim(),args:argsEl.value.trim(),profile,preheat:auto.checked&&!cmdEl.value.trim()};
+      }
+      function applyBackend(conf){return api.xserverSetBackend(conf.cmd,conf.args,conf.profile);}
+      const initial=readConfig();
+      let committed=initial;
+      SF.displayPreferences={
+        restore(){
+          cmdEl.value=committed.cmd;argsEl.value=committed.args;auto.checked=committed.preheat;
+          const p=committed.profile;
+          for(const [key,field] of Object.entries(options)){
+            if(field.type==='checkbox')field.checked=p[key];
+            else field.value=String(p[key]);
+          }
+          size.value=(p.width||0)+'x'+(p.height||0);
+          syncPolicy();
+          api.invoke('panel_desktop').then(desktop=>{
+            if(desktop?.screens&&SF.screenLayout)populateMonitors(SF.screenLayout.monitors(desktop),Number(options.monitor.value));
+          }).catch(()=>{});
+        },
+        dirty:()=>JSON.stringify(committed)!==JSON.stringify(readConfig())||!options.offset.validity.valid,
+        save:()=>saveDisplay(false)
+      };
+      const initialized=Promise.resolve(applyBackend(initial)).then(async()=>{
+        if(!initial.preheat||changing)return;
+        changing=true;statusSeq++;updateX11Chip();
+        try{applyX11Status(await api.xserverStart());}
+        finally{changing=false;updateX11Chip();}
+      }).catch(err=>{x11LastError=errMsg(err);updateX11Chip();});
+      async function saveDisplay(restart){
+        if(changing||!options.offset.reportValidity())return;
+        const conf=readConfig();
+        await initialized;
+        if(changing)return;
+        changing=true;statusSeq++;saveBtn.disabled=saveOnly.disabled=true;updateX11Chip();
+        try{
+          const before=restart?await api.xserverStatus():null;
+          if(before?.running&&!window.confirm('重启将断开当前 X11 窗口，请先保存远端工作。继续重启吗？'))return;
+          await applyBackend(conf);
+          store?.set('sf-desk-xserver-cmd',conf.cmd);
+          store?.set('sf-desk-xserver-args',conf.args);
+          store?.set(profileKey,conf.profile);store?.set(autoKey,conf.preheat);
+          committed=conf;
+          x11LastError='';
+          if(!restart){toast('已保存，下次启动显示服务时生效');return true;}
+          if(before?.running){applyX11Status(before);applyX11Status(await api.xserverStop());}
+          const st=await api.xserverStart();
           applyX11Status(st);
-          toast(st && st.running
-            ? 'X Server 已按新后端重启：' + ((st && st.detail) || '')
-            : 'X Server 未能启动：' + ((st && st.detail) || ''));
-        }).catch(function (err) {
-          x11LastError = errMsg(err);
-          applyX11Status(null);
-          toast('X Server 重启失败：' + x11LastError);
-        });
-      });
+          toast(st?.running?'显示服务已就绪 · '+st.display+'，请新开 X11 终端':'显示服务未就绪');
+        }catch(err){
+          x11LastError=errMsg(err);toast('X11 配置未能应用 · '+x11LastError);
+        }finally{
+          changing=false;saveBtn.disabled=saveOnly.disabled=false;updateX11Chip();refreshX11Status(true);
+        }
+      }
+      saveOnly.onclick=()=>saveDisplay(false);
+      saveBtn.onclick=()=>saveDisplay(true);
       if (diagBtn) diagBtn.addEventListener('click', function () {
         if (!api.xserverDiagnose) { toast('当前版本不支持诊断'); return; }
         Promise.resolve(api.xserverDiagnose()).then(function (d) {
@@ -2231,9 +2310,10 @@ window.SF.terminal = (function () {
         SF.remote?.displayStopped?.();
         renderTabs();
       }
-      if(!st?.running && view){
+      if((lost||!st?.running) && view){
         inspectSeq++;
         $('x11-version').textContent='尚未检测';
+        $('x11-caps').textContent='';
         $('x11-version').dataset.ready='false';
       }
       updateX11Chip();
@@ -2241,8 +2321,7 @@ window.SF.terminal = (function () {
     async function toggleX11() {
       if(changing || !api.xserverStart || !api.xserverStop)return;
       const running=!!displayStatus?.running;
-      if(running && state.terms.some(t=>t.x11&&!t.exited&&!t.suspended&&!t.displayExpired)
-        && !window.confirm('停止本机 X Server 将中断正在显示的远端图形程序。请先保存工作。仍要停止吗？'))return;
+      if(running && !window.confirm('停止本机 X Server 将中断正在显示的远端图形程序。请先保存工作。仍要停止吗？'))return;
       changing=true;statusSeq++;updateX11Chip();
       try{
         const st=await (running?api.xserverStop():api.xserverStart());

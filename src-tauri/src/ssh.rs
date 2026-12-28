@@ -200,6 +200,8 @@ async fn accept_x11_channel(
         let handshake=tokio::time::timeout(Duration::from_secs(8), async {
             let setup=grant.accept(&mut channel_stream).await?;
             let mut socket=tokio::net::TcpStream::connect(("127.0.0.1", x11_port)).await?;
+            // Window managers and input methods send short synchronous requests.
+            socket.set_nodelay(true)?;
             socket.write_all(&setup).await?;
             Ok::<_,std::io::Error>(socket)
         }).await;

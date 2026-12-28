@@ -14,7 +14,7 @@
 //! 现在补回 `fonts/misc`（含 fonts.dir/fonts.alias）、`fonts/TTF`、`fonts/encodings`
 //! 与 `bitmaps/`，并显式 `-fp`，X 核心字体（xterm/xcalc/Qt 对话框）可用。
 //!
-//! 默认后端是随盘 VcXsrv（实测支持 XInputExtension 2.0）；内置 Xorg（`resources/xorg`，
+//! 默认后端是随盘 VcXsrv（运行时协商 XInput2 版本）；内置 Xorg（`resources/xorg`，
 //! Xming）仅作 VcXsrv 被策略拦截时的回退，实测只支持 XInput 1.x（不支持 XInput2），
 //! 启动日志与诊断里会明确标注，需要 XI2 的程序请用 VcXsrv 或自定义 X410/WSLg。
 //!
@@ -43,6 +43,10 @@ use tauri::Manager;
 #[path = "x11_caps.rs"]
 mod caps;
 
+#[path = "x11_profile.rs"]
+mod profile;
+use profile::Profile;
+
 
 /// 首选监听端口（display :0 → 6000）。
 pub const X_PORT: u16 = 6000;
@@ -64,6 +68,9 @@ pub fn local_port() -> u16 {
 
 #[derive(Default)]
 struct Inner {
+    // Preserve the policy of this process when the next launch is configured.
+    profile: Option<Profile>,
+    software: bool,
     child: Option<Child>,
     authority: Option<Arc<Local>>,
     /// Only a process launched by this application can be stopped by us.
@@ -81,13 +88,19 @@ struct BackendConfig {
     args: Option<String>,
 }
 
-static CUSTOM_BACKEND: Mutex<Option<BackendConfig>> = Mutex::new(None);
+#[derive(Default, Clone)]
+struct Launch {
+    custom: Option<BackendConfig>,
+    profile: Profile,
+}
+static CONFIG: Mutex<Option<Launch>> = Mutex::new(None);
 
-fn custom_backend() -> Option<BackendConfig> {
-    CUSTOM_BACKEND
+fn custom_backend() -> Launch {
+    CONFIG
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clone()
+        .unwrap_or_default()
 }
 
 #[derive(Default)]
@@ -100,6 +113,8 @@ pub struct XServerState {
 
 #[derive(serde::Serialize, Clone)]
 pub struct XServerStatus {
+    pub profile: Option<Profile>,
+    pub software: bool,
     pub running: bool,
     pub instance: Option<u32>,
     pub display: String,
@@ -109,7 +124,7 @@ pub struct XServerStatus {
 }
 
 impl XServerState {
-    fn xi2(&self,port:u16)->Result<Option<(u16,u16)>,String> {
+    fn probe<T>(&self,port:u16,read:impl FnOnce(&[u8])->std::io::Result<T>)->Result<T,String> {
         let (pid,auth) = {
             let state = self.lock();
             if state.port != port || port == 0 { return Err("显示服务已变化，请重新检查".into()); }
@@ -125,7 +140,11 @@ impl XServerState {
         let probe = auth.map(|a|a.probe());
         let empty = [b'l',0,11,0,0,0,0,0,0,0,0,0];
         let packet=probe.as_ref().map(|p|p.as_slice()).unwrap_or(&empty);
-        caps::version(port,packet).map_err(|e|e.to_string())
+        read(packet).map_err(|e|e.to_string())
+    }
+
+    fn xi2(&self,port:u16)->Result<Option<(u16,u16)>,String> {
+        self.probe(port,|packet|caps::version(port,packet))
     }
 
     /// A normal terminal needs no network round trip. Propagate only an
@@ -151,7 +170,9 @@ impl XServerState {
 
     pub(crate) fn grant(&self, port: u16) -> Result<Arc<Grant>,String> {
         let inner = self.lock();
-        if port==0 || inner.port!=port { return Err("本机显示服务已变化，请重新连接".into()); }
+        if port==0 || inner.port!=port || ACTIVE_PORT.load(Ordering::SeqCst)!=port {
+            return Err("本机显示服务已变化，请重新连接".into());
+        }
         Grant::new(inner.authority.as_ref()).map_err(|e|format!("无法准备 X11 会话授权: {e}"))
     }
 
@@ -179,9 +200,17 @@ impl XServerState {
     /// Only a child we started belongs to this application. Borrowed X servers
     /// can be in use by other GUI applications, even if they use VcXsrv too.
     pub fn stop(&self) {
+        let _guard = self.start_guard.lock().unwrap_or_else(|e| e.into_inner());
+        self.stop_locked();
+    }
+
+    fn stop_locked(&self) {
+        ACTIVE_PORT.store(0, Ordering::SeqCst);
         let child = {
             let mut inner = self.lock();
             inner.adopted_pid = None;
+            inner.profile = None;
+            inner.software = false;
             inner.child.take()
         };
         if let Some(mut child) = child {
@@ -307,9 +336,9 @@ fn is_vcxsrv(pid: u32) -> bool {
 }
 
 /// 仅在用户主动指定时复用允许本地访问的外部 X Server。
-fn find_adoptable() -> Option<(u16, Option<u32>)> {
-    if !adopt_external_enabled(){return None;}
-    for port in X_PORT..=X_PORT_MAX {
+fn find_adoptable(profile:Profile) -> Option<(u16, Option<u32>)> {
+    if !adopt_external_enabled() || !profile.legacy_ok(){return None;}
+    for port in profile.ports() {
         /* 空闲端口直接跳过：Windows 上对没人监听的 loopback 端口 connect_timeout
            会等满超时，扫 20 个端口可白等 8 秒（公司电脑连接 X11 时明显变慢）。
            端口被占用（bind 失败）才值得发 X11 探测包。 */
@@ -325,11 +354,11 @@ fn find_adoptable() -> Option<(u16, Option<u32>)> {
         }
         /* setup 回 1 = 服务器不需要认证，X11 转发可直接接上；回 0 需要 cookie，
            复用也连不通，跳过。外部 X Server 不归本进程所有，停止时不会 kill。 */
-        if status == 1 && adopt_external_enabled() {
+        if status == 1 && pid.is_some() && adopt_external_enabled() {
             crate::log_line(&format!(
                 "xserver: 复用外部 X Server 127.0.0.1:{port}（非 VcXsrv；停止时不会结束它）"
             ));
-            return Some((port, None));
+            return Some((port, pid));
         }
         crate::log_line(&format!(
             "xserver: 127.0.0.1:{port} 上的 X Server 不可复用（auth={status}，非 VcXsrv）"
@@ -503,7 +532,8 @@ fn font_path(dir: &Path) -> String {
 }
 
 pub fn status(state: &XServerState) -> XServerStatus {
-    let (stored_port, binary, adopted, last_error, instance) = {
+    let alive=state.child_alive();
+    let (stored_port, binary, adopted, last_error, instance, profile, software) = {
         let inner = state.lock();
         (
             inner.port,
@@ -511,12 +541,17 @@ pub fn status(state: &XServerState) -> XServerStatus {
             inner.adopted_pid.is_some(),
             inner.last_error.clone(),
             inner.child.as_ref().map(Child::id).or(inner.adopted_pid),
+            inner.profile,
+            inner.software,
         )
     };
     let port = if stored_port == 0 { local_port() } else { stored_port };
-    let listening = stored_port != 0 && connect_ok(port, Duration::from_millis(300));
+    let listening = stored_port != 0 && stored_port == ACTIVE_PORT.load(Ordering::SeqCst)
+        && (alive || (adopted && instance==port_owner_pid(port))) && port_listening();
     let display = format!(":{}", port.saturating_sub(X_PORT));
     XServerStatus {
+        profile: profile.filter(|_|listening),
+        software,
         running: listening,
         instance,
         display: display.clone(),
@@ -528,7 +563,7 @@ pub fn status(state: &XServerState) -> XServerStatus {
             } else {
                 format!("X Server 已监听 127.0.0.1:{port}（DISPLAY={display}）")
             }
-        } else if state.child_alive() {
+        } else if alive {
             format!("X Server 进程在，但 {port} 端口未就绪")
         } else if let Some(err) = last_error {
             format!("X Server 未运行（最近失败：{err}）")
@@ -538,12 +573,11 @@ pub fn status(state: &XServerState) -> XServerStatus {
     }
 }
 
-/// VcXsrv 启动参数。默认开启 GLX（Vivado/Qt 等 GUI 需要）；`disable_glx` 仅用于
-/// GLX 初始化失败机器的兜底重试（纯软件 X 转发仍可用，但 Qt/OpenGL 程序可能受限）。
-fn vcxsrv_args(log: &Path, disable_glx: bool, display: u16, fonts: &str, auth: &Path) -> Vec<OsString> {
+/// WGL controls native acceleration. Software rendering and disabling GLX
+/// are distinct policies, even if both disable WGL.
+fn vcxsrv_args(log: &Path, software: bool, display: u16, fonts: &str, auth: &Path, profile:Profile) -> Vec<OsString> {
     let mut args: Vec<OsString> = [
         OsString::from(format!(":{display}")),
-        OsString::from("-multiwindow"),
         OsString::from("-auth"),
         auth.as_os_str().to_os_string(),
         OsString::from("-listen"),
@@ -555,9 +589,7 @@ fn vcxsrv_args(log: &Path, disable_glx: bool, display: u16, fonts: &str, auth: &
     ]
     .into_iter()
     .collect();
-    if disable_glx {
-        args.push("-nowgl".into());
-    }
+    args.extend(profile.options(software));
     args
 }
 
@@ -576,7 +608,14 @@ fn wait_listening(state: &XServerState, port: u16) -> bool {
                 if check_setup(port,PROBE_TIMEOUT,&authority.probe())==Some(1) {
                     // Failure to enforce authentication is a start failure,
                     // even when the server also accepted our authorization.
-                    return probe_x11_setup(port,PROBE_TIMEOUT)==Some(0);
+                    // Local X servers can reset between the last probe client
+                    // closing and the next setup. A timeout is inconclusive.
+                    // Require a positive rejection before declaring readiness.
+                    match probe_x11_setup(port,PROBE_TIMEOUT) {
+                        Some(0) => return true,
+                        Some(_) => return false,
+                        None => {}
+                    }
                 }
             } else if probe_x11_setup(port,PROBE_TIMEOUT)==Some(1) {return true;}
         }
@@ -713,13 +752,14 @@ fn spawn_vcxsrv(
     tmp: &Path,
     fonts: &str,
     port: u16,
-    disable_glx: bool,
+    software: bool,
+    profile: Profile,
 ) -> Result<(), String> {
     let authority = Local::create(tmp,port-X_PORT).map_err(|e|format!("X11 认证文件创建失败: {e}"))?;
     // VcXsrv resolves the -auth argument independently of the process CWD.
     // Use a short absolute file name. Its random suffix is not the credential.
     let child = bundled_command(exe,dir)
-        .args(vcxsrv_args(log, disable_glx, port - X_PORT, fonts,authority.path()))
+        .args(vcxsrv_args(log, software, port - X_PORT, fonts,authority.path(),profile))
         .args(if cfg!(test) { &["-noclipboard", "-notrayicon"][..] } else { &[][..] })
         .env("XAUTHORITY", authority.path())
         .env("TEMP", tmp)
@@ -734,6 +774,9 @@ fn spawn_vcxsrv(
         inner.adopted_pid = None;
         inner.port = port;
         inner.binary = Some(exe.display().to_string());
+        inner.profile = Some(profile);
+        inner.software = software;
+        inner.last_error = None;
     }
     Ok(())
 }
@@ -748,11 +791,13 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
             ACTIVE_PORT.store(port, Ordering::SeqCst);
             return Ok(status(state));
         }
-        state.stop();
+        state.stop_locked();
     }
+    let launch=custom_backend();
+    let profile=launch.profile;
 
     /* 复用上次残留 / 另一个实例的 VcXsrv：先确认端口上是 X Server 再接手。 */
-    if let Some((port, pid)) = find_adoptable() {
+    if let Some((port, pid)) = find_adoptable(profile) {
         {
             let mut inner = state.lock();
             inner.adopted_pid = pid;
@@ -779,12 +824,12 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
     let fonts = font_path(&dir);
 
     /* 自定义后端优先：公司云桌面拦截随盘 VcXsrv 时，可直接指向 X410/Xming/WSLg。 */
-    if let Some(cfg) = custom_backend() {
-        let port = (X_PORT..=X_PORT_MAX)
+    if let Some(cfg) = launch.custom {
+        let port = profile.ports()
             .find(|port| TcpListener::bind(("127.0.0.1", *port)).is_ok());
         if let Some(port) = port {
             match spawn_custom(state, &cfg, &log, port, &fonts) {
-                Ok(()) if wait_listening(state, port) => {
+                Ok(()) if wait_listening(state, port) && (!profile.require_xi2 || matches!(state.xi2(port),Ok(Some(_)))) => {
                     ACTIVE_PORT.store(port, Ordering::SeqCst);
                     state.lock().last_error = None;
                     let mut st = status(state);
@@ -793,13 +838,13 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
                     return Ok(st);
                 }
                 Ok(()) => {
-                    state.stop();
+                    state.stop_locked();
                     state.lock().last_error = Some(format!(
                         "自定义 X Server 未监听 127.0.0.1:{port}"
                     ));
                 }
                 Err(err) => {
-                    state.stop();
+                    state.stop_locked();
                     state.lock().last_error = Some(err);
                 }
             }
@@ -809,45 +854,50 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
     if !service_paths_fit(&work) {
         return Err("内置 X Server 的认证目录过长或含有后端不支持的字符，请为当前账户设置较短的本机临时目录。".into());
     }
-    let ports: Vec<u16> = (X_PORT..=X_PORT_MAX)
+    let ports: Vec<u16> = profile.ports()
         .filter(|port| TcpListener::bind(("127.0.0.1", *port)).is_ok())
         .take(3)
         .collect();
     if ports.is_empty() {
         return Err(format!(
-            "127.0.0.1:6000–{X_PORT_MAX} 全部被占用，无法启动内置 X Server"
+            "127.0.0.1:{}–{} 全部被占用，无法启动内置 X Server",profile.ports().start(),profile.ports().end()
         ));
     }
 
     let mut last_detail = String::new();
     'ports: for port in ports {
-        for disable_glx in [false, true] {
-            if let Err(err) = spawn_vcxsrv(state, &exe, &dir, &log, &tmp, &fonts, port, disable_glx) {
+        for &software in profile.attempts() {
+            if let Err(err) = spawn_vcxsrv(state, &exe, &dir, &log, &tmp, &fonts, port, software, profile) {
                 last_detail = err;
                 continue;
             }
             if wait_listening(state, port) {
+                if profile.require_xi2 && !matches!(state.xi2(port),Ok(Some(_))) {
+                    last_detail="当前显示服务未能协商 XInput2，已按设置停止启动。".to_owned();
+                    state.stop_locked();
+                    break 'ports;
+                }
                 ACTIVE_PORT.store(port, Ordering::SeqCst);
                 let mut st = status(state);
                 st.binary = Some(exe.display().to_string());
                 crate::log_line(&format!(
-                    "xserver: 启动成功 {}（GLX={}，字体 {fonts}）",
+                    "xserver: 启动成功 {}（WGL={}，字体 {fonts}）",
                     st.detail,
-                    if disable_glx { "off" } else { "on" }
+                    if software { "off" } else { "auto/on" }
                 ));
                 return Ok(st);
             }
             if !log.exists(){
                 last_detail = format!("内置 X Server 未能创建日志 {}，请在设置中选择可写的 X11 工作目录后重启",log.display());
-                state.stop();
+                state.stop_locked();
                 break 'ports;
             }
             last_detail = format!(
                 "X Server 未能监听 127.0.0.1:{port}（{}，日志：{}）",
-                if disable_glx { "GLX 回退模式" } else { "GLX 模式" },
+                if software { "软件渲染模式" } else { "默认渲染模式" },
                 log.display()
             );
-            state.stop();
+            state.stop_locked();
         }
     }
     /* 内置 Xorg（Xming）：只在 VcXsrv 被公司策略拦截/启动失败时回退。
@@ -855,8 +905,8 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
     {
         let xorg_dir = xorg_dir(&dir);
         let xorg_exe = xorg_dir.join("Xming.exe");
-        if xorg_exe.is_file() {
-            let port = (X_PORT..=X_PORT_MAX)
+        if profile.legacy_ok() && xorg_exe.is_file() {
+            let port = profile.ports()
                 .find(|port| TcpListener::bind(("127.0.0.1", *port)).is_ok());
             if let Some(port) = port {
                 let xorg_fonts = xorg_font_path(&xorg_dir, &dir);
@@ -871,12 +921,12 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
                         return Ok(st);
                     }
                     Ok(()) => {
-                        state.stop();
+                        state.stop_locked();
                         state.lock().last_error =
                             Some(format!("内置 Xorg 未监听 127.0.0.1:{port}"));
                     }
                     Err(err) => {
-                        state.stop();
+                        state.stop_locked();
                         state.lock().last_error = Some(err);
                     }
                 }
@@ -885,7 +935,7 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
     }
     /* 内置 VcXsrv 全部失败：本机可能已有可用的外部 X Server（MobaXterm / X410 等）。
        再扫一遍端口，能复用就复用，避免“MobaXterm 能用、本应用起不来”。 */
-    if let Some((port, pid)) = find_adoptable() {
+    if let Some((port, pid)) = find_adoptable(profile) {
         {
             let mut inner = state.lock();
             inner.adopted_pid = pid;
@@ -906,10 +956,6 @@ pub fn ensure_running(app: &tauri::AppHandle) -> Result<XServerStatus, String> {
         .try_state::<XServerState>()
         .ok_or_else(|| "内置 X Server 状态不可用".to_string())?;
     /* 快速路径：之前已由连接/手动启动开好，不必再扫 20 个端口。 */
-    let selected=state.lock().port;
-    if selected!=0 && port_listening() {
-        return Ok(status(state.inner()));
-    }
     start(app, state.inner())
 }
 
@@ -938,11 +984,12 @@ fn diag_item(name: &str, ok: bool, detail: String) -> XDiagnosticItem {
 }
 
 #[tauri::command]
-pub fn xserver_set_backend(cmd: Option<String>, args: Option<String>) -> Result<(), String> {
+pub fn xserver_set_backend(cmd: Option<String>, args: Option<String>, profile: Option<Profile>) -> Result<(), String> {
+    let profile=profile.unwrap_or_default().validate()?;
     let cmd = cmd.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
     let args = args.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
-    let mut slot = CUSTOM_BACKEND.lock().unwrap_or_else(|e| e.into_inner());
-    *slot = cmd.map(|cmd| BackendConfig { cmd, args });
+    let mut slot = CONFIG.lock().unwrap_or_else(|e| e.into_inner());
+    *slot = Some(Launch{custom:cmd.map(|cmd| BackendConfig { cmd, args }),profile});
     Ok(())
 }
 
@@ -976,7 +1023,7 @@ pub fn xserver_diagnose(
         }
         Err(err) => checks.push(diag_item("资源目录", false, err)),
     }
-    let custom = custom_backend();
+    let custom = custom_backend().custom;
     if let Some(cfg) = &custom {
         let ok = Path::new(&cfg.cmd).is_file();
         checks.push(diag_item(
@@ -985,7 +1032,7 @@ pub fn xserver_diagnose(
             Path::new(&cfg.cmd).file_name().unwrap_or_default().to_string_lossy().into_owned(),
         ));
     } else {
-        checks.push(diag_item("自定义后端", false, "未配置（使用内置 VcXsrv）".to_string()));
+        checks.push(diag_item("后端选择", true, "使用内置显示服务".to_string()));
     }
     let work=selected_location(&app).unwrap_or_else(||data_dir(&app));
     let tmp=work.join("tmp");
@@ -1007,6 +1054,12 @@ pub fn xserver_diagnose(
         (false, "尚未检测，请先启动本机 X Server 再运行诊断。".to_string())
     };
     checks.push(diag_item("XInput2", xi2_ok, xi2_detail));
+    if st.running {
+        match state.probe(st.port,|auth|caps::extensions(st.port,auth)) {
+            Ok(items)=>checks.push(diag_item("显示扩展",true,items.join(" · "))),
+            Err(err)=>checks.push(diag_item("显示扩展",false,err)),
+        }
+    }
     let log = work.join("vcxsrv.log");
     let log_text = std::fs::read_to_string(&log).unwrap_or_default();
     let lines: Vec<&str> = log_text.lines().collect();
@@ -1022,7 +1075,9 @@ pub fn xserver_diagnose(
         display: st.display,
         port: st.port,
         binary: st.binary,
-        backend: if let Some(c) = &custom {
+        backend: if st.profile.is_some() {
+            format!("内置 VcXsrv · {}",if st.software {"WGL 关闭"}else{"WGL 默认或启用"})
+        } else if let Some(c) = &custom {
             format!("自定义：{}", c.cmd)
         } else if bin.ends_with("xming.exe") {
             "内置 Xorg（回退）".to_string()
@@ -1037,7 +1092,7 @@ pub fn xserver_diagnose(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn xserver_status(state: tauri::State<'_, XServerState>) -> XServerStatus {
     status(&state)
 }
@@ -1077,8 +1132,11 @@ pub(crate) struct TestDisplay {
 impl TestDisplay {
     pub fn launch()->Result<Self,String> {Self::launch_backend(false)}
     fn launch_backend(fallback:bool)->Result<Self,String> {
+        Self::launch_profile(fallback,Profile::default())
+    }
+    fn launch_profile(fallback:bool,profile:Profile)->Result<Self,String> {
         let source=PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/xserver");
-        let port=(X_PORT..=X_PORT_MAX).find(|p|TcpListener::bind(("127.0.0.1",*p)).is_ok())
+        let port=profile.ports().find(|p|TcpListener::bind(("127.0.0.1",*p)).is_ok())
             .ok_or("No free test display")?;
         // The launcher and the X helper need a common writable location.
         // Prefer a test-only directory in the build tree; never use a live
@@ -1096,7 +1154,7 @@ impl TestDisplay {
             spawn_xorg(&display.state,&xorg.join("Xming.exe"),&xorg,&display.dir,&xorg_font_path(&xorg,&source),port)?;
         } else {
             spawn_vcxsrv(&display.state,&source.join("vcxsrv.exe"),&source,&log,&display.dir,
-                &font_path(&source),port,false)?;
+                &font_path(&source),port,profile.attempts()[0],profile)?;
         }
         if !wait_listening(&display.state,port) {
             let pid=display.state.lock().child.as_ref().map(Child::id);
@@ -1111,6 +1169,7 @@ impl TestDisplay {
             }
             return Err("Test X11 authentication check failed".into());
         }
+        ACTIVE_PORT.store(port, Ordering::SeqCst);
         Ok(display)
     }
     pub fn xi2(&self)->Result<Option<(u16,u16)>,String>{self.state.xi2(self.port)}
@@ -1143,6 +1202,23 @@ fn bundled_xi2_versions(){
 
 #[cfg(all(test,windows))]
 #[test]
+#[ignore="Starts an isolated VcXsrv with custom XKB, offset, DPI and software rendering"]
+fn private_profile_negotiates_xi2() {
+    let profile:Profile=serde_json::from_str(r#"{"offset":36,"clipboard":"off","graphics":"software","keyboard":"us","dpi":120,"requireXi2":true}"#).unwrap();
+    let display=TestDisplay::launch_profile(false,profile).expect("private profile");
+    let s=status(&display.state);
+    assert!(s.running && s.software && s.profile==Some(profile));
+    assert!(profile.ports().contains(&s.port));
+    let version=display.xi2().unwrap().expect("XI2 required");
+    let ext=display.state.probe(s.port,|auth|caps::extensions(s.port,auth)).unwrap();
+    assert!(ext.contains(&"XKEYBOARD") && ext.contains(&"RENDER"));
+    println!("private profile display={} XI={version:?}",s.display);
+    assert_eq!(probe_x11_setup(s.port,PROBE_TIMEOUT),Some(0));
+    let _=display.binding();
+}
+
+#[cfg(all(test,windows))]
+#[test]
 #[ignore="Starts and closes a private local VcXsrv for the display test"]
 fn private_display_requires_authorization(){
     let display=TestDisplay::launch().expect("Test display");
@@ -1169,6 +1245,7 @@ mod tests {
             0,
             "C:/app/xserver/fonts/misc,C:/app/xserver/fonts/TTF,built-ins",
             Path::new("private test/auth"),
+            Profile::default(),
         )
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())

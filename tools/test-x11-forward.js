@@ -148,7 +148,8 @@ test('remote-server：仅使用当前连接的显示环境和独立授权文件'
   assert.ok(session.includes('impl Drop for Session'));
   assert.ok(!xserverRs.includes('OsString::from("-ac")'));
   assert.ok(xserverRs.match(/OsString::from\("-auth"\)/g)?.length===2);
-  assert.ok(xserverRs.includes('probe_x11_setup(port,PROBE_TIMEOUT)==Some(0)'));
+  assert.match(xserverRs,/match probe_x11_setup\(port,PROBE_TIMEOUT\)\s*\{\s*Some\(0\) => return true,\s*Some\(_\) => return false,\s*None => \{\}/,
+    '只允许明确拒绝匿名连接的显示服务，超时允许重试');
 });
 
 test('remote.rs：RemoteConnectResult 回传 x11 状态，供前端提示', function () {
@@ -186,11 +187,13 @@ test('xserver.rs：按需启动（不在 app 启动时拉起）、VcXsrv 优先�
   assert.ok(/XInput2/.test(xserverRs) && /XInput 1\.x/.test(xserverRs), 'Xorg 回退缺少 XInput2 不支持说明');
   assert.ok(/15000/.test(terminalJs) && /document\.hidden/.test(terminalJs), 'X11 状态轮询应低频且避开后台标签');
   assert.ok(/fn probe_x11\(/.test(xserverRs), '缺少 X11 setup 端口探测（区分别的程序占用）');
-  assert.ok(/fn find_adoptable\(\)/.test(xserverRs), '缺少残留 VcXsrv 复用（不误杀别人的 X Server）');
+  assert.match(xserverRs,/fn find_adoptable\(profile:\s*Profile\)/, '外部显示复用必须遵守当前配置');
   {
-    const fnAt = xserverRs.indexOf('fn find_adoptable()');
+    const fnAt = xserverRs.indexOf('fn find_adoptable(');
     const fnEnd = xserverRs.indexOf('\n}', fnAt);
     const body = xserverRs.slice(fnAt, fnEnd);
+    assert.match(body,/!adopt_external_enabled\(\).*?!profile\.legacy_ok\(\)/);
+    assert.match(body,/for port in profile\.ports\(\)/);
     assert.ok(/TcpListener::bind\(\("127\.0\.0\.1", port\)\)\.is_ok\(\)/.test(body),
       'find_adoptable 必须先跳过空闲端口（Windows 上对空闲 loopback 端口 connect_timeout 会扫满 20×400ms）');
   }

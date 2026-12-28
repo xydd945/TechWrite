@@ -8935,6 +8935,7 @@
   }
 
   function openSettings(target) {
+    SF.displayPreferences?.restore();
     renderAbilitySection();
     renderPerfSection();
     syncGraphSettingsControls();
@@ -9000,6 +9001,10 @@
     }, 30);
   }
   function saveSettings() {
+    if(SF.displayPreferences?.dirty()){
+      SF.displayPreferences.save().then(ok=>{if(ok&&!SF.displayPreferences.dirty())saveSettings();});
+      return;
+    }
     var oldHeadingNumbering = headingNumbering;
     var oldHeadingSkipH1 = headingSkipH1;
     var select = document.getElementById('settings-reg-split');
@@ -17382,6 +17387,7 @@
   };
 
   window.SF.appActions = {
+    openSettings: openSettings,
     withVisibleEditor: withVisibleEditor,
     engineeringDirty: engineeringDirty,
     showRegisterSpace(){revealPanel('registers');setRegView('map');},

@@ -255,8 +255,8 @@ window.SF.api = (function () {
     xserverStart: function () { return invoke('xserver_start'); },
     xserverStop: function () { return invoke('xserver_stop'); },
     xserverStatus: function () { return invoke('xserver_status'); },
-    xserverSetBackend: function (cmd, args) {
-      return invoke('xserver_set_backend', { cmd: cmd || null, args: args || null });
+    xserverSetBackend: function (cmd, args, profile) {
+      return invoke('xserver_set_backend', { cmd: cmd || null, args: args || null, profile: profile || null });
     },
     xserverDiagnose: function () { return invoke('xserver_diagnose'); },
     /* 端口转发：本地 127.0.0.1:localPort → 远端 remoteHost:remotePort（Rust 侧监听）。 */

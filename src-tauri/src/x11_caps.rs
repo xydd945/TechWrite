@@ -6,20 +6,48 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
 
-pub(super) fn version(port: u16, auth: &[u8]) -> io::Result<Option<(u16, u16)>> {
+fn connect(port: u16) -> io::Result<TcpStream> {
     let timeout = Duration::from_millis(750);
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
-    let mut stream = TcpStream::connect_timeout(&addr, timeout)?;
+    let stream = TcpStream::connect_timeout(&addr, timeout)?;
+    stream.set_nodelay(true)?;
     stream.set_read_timeout(Some(timeout))?;
     stream.set_write_timeout(Some(timeout))?;
-    negotiate(&mut stream, auth)
+    Ok(stream)
+}
+
+pub(super) fn version(port: u16, auth: &[u8]) -> io::Result<Option<(u16, u16)>> {
+    negotiate(&mut connect(port)?, auth)
+}
+
+pub(super) fn extensions(port: u16, auth: &[u8]) -> io::Result<Vec<&'static str>> {
+    let mut stream = connect(port)?;
+    setup(&mut stream, auth)?;
+    let mut available = Vec::new();
+    for (index, name) in [
+        "GLX",
+        "RANDR",
+        "RENDER",
+        "XKEYBOARD",
+        "SHAPE",
+        "Composite",
+        "XFIXES",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if query(&mut stream, name.as_bytes(), (index + 1) as u16)?.is_some() {
+            available.push(name);
+        }
+    }
+    Ok(available)
 }
 
 fn invalid(detail: &'static str) -> io::Error {
     io::Error::new(ErrorKind::InvalidData, detail)
 }
 
-fn negotiate(stream: &mut (impl Read + Write), auth: &[u8]) -> io::Result<Option<(u16, u16)>> {
+fn setup(stream: &mut (impl Read + Write), auth: &[u8]) -> io::Result<()> {
     if auth.first() != Some(&b'l') {
         return Err(invalid("X11 字节序不匹配"));
     }
@@ -37,16 +65,20 @@ fn negotiate(stream: &mut (impl Read + Write), auth: &[u8]) -> io::Result<Option
     }
     let bytes = u16::from_le_bytes([head[6], head[7]]) as usize * 4;
     stream.read_exact(&mut vec![0; bytes])?;
-    let mut ext = [0; 24];
-    let name = b"XInputExtension";
+    Ok(())
+}
+
+fn query(stream: &mut (impl Read + Write), name: &[u8], seq: u16) -> io::Result<Option<u8>> {
+    let words = 2 + name.len().div_ceil(4);
+    let mut ext = vec![0; words * 4];
     ext[0] = 98;
-    ext[2] = 6;
+    ext[2..4].copy_from_slice(&(words as u16).to_le_bytes());
     ext[4] = name.len() as u8;
     ext[8..8 + name.len()].copy_from_slice(name);
     stream.write_all(&ext)?;
     let mut reply = [0; 32];
     stream.read_exact(&mut reply)?;
-    if reply[0] != 1 || reply[2..4] != [1, 0] || reply[4..8] != [0; 4] {
+    if reply[0] != 1 || reply[2..4] != seq.to_le_bytes() || reply[4..8] != [0; 4] {
         return Err(invalid("X11 扩展查询响应无效"));
     }
     if reply[8] == 0 {
@@ -56,6 +88,15 @@ fn negotiate(stream: &mut (impl Read + Write), auth: &[u8]) -> io::Result<Option
     if opcode < 128 {
         return Err(invalid("XInput 扩展编号无效"));
     }
+    Ok(Some(opcode))
+}
+
+fn negotiate(stream: &mut (impl Read + Write), auth: &[u8]) -> io::Result<Option<(u16, u16)>> {
+    setup(stream, auth)?;
+    let Some(opcode) = query(stream, b"XInputExtension", 1)? else {
+        return Ok(None);
+    };
+    let mut reply = [0; 32];
     // Ask for 2.4; the server may negotiate an earlier minor version.
     stream.write_all(&[opcode, 47, 2, 0, 2, 0, 4, 0])?;
     stream.read_exact(&mut reply)?;
