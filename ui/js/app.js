@@ -188,7 +188,7 @@
     if(!rel || /[:?\x00-\x1f]/.test(rel) || /^[\\/]/.test(rel))return null;
     const ext=SF.extname(rel);
     if(!Object.hasOwn(TEXT_EXT,ext)&&!Object.hasOwn(CODE_EXT,ext)&&!Object.hasOwn(IMAGE_EXT,ext)&&
-       !['pdf','drawio','dio','cir'].includes(ext))return null;
+       !['pdf','drawio','dio','cir','htm','html'].includes(ext))return null;
     const path=SF.resolvePath(current.dir,rel);
     const canonical=p=>p.replace(/\\/g,'/').toLowerCase();
     if(!canonical(path).startsWith(canonical(workspace.getRoot()).replace(/\/+$/,'')+'/'))return null;
@@ -257,7 +257,7 @@
     xml: 1, xsd: 1, css: 1, scss: 1, less: 1, tcl: 1, vhd: 1, vhdl: 1,
     csv: 1, tsv: 1
   };
-  var BROWSER_EXT = { html: 1, htm: 1 };
+  var REPORT_EXT = { html: 1, htm: 1 };
   var CODE_LABEL = {
     v: 'Verilog', vh: 'Verilog 头文件', sv: 'SystemVerilog', svh: 'SystemVerilog 头文件',
     c: 'C', h: 'C/C++ 头文件', cpp: 'C++', cc: 'C++', cxx: 'C++', hpp: 'C++ 头文件', hh: 'C++ 头文件',
@@ -286,7 +286,7 @@
     return tabModes.get(t);
   }
   const visibleTabs=()=>tabs.filter(t=>owners(t).has(deskMode()));
-  const displayFields=['scrollY','sourceScroll','sourceScrollLeft','previewScroll','codeScroll','codeScrollLeft','viewerScroll','sourceSelection','codeSelection','pdfState','view','preview'];
+  const displayFields=['scrollY','sourceScroll','sourceScrollLeft','previewScroll','codeScroll','codeScrollLeft','viewerScroll','sourceSelection','codeSelection','pdfState','htmlState','view','preview'];
   function captureDeskFiles(persist=false){
     captureTabState();
     const root=workspace.getRoot(),store=SF.sessionStore;
@@ -307,6 +307,7 @@
       ordering.set(t,ordering.size);
       const display=item.display||store.capture(root,{...item,path:t.path,kind:t.kind});
       if(display)for(const k of displayFields)if(k!=='preview'||item.display)t[k]=display[k];
+      if(t.kind==='html'&&display?.htmlState)t.viewerLayer?.__report?.restore(display.htmlState);
     }
     const owner=deskMode();
     for(const tab of tabs){
@@ -572,7 +573,7 @@
   }
   function kindOf(path) {
     var ext = SF.extname(path);
-    if (BROWSER_EXT[ext]) return 'html';
+    if (Object.hasOwn(REPORT_EXT,ext)) return 'html';
     if (CODE_EXT[ext] || SF.codeStyle?.makefile(path)) return 'code';
     if (ext === 'drawio' || ext === 'dio') return 'drawio';
     if (ext === 'cir') return 'circuit';
@@ -2244,6 +2245,7 @@
   }
   function tabIcon(kind, tab) {
     if (tab && tab.remote) return tab.remote.offline ? '已断开' : 'SSH';
+    if (kind === 'html') return 'HTML';
     if (kind === 'pdf') return 'PDF';
     if (kind === 'image') return 'IMG';
     if (kind === 'binary') return 'BIN';
@@ -2287,6 +2289,7 @@
       tab.codeScroll = codeSource.scrollTop;
       tab.codeScrollLeft = codeSource.scrollLeft;
     } else {
+      if(tab.kind==='html')tab.htmlState=tab.viewerLayer?.__report?.snapshot()||tab.htmlState;
       if (tab.kind==='pdf') tab.pdfState=tab.viewerLayer?.__viewer?.snapshot?.() || tab.pdfState;
       tab.viewerScroll = viewerBody.scrollTop;
     }
@@ -2401,7 +2404,7 @@
 
   function sessionPlaceholder(root,entry) {
     const path=SF.sessionStore.resolve(root,entry.file);
-    if (!path || kindOf(path)==='html') return null;
+    if (!path) return null;
     return Object.assign({},entry,{
       path,kind:kindOf(path),title:SF.basename(path),file:null,
       md:'',savedMd:'',dirty:false,suspended:true
@@ -2589,13 +2592,14 @@
     }, true);
   })();
   function viewChrome() {
-    var media = (current.kind === 'pdf' || current.kind === 'image' || current.kind === 'binary') && !!current.path;
+    var media = ['html','pdf','image','binary'].includes(current.kind) && !!current.path;
     var drawio = current.kind === 'drawio' && !!current.path;
     var circuit = current.kind === 'circuit' && !!current.path;
     var code = current.kind === 'code' && !!current.path;
     if (!code && SF.slang?.state().path) SF.slang.clear();
     document.body.classList.toggle('kind-media', media);
     document.body.classList.toggle('kind-code', code);
+    document.body.classList.toggle('kind-html', current.kind==='html');
     document.body.classList.toggle('kind-pdf', current.kind === 'pdf');
     document.body.classList.toggle('kind-image', current.kind === 'image');
     viewerPane.classList.toggle('hidden', !media);
@@ -2843,8 +2847,8 @@
       current.docMeta = null;
       renderDocMeta(null);
       renderViewer(tab);
-      setStatus(current.kind === 'pdf' ? 'PDF 预览' : (current.kind === 'binary' ? '临时文件（不可预览）' : '图片预览'), false);
-      footLeft.textContent = (current.kind === 'pdf' ? 'PDF' : (current.kind === 'binary' ? '临时文件' : '图片')) + ' · ' + SF.basename(current.temp ? current.fileName : current.path);
+      setStatus(current.kind==='html'?'HTML 报告':current.kind === 'pdf' ? 'PDF 预览' : (current.kind === 'binary' ? '临时文件（不可预览）' : '图片预览'), false);
+      footLeft.textContent = (current.kind==='html'?'HTML':current.kind === 'pdf' ? 'PDF' : (current.kind === 'binary' ? '临时文件' : '图片')) + ' · ' + SF.basename(current.temp ? current.fileName : current.path);
       wordEl.textContent = '';
     }
     /* 面板上下文：Markdown 标题 / PDF 书签，按当前文档类型切换，两套互不干扰。 */
@@ -2886,16 +2890,6 @@
       catch(e){if(e?.name!=='AbortError')SF.toast(String(e?.message||e));return false;}
     }
     var kind = kindOf(path);
-    if (kind === 'html') {
-      try {
-        await api.openPath(path);
-        workspace.setActive(path);
-        SF.toast('已在浏览器中打开 ' + SF.basename(path));
-      } catch (err) {
-        SF.toast('打开失败：' + (err && err.message ? err.message : err));
-      }
-      return;
-    }
     // The second click can arrive before the first read or draft lookup
     // completes. Promote that request instead of racing two tab creators.
     if(currentOpen?.file===path&&currentOpen.seq===openProgressSeq&&!currentOpen.cancelled){
@@ -2950,7 +2944,7 @@
       captureCurrent();
       updateOpenProgress(openSeq, '绘制',true);
       const preview=options?.preview && !loading.retain && SF.dock?.contentMode?.() &&
-        !tab.temp && !tab.remote && !tab.dirty && !['drawio','circuit','pdf'].includes(kind);
+        !tab.temp && !tab.remote && !tab.dirty && !['drawio','circuit','pdf','html'].includes(kind);
       const previous=preview && visibleTabs().find(t=>t.kind===kind&&t.preview&&!t.temp&&!t.remote&&!t.dirty&&!t.edited);
       tab.preview=!!preview;
       tabs.push(tab);
@@ -2978,7 +2972,7 @@
         Object.assign(existing.remote,{mode:info.mode||existing.remote.mode,mtime:info.mtime,size:info.size,
           revision:info.revision, bom:info.bom, eol:info.eol,
           label:info.label,offline:false,reconnected:false});
-        existing.md=existing.savedMd=info.content;
+        existing.md=existing.savedMd=info.content??'';
       }
       await activateTab(existing.path);
       return;
@@ -2988,13 +2982,13 @@
     captureCurrent();
     if (current.path && !current.temp && !current.remote) saveAnnotations();
     var remoteKind = kindOf(info.remotePath);
-    if (remoteKind !== 'md' && remoteKind !== 'code' && remoteKind !== 'pdf') remoteKind = 'code';
+    if (!['html','md','code','pdf'].includes(remoteKind)) remoteKind = 'code';
     var tab = {
       path: fullPath,
-      title: titleFromMarkdown(info.content, info.remotePath),
+      title: remoteKind==='html'?SF.basename(info.remotePath):titleFromMarkdown(info.content, info.remotePath),
       kind: remoteKind,
-      md: info.content,
-      savedMd: info.content,
+      md: info.content??'',
+      savedMd: info.content??'',
       dirty: false,
       remote: {
         sessionId: info.sessionId,
@@ -3448,6 +3442,11 @@
     imageEl = null;
     imageZoom = 1;
     viewerTools.classList.add('hidden');
+    if(tab.kind==='html'){
+      viewerLabel.textContent='HTML · '+(tab.fileName||SF.basename(tab.path));
+      SF.viewerPersist.show(viewerBody,tab,()=>SF.htmlReader.create(tab));
+      return;
+    }
     if (tab.kind === 'pdf') {
       viewerLabel.textContent = 'PDF · ' + (tab.fileName || SF.basename(tab.path));
       /* 每个 PDF 标签保留自己的查看器实例，切换回来时页码/缩放/滚动位置不丢。 */
@@ -3876,7 +3875,8 @@
         blobUrl: ''
       };
       try {
-        if (IMAGE_EXT[ext]) {
+        if(Object.hasOwn(REPORT_EXT,ext))tab.kind='html';
+        else if (IMAGE_EXT[ext]) {
           tab.kind = 'image';
           tab.blobUrl = URL.createObjectURL(file);
         } else if (ext === 'pdf') {
@@ -4016,7 +4016,7 @@
       try {await workspace.refresh();} catch {}
       if (!reason && here()) {
         try {await workspace.reveal(imported[0]);} catch {}
-        if (here() && ['md','code','pdf','image'].includes(kindOf(imported[0]))) {
+        if (here() && ['md','code','pdf','image','html'].includes(kindOf(imported[0]))) {
           try {await openFile(imported[0]);}
           catch(error) {SF.toast('文件已导入，打开失败：'+(error?.message||error));return;}
         }
@@ -13955,6 +13955,7 @@
     if (/\.cir$/.test(p)) return 'cir';
     if (/\.(drawio|dio)$/.test(p)) return 'drawio';
     if (/\.pdf$/.test(p)) return 'pdf';
+    if (/\.html?$/.test(p)) return 'html';
     if (/\.(png|jpe?g|gif|webp|bmp|svg)$/.test(p)) return 'image';
     return 'other';
   }
@@ -14228,6 +14229,7 @@
     let reopen=null;
     for (const tab of tabs) {
       if (tab.temp || tab.remote || !matches(tab.path)) continue;
+      if(tab.kind==='html'){SF.viewerPersist?.drop(tab);tab.htmlState=null;}
       if (tab.kind==='pdf') {
         tab.pdfState=tab.viewerLayer?.__viewer?.snapshot?.() || tab.pdfState;
         SF.viewerPersist?.drop(tab);
@@ -14240,8 +14242,7 @@
         if (tab.fileName) tab.fileName=newBase;
         const kind=kindOf(tab.path);
         // Only recreate the content when the actual editor type changed.
-        // An existing local HTML preview is handled by the external opener.
-        if (kind!==tab.kind && kind!=='html') {
+        if (kind!==tab.kind) {
           tab.kind=kind;
           tab.title=newBase;
           tab.suspended=true;
@@ -14275,7 +14276,7 @@
       syncFindScope();
       if (!reopen) {
         const base=SF.basename(current.path);
-        if (current.kind==='pdf'||current.kind==='image') renderViewer(tab);
+        if (current.kind==='pdf'||current.kind==='image'||current.kind==='html') renderViewer(tab);
         if (current.kind==='drawio') footLeft.textContent='drawio · '+base;
         if (current.kind==='circuit') footLeft.textContent='电路 · '+base;
         if (current.kind==='code') {
@@ -14450,7 +14451,7 @@
       add('删除…', function () { deleteWorkspaceEntry(path, false); }, { id: 'file.delete', icon: '⌫', rank: 2, danger: true });
       return ctxGroup('drawio 图表', items);
     }
-    var isMedia = kind === 'image' || kind === 'pdf';
+    var isMedia = kind === 'image' || kind === 'pdf' || /\.html?$/i.test(path);
     add(tab ? '切换到已打开标签' : (isMedia ? '打开预览' : '打开文档'), function () { openFile(path); }, { id: 'file.open', icon: '↗' });
     add('在文件树中显示', function () { workspace.reveal(path); }, { id: 'file.reveal', icon: '⌖' });
     add('复制路径', function () { copyText(path); }, { id: 'file.copy-path', icon: '⧉' });
@@ -15737,7 +15738,14 @@
     return groups;
   }
   function ctxEditorPanelGroups() {
-    if (current.kind==='pdf' || current.kind==='image')return ctxMediaContextGroups();
+    if(current.kind==='html'){
+      return [ctxGroup('HTML 报告',[
+        ctxItem('查找',()=>SF.htmlReader.find(),{id:'editor.find',hint:'Ctrl+F'}),
+        ctxItem('刷新报告',()=>findTab(current.path)?.viewerLayer?.__report?.reload(),{id:'report.reload',glyph:'refresh'}),
+        !current.temp&&ctxItem('复制路径',()=>copyText(current.remote?.path||current.path),{id:'editor.copy-path',glyph:'copy'})
+      ])];
+    }
+    if(current.kind==='pdf' || current.kind==='image')return ctxMediaContextGroups();
     const groups=ctxTabbarContextGroups();
     if(current.kind==='md') {
       groups.unshift(ctxGroup('编辑视图',[
@@ -17626,7 +17634,7 @@
       const root=workspace.getRoot();
       for(const file of files){
         const t=sessionPlaceholder(root,{file});
-        if(!t||['html','binary'].includes(t.kind))continue;
+        if(!t||t.kind==='binary')continue;
         const existing=findTab(t.path);
         if(existing)owners(existing).add(deskMode());else tabs.push(t);
       }
@@ -17735,7 +17743,7 @@
     openContextMenu: function (groups, x, y) { openContextMenu(groups, x, y); },
     ctxItem: ctxItem,
     ctxGroup: ctxGroup,
-    openDocByPath: function (path) { openFile(path); },
+    openDocByPath: function (path) { return openFile(path); },
     /* v1.44.0 D.1-A：工作区检索结果跳转（line 为 0 基行号） */
     // Read only after an explicit user action. The PDF viewer and editor
     // controls are shared by tabs and can still hold an inactive document.
@@ -17844,6 +17852,7 @@
         if (!sameRoot()) return;
         if (tab.temp || tab.remote || tab.suspended || tab.dirty || tab.pendingSave) continue;
         if (tab.kind!=='md' && tab.kind!=='code') {
+          if(tab.kind==='html')SF.viewerPersist?.drop(tab);
           if (tab.kind==='pdf' && tab.viewerLayer) {
             tab.pdfState=tab.viewerLayer.__viewer?.snapshot?.() || tab.pdfState;
             SF.viewerPersist?.drop(tab);

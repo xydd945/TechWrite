@@ -21,6 +21,7 @@ mod document_io;
 mod studio_tools;
 mod panel_windows;
 mod wave_service;
+mod html_report;
 mod file_import;
 mod device_archive;
 mod git;
@@ -2314,6 +2315,9 @@ fn default_browser_exe() -> Option<String> {
 #[tauri::command]
 fn open_path(path: String, state: State<AppState>) -> Result<(), String> {
     let file = ensure_inside(Path::new(&path), &state)?;
+    if file.extension().is_some_and(|s|s.eq_ignore_ascii_case("html")||s.eq_ignore_ascii_case("htm")) {
+        return Err("HTML 报告请使用工作台阅读器".into());
+    }
     if !file.is_file() {
         return Err("目标不是文件".to_string());
     }
@@ -2800,6 +2804,7 @@ fn main() {
             create_doc,
             save_asset,
             read_asset,
+            html_report::html_report_read,
             export_html,
             export_file,
             export_regmap_xlsx,

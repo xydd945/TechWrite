@@ -1,0 +1,27 @@
+.kind-html #viewer-pane .viewer-bar{display:none}
+.kind-html #viewer-body{padding:0;overflow:hidden}
+.html-reader{position:relative;display:flex;flex-direction:column;height:100%;min-height:0;container:report / inline-size;background:var(--paper)}
+.html-reader [hidden]{display:none!important}
+.report-tools,.report-search{display:flex;align-items:center;gap:3px;flex:none;min-width:0;padding:4px 8px;
+  font:12px var(--interface);background:var(--paper-2);border-bottom:1px solid var(--line)}
+.report-path{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);font:12px var(--font-mono);margin:0 10px}
+.report-action{border:0;border-radius:4px;padding:0 6px;min-width:25px;height:26px;display:inline-flex;align-items:center;justify-content:center;
+  font:inherit;background:transparent;color:var(--ink-soft);cursor:pointer;white-space:nowrap}
+.report-action:enabled:hover,.report-action[aria-pressed=true]{color:var(--accent);background:var(--accent-bg)}
+.report-action:disabled{opacity:.38;cursor:default}
+.report-action:focus-visible{outline:1px solid var(--accent)}
+.report-action svg{width:15px;height:15px}
+.report-action[data-report=forward] svg{transform:scaleX(-1)}
+.report-action:is([data-report=in],[data-report=out]){font:17px var(--font-mono)}
+.report-action[data-report=zoom]{font:11px var(--font-mono);width:48px}
+.report-mode{font-size:11px;white-space:nowrap;color:var(--ink-soft);margin-right:4px}
+.report-mode.trusted{color:var(--accent)}
+.report-body{flex:1;min-height:0;background:white}
+.report-frame{display:block;width:100%;height:100%;border:0;color-scheme:light}
+.report-status{position:absolute;bottom:12px;left:12px;color:var(--ink);background:var(--paper);box-shadow:0 1px 8px #0002;padding:5px 10px;font-size:12px}
+.report-notice{padding:5px 12px;font-size:12px;background:var(--paper-2);color:var(--ink-soft);overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
+.report-search{position:absolute;right:12px;top:36px;max-width:calc(100% - 24px);box-shadow:0 6px 20px #0003;border:1px solid var(--line);border-radius:0 0 6px 6px;z-index:2}
+.report-search input{width:210px;min-width:0;background:var(--paper);color:var(--ink);font:inherit;border:1px solid var(--line);padding:5px 7px;border-radius:4px}
+.report-search output{min-width:50px;color:var(--ink-soft);text-align:center}
+@container report (max-width:520px){.report-mode{display:none}.report-path{margin:0 3px}.report-tools{padding-inline:3px;gap:0}}
+@container report (max-width:340px){.report-action{padding-inline:3px;min-width:20px}}

@@ -257,6 +257,15 @@ mod tests {
             .unwrap();
         assert!(first.host_key_new);
         assert_eq!(first.home, "/lab");
+        {
+            let mut files = lab.files.lock().unwrap();
+            files.insert("/lab/report/index.htm".into(), b"<h1>Atlas</h1>".to_vec());
+            files.insert("/lab/report/img/plot.png".into(), vec![137,80,78,71,0,255]);
+        }
+        let read = |file,ext| crate::ssh::report_bytes(&state,&first.session_id,"/lab/report/index.htm",file,ext);
+        assert_eq!(read("index.htm","htm").await.unwrap(), b"<h1>Atlas</h1>");
+        assert_eq!(read("img/plot.png","png").await.unwrap(), vec![137,80,78,71,0,255]);
+        assert!(read("escape.css","css").await.unwrap_err().contains("超出"));
         let conn = conn_for(&state, &first.session_id).await.unwrap();
         assert!(conn.alive().await);
         let finished = conn.exec_capture("fixture-exit-after-eof").await.unwrap();

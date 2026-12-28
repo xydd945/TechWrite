@@ -36,7 +36,9 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  fs.mkdirSync(other);fs.writeFileSync(path.join(other,'Atlas.md'),'# Orion');
  fs.writeFileSync(path.join(other,'Makefile'),'build:\n\t@echo Orion\n');
  const large=path.join(root,'board1g.vcd');
- if(process.env.DW_DUAL_CHECK==='tiers'){
+ if(process.env.DW_DUAL_CHECK==='report'){
+   require('./report-check.cjs').write(root);
+ }else if(process.env.DW_DUAL_CHECK==='tiers'){
    for(const name of ['Power.pdf','Interfaces.pdf'])fs.copyFileSync(path.join(root,'Board.pdf'),path.join(root,name));
  }else if(process.env.DW_DUAL_CHECK==='tabs'){
    for(let i=0;i<900;i++)fs.writeFileSync(path.join(root,'test_'+String(i).padStart(4,'0')+'.md'),'# Test '+i);
@@ -72,6 +74,11 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const info=await ev('({viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,ua:navigator.userAgent})');
  const report={label,pid:run.pid,info,startedMs:Math.round(performance.now()-start),errors};
  const switchTo=folder=>page.evaluate(p=>SF.appActions.switchWorkspace(p),folder);
+ if(process.env.DW_DUAL_CHECK==='report'){
+   const shot=async name=>{await pause(300);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
+   await require('./report-check.cjs').check({page,ev,shot,wait:(ms=380)=>pause(ms),native:true});
+   assert.deepEqual(errors,[]);return;
+ }
  if(process.env.DW_DUAL_CHECK==='tiers'){
    const shot=async name=>{await pause(350);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
    await require('./tiers-check.cjs')({page,ev,shot,wait:(ms=400)=>pause(ms),native:true});

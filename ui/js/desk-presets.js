@@ -1,5 +1,5 @@
 // A layout is data only. References are relative and never open programs,
-// shell commands, devices, remote connections, HTML or external paths.
+// shell commands, devices, remote connections, scripts or external paths.
 (function(SF){
   'use strict';
   const {field,label,modal,project,note,handle}=SF.lab;

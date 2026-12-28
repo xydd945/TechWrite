@@ -12,7 +12,7 @@
     return insensitive(path)?path.toLowerCase():path;
   }
   function allowed(name) {
-    return typeof name==='string' && !!name && !/[:\\\u0000-\u001f]|\.html?$/i.test(name) &&
+    return typeof name==='string' && !!name && !/[:\\\u0000-\u001f]/i.test(name) &&
       name.split('/').every(part=>part && !/^(?:\.{1,2}|\.git|\.digwriter|\.techwriter)$/i.test(part) &&
         !/[ .]$/.test(part));
   }
@@ -40,6 +40,12 @@
       if (Array.isArray(pair) && pair.length===2 && pair.every(x=>number(x)&&Number.isInteger(x)))
         item[k]=[pair[0],pair[1]];
     }
+    const report=tab.htmlState;
+    if(/\.html?$/i.test(name)&&report&&allowed(report.file)&&/\.html?$/i.test(report.file)){
+      const state=item.htmlState={file:report.file};
+      for(const k of ['top','left'])if(number(report[k]))state[k]=report[k];
+      if(number(report.zoom)&&report.zoom>=.25&&report.zoom<=4)state.zoom=report.zoom;
+    }
     const pdf=tab.pdfState;
     if (/\.pdf$/i.test(name) && pdf && number(pdf.page) && number(pdf.scale) && pdf.scale>0) {
       const state=item.pdfState={page:Math.floor(pdf.page),scale:pdf.scale,fitMode:!!pdf.fitMode};
@@ -48,7 +54,7 @@
     return item;
   }
   function capture(root,tab) {
-    if (!tab || tab.temp || tab.remote || tab.blobUrl || ['binary','html'].includes(tab.kind)) return null;
+    if (!tab || tab.temp || tab.remote || tab.blobUrl || tab.kind==='binary') return null;
     return view(relative(root,tab.path),tab);
   }
   function unique(root,items,limit=Infinity) {

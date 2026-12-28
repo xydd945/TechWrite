@@ -8,9 +8,12 @@ try{
  await page.route('**/*',route=>{const u=new URL(route.request().url()),base=path.resolve('ui'),file=path.resolve(base,'.'+decodeURIComponent(u.pathname));
  if(u.host!=='localhost'||!file.startsWith(base+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.abort();return route.fulfill({path:file})});
  await page.addInitScript(({files,many})=>{
+ // The test bridge belongs to the desktop page only. Playwright also
+ // runs init scripts in every child frame unless explicitly scoped.
+ if(window!==window.top)return;
  window.__writes=[];
  const root='C:/test/Atlas',names=['atlas_top.sv','atlas_csr.sv','capture_lane.sv','Atlas.md','Makefile'];
- names.push('Board.pdf','Power.pdf','Interfaces.pdf');
+ names.push('Board.pdf','Power.pdf','Interfaces.pdf','index.html','other.htm');
  if(many)for(let i=0;i<10000;i++)names.push('test_'+String(i).padStart(5,'0')+'.sv');
  window.__TAURI__={core:{invoke:async (c,args)=>{
  if(c==='write_doc')window.__writes.push({path:args.path,stack:new Error().stack});
@@ -21,6 +24,9 @@ try{
  const wait=(n=430)=>page.waitForTimeout(n),ev=s=>page.evaluate(s),shot=async n=>{await wait();await page.screenshot({path:'.tmp-workbench/results/dual-ui/'+n+'.png'})};
  await page.goto('http://localhost/index.html');await page.waitForFunction('!!window.SF?.dock?.isActive()',{},{timeout:10000});await wait(700);
 
+if(process.argv.includes('--report')){
+  await require('./report-check.cjs').check({page,ev,shot,wait,native:false});assert.deepEqual(errors,[]);return;
+}
 if(process.argv.includes('--tiers')){
   await require('./tiers-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
 }

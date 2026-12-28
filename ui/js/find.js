@@ -888,6 +888,9 @@ window.SF.find = (function () {
       }
       /* 焦点在终端：不接管。Ctrl+F 只对编辑区生效，终端交还 shell。 */
       if (isTerminalNode(event.target)) return;
+      if(!event.shiftKey&&SF.htmlReader?.find()){
+        event.preventDefault();event.stopPropagation();return;
+      }
       var target = activeTarget();
       /* 没有任何可查的面时不要静默：用户按了 Ctrl+F 却什么都不发生，只会以为功能坏了 */
       if (!target) { toast('这里没有可查找的内容'); return; }
@@ -910,6 +913,7 @@ window.SF.find = (function () {
 
   /** 菜单/快捷键共用：打开面板；wantReplace 时按 Ctrl+H 的口径处理只读面。 */
   function openActive(wantReplace) {
+    if(!wantReplace&&SF.htmlReader?.find())return true;
     var target = activeTarget();
     if (!target) { toast('当前没有可查找的区域'); return false; }
     var seed = selectionSeed(target);

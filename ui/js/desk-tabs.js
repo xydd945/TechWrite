@@ -10,7 +10,7 @@
     ['设备','lab-serial lab-network lab-pcie','remote'],
     ['辅助','calc lab-properties lab-extensions','tune']
   ];
-  const fileKinds={pdf:['PDF','PDF'],md:['文档','MD'],code:['源码','code'],
+  const fileKinds={html:['HTML','code'],pdf:['PDF','PDF'],md:['文档','MD'],code:['源码','code'],
     image:['图片','figures'],drawio:['绘图','figures'],circuit:['电路','hdl']};
   const kinds=new Map(),bars=new Map();
   for(const [name,ids,icon] of categories)for(const id of ids.split(' '))kinds.set(id,{name,icon});
@@ -26,7 +26,7 @@
       const ext=t.path.split('/').at(-1).split('.').at(-1);
       return ext.length>5?'SRC':ext.toUpperCase();
     }
-    return ({md:'MD',pdf:'PDF',image:'IMG',drawio:'DIO',circuit:'CIR'})[kind]||'◇';
+    return ({html:'HTML',md:'MD',pdf:'PDF',image:'IMG',drawio:'DIO',circuit:'CIR'})[kind]||'◇';
   }
   function menu(trigger,groups,where){
     const root=el('div','dw-menu wb-more'),box=trigger.getBoundingClientRect();
@@ -185,7 +185,7 @@
     const tab=btn(name,null,m.open,'desk-page-title');
     tab.replaceChildren();
     if(top){
-      if(m.doc&&['pdf','md'].includes(m.doc.kind)&&!grouped)tab.append(el('small','tier-format',fileIcon(m.doc.kind,m.doc)));
+      if(m.doc&&['html','pdf','md'].includes(m.doc.kind)&&!grouped)tab.append(el('small','tier-format',fileIcon(m.doc.kind,m.doc)));
       else tab.append(SF.glyph.icon(m.doc?.kind==='pdf'?'files':m.doc?.kind==='md'?'edit':row.icon));
     }
     tab.append(el('span','',name));

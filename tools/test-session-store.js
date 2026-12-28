@@ -12,13 +12,13 @@ assert.equal(store.relative(root,'\\\\?\\C:\\projects\\a\\RTL\\top.sv'),'RTL/top
 assert.equal(store.relative('\\\\?\\UNC\\Share\\Example','\\\\share\\Example\\top.sv'),'top.sv');
 assert.equal(store.relative('/root/Project','/root/project/document.md'),'');
 assert.equal(store.resolve(root,'a/汉字.md'),root+'\\a\\汉字.md');
-for (const value of ['../x','a/../x','./b','/outside','A:/abc','a:stream','a.xml\0x','a\\b','a/.git/foo','b/.digwriter/file','open.HTML','x//y','a/.. /x','https://test/','remote://session/.key']) {
+for (const value of ['../x','a/../x','./b','/outside','A:/abc','a:stream','a.xml\0x','a\\b','a/.git/foo','b/.digwriter/file','x//y','a/.. /x','https://test/','remote://session/.key']) {
   assert.equal(store.resolve(root,value),'',value);
 }
 for (const invalid of [{temp:true},{remote:{path:'a'}},{kind:'binary'},{blobUrl:'x'},{path:'C:/Projects/AB/rtl/a.sv'},{path:'C:/Projects/A/.git/data'}])
   assert.equal(store.capture(root,{...tab(1),...invalid}),null);
 const tabs=Array.from({length:10000},(_,i)=>store.capture(root,tab(i)));
-const value=store.record({root,tabs:[...tabs,tabs[4],{file:'escape.htm'}],active:'RTL/file-589.sv',closed:tabs,recent:tabs});
+const value=store.record({root,tabs:[...tabs,tabs[4],{file:'../escape.htm'}],active:'RTL/file-589.sv',closed:tabs,recent:tabs});
 assert.equal(value.tabs.length,10000);
 assert.equal(store.decode(root,value).tabs.length,10000);
 assert.equal(value.active,'RTL/file-589.sv');
@@ -29,6 +29,12 @@ assert.equal(store.decode(root+'X',value),null);
 assert.equal(store.decode(root,{...value,version:22}),null);
 assert.equal(store.decode(root,{...value,tabs:[{file:'../outside'}]}),null);
 assert.deepEqual(value.tabs[589],{file:'RTL/file-589.sv',codeSelection:[589,594],codeScroll:589});
+const report=store.capture(root,{kind:'html',path:root+'\\open.HTML',htmlState:{
+  file:'sub/index.htm',zoom:1.5,top:75,left:2,interactive:true,history:[extra],query:'PRIVATE'
+}});
+assert.deepEqual(report,{file:'open.HTML',htmlState:{file:'sub/index.htm',zoom:1.5,top:75,left:2}});
+assert.deepEqual(store.capture(root,{kind:'html',path:root+'\\read.htm',htmlState:{file:'../forbidden.htm'}}),{file:'read.htm'});
+assert.equal(store.capture(root,{kind:'html',path:root+'\\open.htm',remote:{}}),null);
 const pdf=store.capture(root,{...extra,kind:'pdf',path:root+'\\Design.pdf',pdfState:{
   page:7,top:50,left:-10,scale:1.8,ratio:0.2,history:[extra],fitMode:true
 }});

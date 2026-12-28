@@ -1154,6 +1154,43 @@ pub async fn ssh_list_dir(
     .await
 }
 
+pub(crate) async fn report_bytes(
+    state: &SshState,
+    id: &str,
+    entry: &str,
+    file: &str,
+    ext: &str,
+) -> Result<Vec<u8>, String> {
+    let conn = conn_for(state, id).await?;
+    let inner = conn.inner.read().await;
+    let absolute = remote_abs(entry, &inner.home).replace('\\', "/");
+    let folder = absolute.rsplit_once('/').ok_or("远端报告路径无效")?.0;
+    let sftp = &inner.sftp;
+    op_timeout(async {
+        let base = sftp
+            .canonicalize(if folder.is_empty() { "/" } else { folder })
+            .await
+            .map_err(|e| e.to_string())?;
+        let name = remote_join(&base, file);
+        let actual = sftp
+            .canonicalize(name.as_str())
+            .await
+            .map_err(|e| e.to_string())?;
+        crate::html_report::checked_remote(&base, &actual, ext)?;
+        let meta = sftp
+            .metadata(actual.as_str())
+            .await
+            .map_err(|e| e.to_string())?;
+        if !meta.file_type().is_file() {
+            return Err("远端报告资源不是普通文件".into());
+        }
+        sftp.read(actual.as_str())
+            .await
+            .map_err(|e| format!("远端报告读取失败：{e}"))
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn ssh_read_file(
     state: State<'_, SshState>,

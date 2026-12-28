@@ -8,7 +8,7 @@
   const esc = value => SF.escapeHtml(str(value));
   const message = err => str(err?.message || err);
   let byName,date;
-  const TEXT_EXT = /\.(md|markdown|mdown|txt|v|sv|vh|svh|c|cpp|cc|h|hpp|rs|py|js|mjs|ts|json|ya?ml|toml|ini|cfg|log|csv|tex|sql|sh|ps1|bat|vhd|vhdl|xdc|sdc|sva|svt|tcl|do|f|mk|mak|editorconfig|xml|html|css)$/i;
+  const TEXT_EXT = /\.(md|markdown|mdown|txt|v|sv|vh|svh|c|cpp|cc|h|hpp|rs|py|js|mjs|ts|json|ya?ml|toml|ini|cfg|log|csv|tex|sql|sh|ps1|bat|vhd|vhdl|xdc|sdc|sva|svt|tcl|do|f|mk|mak|editorconfig|xml|html?|css)$/i;
   const isText = name => TEXT_EXT.test(name) || /^(GNUmakefile|Makefile|Dockerfile|\.gitignore)$/i.test(name);
   function baseName(path) {
     var clean = str(path).replace(/[\\/]+$/, '');
@@ -537,6 +537,11 @@
         try{await SF.traceRemote.open(conn,entry.path);}
         catch(e){if(isCurrent(conn))SF.toast('按需读取失败 · '+message(e)+'。可点下载后本地导入。');}
         finally{conn.opening=conn.reading='';renderTransfer(conn);}
+        return;
+      }
+      if(/\.html?$/i.test(entry.name)){
+        await SF.appActions.openRemoteDoc({sessionId:conn.sessionId,remotePath:entry.path,mode:conn.mode,
+          label:conn.user+'@'+conn.host+':'+entry.path});
         return;
       }
       if(!isText(entry.name)) {

@@ -236,10 +236,16 @@ impl russh_sftp::server::Handler for Files {
     ) -> Result<ftp::Version, Self::Error> {
         Ok(ftp::Version::new())
     }
-    async fn realpath(&mut self, id: u32, _: SftpString) -> Result<ftp::Name, Self::Error> {
+    async fn realpath(&mut self, id: u32, path: SftpString) -> Result<ftp::Name, Self::Error> {
+        let value = path.to_string();
+        let actual = match value.as_str() {
+            "." | "" => "/lab",
+            "/lab/report/escape.css" => "/unrelated/escape.css",
+            p => p,
+        };
         Ok(ftp::Name {
             id,
-            files: vec![ftp::File::dummy("/lab")],
+            files: vec![ftp::File::dummy(actual)],
         })
     }
     async fn opendir(&mut self, id: u32, path: SftpString) -> Result<ftp::Handle, Self::Error> {
