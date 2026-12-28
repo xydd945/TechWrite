@@ -14,7 +14,7 @@ if(fs.existsSync(staging))throw Error('This test copy already exists');
 fs.mkdirSync(staging);
 fs.writeFileSync(path.join(staging,'.owner'),'DigWriter dual build '+label,{flag:'wx'});
 const copy=name=>fs.cpSync(path.join(root,name),path.join(staging,name),{recursive:true});
-for(const dir of ['ui','sdk/hdl','sdk/simulation','vendor/portable-pty','remote-proto/src','wave-core/src','device-core/src',
+for(const dir of ['ui','sdk/hdl','sdk/simulation','vendor/portable-pty','vendor/wry','remote-proto/src','wave-core/src','device-core/src',
   'src-tauri/src','src-tauri/resources','src-tauri/icons','src-tauri/capabilities','src-tauri/build.rs','src-tauri/Cargo.lock','src-tauri/tauri.conf.json'])copy(dir);
 for(const lib of ['src-tauri','wave-core','device-core','remote-proto'])copy(lib+'/Cargo.toml');
 function patch(file,find,replace){
@@ -22,11 +22,11 @@ function patch(file,find,replace){
   const next=text.replace(find,replace);if(next===text)throw Error('Missing isolation anchor '+file);
   fs.writeFileSync(full,next);
 }
-const tabs=label.startsWith('tabs'),tiers=label.startsWith('tiers');
-patch('tauri.conf.json','com.digwriter.desk',tiers?'com.digwriter.tiersdesk':tabs?'com.digwriter.tabsdesk':'com.digwriter.dualtest');
-patch('src/main.rs','DigWriter.SingleInstance',tiers?'DigWriter.TiersDesk':tabs?'DigWriter.TabsDesk':'DigWriter.DualTest');
+const tabs=label.startsWith('tabs'),tiers=label.startsWith('tiers'),reports=label.startsWith('reports');
+patch('tauri.conf.json','com.digwriter.desk',reports?'com.digwriter.reportsdesk':tiers?'com.digwriter.tiersdesk':tabs?'com.digwriter.tabsdesk':'com.digwriter.dualtest');
+patch('src/main.rs','DigWriter.SingleInstance',reports?'DigWriter.ReportsDesk':tiers?'DigWriter.TiersDesk':tabs?'DigWriter.TabsDesk':'DigWriter.DualTest');
 patch('src/main.rs','    migrate_legacy_app_dirs();','    // Preview uses a private profile. Do not migrate production data.');
-patch('src/main.rs','home.join("Documents").join("DigWriter");',tiers?'home.join("Documents").join("DigWriter-TiersPreview");':tabs?'home.join("Documents").join("DigWriter-TabsPreview");':'home.join("Documents").join("DigWriter-DualPreview");');
+patch('src/main.rs','home.join("Documents").join("DigWriter");',reports?'home.join("Documents").join("DigWriter-ReportPreview");':tiers?'home.join("Documents").join("DigWriter-TiersPreview");':tabs?'home.join("Documents").join("DigWriter-TabsPreview");':'home.join("Documents").join("DigWriter-DualPreview");');
 console.log('Snapshot',label,cp.execFileSync('git',['rev-parse','--short','HEAD'],{cwd:root,encoding:'utf8'}).trim());
 const build=cp.spawnSync('cargo',['build','--offline','--locked','--release','--manifest-path',path.join(staging,'src-tauri','Cargo.toml')],{cwd:staging,stdio:'inherit'});
 if(build.status!==0)process.exit(build.status||1);

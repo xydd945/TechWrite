@@ -8,13 +8,14 @@ $bin=Join-Path $source 'bin'
 $config=Get-Content -Raw -LiteralPath (Join-Path $source 'src-tauri/tauri.conf.json')|ConvertFrom-Json
 $tabs=$Label.StartsWith('tabs')
 $tiers=$Label.StartsWith('tiers')
-$identity=if($tiers){'com.digwriter.tiersdesk'}elseif($tabs){'com.digwriter.tabsdesk'}else{'com.digwriter.dualtest'}
-$mutex=if($tiers){'DigWriter.TiersDesk'}elseif($tabs){'DigWriter.TabsDesk'}else{'DigWriter.DualTest'}
-$folder=if($tiers){'DigWriter-TiersPreview'}elseif($tabs){'DigWriter-TabsPreview'}else{'DigWriter-DualPreview'}
+$reports=$Label.StartsWith('reports')
+$identity=if($reports){'com.digwriter.reportsdesk'}elseif($tiers){'com.digwriter.tiersdesk'}elseif($tabs){'com.digwriter.tabsdesk'}else{'com.digwriter.dualtest'}
+$mutex=if($reports){'DigWriter.ReportsDesk'}elseif($tiers){'DigWriter.TiersDesk'}elseif($tabs){'DigWriter.TabsDesk'}else{'DigWriter.DualTest'}
+$folder=if($reports){'DigWriter-ReportPreview'}elseif($tiers){'DigWriter-TiersPreview'}elseif($tabs){'DigWriter-TabsPreview'}else{'DigWriter-DualPreview'}
 if($config.identifier -ne $identity){throw 'Not a preview binary'}
 $src=Get-Content -Raw -LiteralPath (Join-Path $source 'src-tauri/src/main.rs')
 if(!$src.Contains($mutex) -or !$src.Contains($folder) -or $src.Contains('    migrate_legacy_app_dirs();')){throw 'Preview identity checks failed'}
-$dest=if($tiers){Join-Path $repo 'dist/two-level-preview'}elseif($Label -eq 'tabszoom'){Join-Path $repo 'dist/wave-zoom-preview'}elseif($tabs){Join-Path $repo 'dist/tabs-workbench-preview'}else{Join-Path $repo 'dist/dual-workbench-preview'}
+$dest=if($reports){Join-Path $repo 'dist/html-reader-preview'}elseif($tiers){Join-Path $repo 'dist/two-level-preview'}elseif($Label -eq 'tabszoom'){Join-Path $repo 'dist/wave-zoom-preview'}elseif($tabs){Join-Path $repo 'dist/tabs-workbench-preview'}else{Join-Path $repo 'dist/dual-workbench-preview'}
 if(Test-Path -LiteralPath $dest){throw 'Preview already exists'}
 [void](New-Item -ItemType Directory -Path $dest)
 foreach($item in 'dig-writer.exe','ai-tools','billion-context','digwriter-server','xorg','xserver'){

@@ -48,6 +48,10 @@ windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Secur
 # 仅 X11 自动转发的协议级集成测试用：生成测试用 sshd 主机密钥。
 rand = { version = "0.10", features = ["thread_rng"] }
 
+[patch.crates-io]
+# Apply main-frame-only initialization to WebView2 subframes (see vendor/wry/PATCHES.md).
+wry = { path = "../vendor/wry" }
+
 [profile.release]
 strip = true
 lto = true

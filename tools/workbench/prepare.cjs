@@ -110,6 +110,7 @@ if (fs.existsSync(path.join(source,'device-core/Cargo.toml'))) {
 if (fs.existsSync(path.join(source,'wave-core/Cargo.toml'))) {
   for (const file of ['src','Cargo.toml']) mirror('wave-core/'+file);
 }
+if (fs.existsSync(path.join(source,'vendor/wry/Cargo.toml'))) mirror('vendor/wry');
 if (fs.existsSync(path.join(source,'vendor/portable-pty/Cargo.toml'))) {
   for (const file of ['src','Cargo.toml','LICENSE.md']) mirror('vendor/portable-pty/'+file);
 }
