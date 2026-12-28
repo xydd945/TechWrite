@@ -17,6 +17,9 @@ module.exports=async function({page,ev,shot,wait}){
     assert.equal(await ev('SF.layoutStudio.current()'),'content');
     assert.equal(await ev('document.activeElement===document.querySelector("[aria-label=搜索预设]")'),true);
     await shot('studio-preview');
+    await page.locator('.studio-preview button').filter({hasText:'收藏'}).click();
+    assert.equal(await ev("SF.layoutStudio.current()"),'content');
+    assert.equal(await page.locator('.studio-choice[data-item=joint]').count(),2);
     await page.keyboard.press('Escape');
     await choose('hdl');
     await shot('studio-hdl');
@@ -63,6 +66,8 @@ module.exports=async function({page,ev,shot,wait}){
     await choose('joint');
     await shot('studio-joint');
     await open('预设');
+    const current=page.locator('.studio-choice[data-item=joint][aria-checked=true]');
+    assert.equal(await current.count(),3,'Favorite, recent and built-in entries track the active preset');
     await page.locator('.studio-browser-foot button').first().click();
     await page.locator('dialog[open] input[aria-label="预设名称"]').fill('Atlas 评审');
     await page.locator('dialog[open] .wb-accent').click();
@@ -130,6 +135,17 @@ module.exports=async function({page,ev,shot,wait}){
     await page.locator('dialog[open] .ai-remove').last().click();
     assert(!(await review.innerText()).includes('module Selected; endmodule'));
     await page.keyboard.press('Escape');await ev('SF.orb.close()');
+    await ev('SF.orb.settings()');
+    await page.locator('dialog[open] [aria-label=外观]').selectOption('core');
+    await page.locator('dialog[open] .wb-accent').click();
+    assert.equal(await ball.getAttribute('data-style'),'core');
+    assert.equal((await ball.boundingBox()).width,46);
+    await ev('SF.orb.settings()');
+    await page.locator('dialog[open] [aria-label=外观]').selectOption('character');
+    await page.locator('dialog[open] [aria-label=动效强度]').selectOption('0');
+    await page.locator('dialog[open] .wb-accent').click();
+    assert.equal(await ball.getAttribute('data-style'),'character');
+    assert.equal(await ev('testBall.querySelector(".companion-body").getAnimations().length'),0);
     await ev('window.logJobs=[{id:"X1",owner:SF.appActions.getWorkspaceRoot(),target:"sim"},{id:"X2",owner:SF.appActions.getWorkspaceRoot(),target:"lint"}]');
     await ev('SF.runLog.write(logJobs[0],"stdout","ready");SF.runLog.write(logJobs[1],"stderr","error");SF.runLog.write(logJobs[0],"stdout","done");');
     const ordered=await ev('let testLog=document.createElement("div");SF.runLog.render(testLog,SF.appActions.getWorkspaceRoot(),true);Array.from(testLog.querySelectorAll(".run-chunk"),c=>[c.dataset.task,c.dataset.source,c.lastChild.textContent])');

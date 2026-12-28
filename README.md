@@ -9,7 +9,8 @@
 <p align="center">
   <a href="#安装和启动">安装</a>　·　
   <a href="#跟着-atlas-做一次评审">动手试用</a>　·　
-  <a href="docs/guide/dual-workbench.md">工作台</a>　·　
+  <a href="docs/engineering/unified-studio.md">统一工作台预览</a>　·　
+  <a href="docs/guide/dual-workbench.md">3.3.0 工作台</a>　·　
   <a href="docs/guide/README.md">图文手册</a>　·　
   <a href="docs/guide/shortcuts.md">快捷键</a>　·　
   <a href="#性能验证">实测数据</a>　·　
@@ -25,6 +26,8 @@ DigWriter 面向 FPGA、数字电路和嵌入式团队。可以先在 PDF 定位
 <!-- digwriter-version -->
 当前版本 **v3.3.0**。 从工作台下拉框进入 HDL IDE，并排查看源码、波形和验证结果。本地与远端流程沿用工程的 Makefile。支持回归矩阵、相同 Seed 重跑、FSDB 分段提取和内嵌 HTML 报告。 TechWrite 是仓库名，应用沿用 DigWriter 产品身份。 [发布页](https://github.com/xydd945/TechWrite/releases/tag/v3.3.0) · [变更记录](CHANGELOG.md)
 <!-- /digwriter-version -->
+
+> **开发预览**　[统一工作台的 18 套预设与仿真验证工作流](docs/engineering/unified-studio.md) 已在当前代码中接入。下方安装包和原使用手册仍按已发布版本说明。预览版使用独立配置，不替换安装版。
 
 ## 安装和启动
 

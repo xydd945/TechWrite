@@ -509,5 +509,26 @@
     "height": 940,
     "bytes": 178271,
     "sha256": "20ba8dc168115d0b2a96ea7114c1c4fecc8f00cda9c2a0608056ff55be4df159"
+  },
+  {
+    "name": "studio-preview.png",
+    "width": 1500,
+    "height": 946,
+    "bytes": 149982,
+    "sha256": "aacd17b6299e5395d5035978786ad82b615a048c82660d820c257c76253c9f0d"
+  },
+  {
+    "name": "studio-companion.png",
+    "width": 1500,
+    "height": 946,
+    "bytes": 211712,
+    "sha256": "8754f8303e1b5b28208b96f52deedbb1f06f7e8929c350aef50203bf30d319c8"
+  },
+  {
+    "name": "studio-quick.png",
+    "width": 1500,
+    "height": 946,
+    "bytes": 160983,
+    "sha256": "063cf3d69dee88c603c39158259ae563bb033fe48bd26bf80c436a51594a9d40"
   }
 ]

@@ -35,16 +35,20 @@ if($workspace){
   $guide=$guide.Substring(0,$guide.IndexOf('### 主机与会话')).Replace('../images/guide/','images/')
 }
 if($studio){
-  $guide=[IO.File]::ReadAllText((Join-Path $repo 'docs/engineering/unified-studio.md')).Replace('../images/studio/','images/')
+  $guide=[IO.File]::ReadAllText((Join-Path $repo 'docs/engineering/unified-studio.md')).Replace('../images/guide/','images/')
 }
 [IO.File]::WriteAllText((Join-Path $dest 'GUIDE.md'),$guide)
 $images=New-Item -ItemType Directory -Path (Join-Path $dest 'images')
-if($studio){
-  Get-ChildItem -LiteralPath (Join-Path $repo 'docs/images/studio') -File | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $images.FullName }
-}
-$figures=if($studio){@()}elseif($workspace){@('remote-connect.webp')}else{@('dual-layout.png','dual-narrow.png','wave-box-zoom.png','html-report.png')}
+$figures=if($studio){@('studio-preview.png','studio-companion.png','studio-quick.png')}elseif($workspace){@('remote-connect.webp')}else{@('dual-layout.png','dual-narrow.png','wave-box-zoom.png','html-report.png')}
 foreach($file in $figures){
   Copy-Item -LiteralPath (Join-Path $repo "docs/images/guide/$file") -Destination $images.FullName
+}
+if($studio){
+  Push-Location $repo
+  try{
+    node -e "const h=require('./tools/handbook/build.cjs');h.build().then(({book,atlas})=>{h.writeArtifact(process.argv[1],'DigWriter-Guide.html',book);h.writeArtifact(process.argv[1],'Atlas.zip',atlas)}).catch(e=>{console.error(e);process.exitCode=1})" $dest
+    if($LASTEXITCODE){throw 'Offline studio handbook build failed'}
+  }finally{Pop-Location}
 }
 $exe=Join-Path $dest 'dig-writer.exe'
 $hash=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash

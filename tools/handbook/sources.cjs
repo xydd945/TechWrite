@@ -39,6 +39,7 @@ const chapters = [
   ['changes', '本次变更', '附录', 'CHANGELOG.md'],
   ['setup', '安装向导', '', 'docs/reports/2026-12-26-安装向导.md'],
   ['architecture', '工作台升级记录', '', 'docs/engineering/工作台升级.md'],
+  ['unified-studio','统一工作台预览','','docs/engineering/unified-studio.md'],
   ['dual-validation','双工作台验证记录','','docs/engineering/dual-workbench.md'],
   ['benchmarks', '复现实验', '', 'tools/workbench/README.md'],
   ['toolchain', 'HDL 工具链', '', 'docs/engineering/HDL工具链.md'],
