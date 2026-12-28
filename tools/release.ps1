@@ -153,8 +153,8 @@ try {
   & python tools\gen-digwriter-art.py
   Check-Last 'python tools\gen-digwriter-art.py'
 
-  # README 先更新（便携包内带最新 README）
-  $pre = [ordered]@{ version = $Version; oldVersion = $OldVersion; date = $Date; title = $Title; summary = $Summary }
+  # 先生成两种包共同收录的 README 和 CHANGELOG。最终校验值稍后写入发布说明。
+  $pre = [ordered]@{ version = $Version; oldVersion = $OldVersion; date = $Date; title = $Title; summary = $Summary; highlights = @($Highlights); prepareHandbook = $true }
   Write-Utf8 $manifestPath ($pre | ConvertTo-Json -Depth 5)
   & node (Join-Path $Root 'tools\release-docs.mjs') readme $manifestPath
   Check-Last 'release-docs readme'

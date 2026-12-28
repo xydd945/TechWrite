@@ -32,8 +32,14 @@ try{
   const listing=()=>JSON.parse(read('site/releases.json')).releases;
   const check=()=>run('site/check-data.js');
   const doc='docs/reports/'+date+'-'+version+'-发布说明.md';
+  const pre={...manifest,prepareHandbook:true};delete pre.assets;
+  write('pre.json',pre);
+  run('tools/release-docs.mjs','readme','pre.json');
+  const handbook=read('CHANGELOG.md');
+  assert.ok(handbook.includes(version)&&handbook.includes(manifest.highlights[0]));
   write('meta.json',manifest);
   run('tools/release-docs.mjs','apply','meta.json');
+  assert.equal(read('CHANGELOG.md'),handbook,'Offline handbook inputs must not change after packaging');
   run('tools/release-docs.mjs','apply','meta.json');
   check();
   assert.deepEqual(listing().slice(1),prior);

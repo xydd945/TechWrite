@@ -140,7 +140,6 @@ function releaseDocText(m, knownIssues, pub) {
 
 /* ---------- CHANGELOG ---------- */
 function prependChangelog(m) {
-  const a = m.assets;
   let s = readText('CHANGELOG.md');
   const hadCrlf = s.includes('\r\n');
   s = s.replace(/\r\n/g, '\n');
@@ -315,6 +314,9 @@ const m = load(manifestPath);
 
 if (cmd === 'readme') {
   updateReadme(m);
+  // Both packages embed CHANGELOG. Preparing it after compression would
+  // change the expected offline guide and invalidate the archive.
+  if (m.prepareHandbook) prependChangelog(m);
   console.log(`[release-docs] README 已更新到 v${m.version}`);
 } else if (cmd === 'apply') {
   // 旧发布条目里的 knownIssues 继承并替换版本号
