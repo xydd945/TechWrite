@@ -37,7 +37,7 @@ function summarize(data){
 const [label,save]=process.argv.slice(2);
 if(label?.endsWith('.json'))summarize(JSON.parse(fs.readFileSync(label,'utf8')));
 else{
-  const data=['baseline',label||'verified'].map(measurements);
+  const data=['baseline',label||'review'].map(measurements);
   summarize(data);
   if(save)fs.writeFileSync(save,JSON.stringify(data,null,1)+'\n',{flag:'wx'});
 }

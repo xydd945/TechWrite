@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const label=process.argv[2]||'verified';
+const label=process.argv[2]||'review';
 assert(/^[a-z][a-z0-9-]+$/.test(label));
 const base=path.resolve('.tmp-workbench/results','dual-'+label);
 function rows(file){
@@ -30,13 +30,14 @@ if(process.argv[3]==='soak'){
   assert(sessions.length);
   const samples=log(all[start].pid);
   const clean=sessions.every(r=>!r.active&&!r.readers&&r.finished&&r.status===0);
-  const summary={loops:sessions.length,elapsed:sessions.at(-1).elapsed,clean,...stats(samples),windows:[]};
+  const summary={loops:sessions.length,liveSwitches:sessions.filter(r=>r.live).length,
+    elapsed:sessions.at(-1).elapsed,clean,...stats(samples),windows:[]};
   for(let s=0;s<samples.at(-1).seconds;s+=300){
     const window=samples.filter(r=>r.seconds>=s&&r.seconds<s+300);
     if(window.length>2)summary.windows.push({from:s,...stats(window)});
   }
   console.log(JSON.stringify(summary,null,2));
-  if(!clean)process.exitCode=1;
+  if(!clean||!summary.liveSwitches||summary.elapsed<3600)process.exitCode=1;
 }else{
   const stress=rows('inputs.jsonl').at(-1);
   console.log(JSON.stringify(stats(log(stress.pid||Number(process.argv[3])))));

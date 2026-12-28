@@ -79,6 +79,33 @@ const migration=await page.evaluate(async()=>{
 assert.deepEqual(migration,[100,200,true,100,true]);
 console.log('PASS IndexedDB legacy, fallback generation, read-only source and future version guard');
 
+const trials=await page.evaluate(async()=>{
+  const flow=SF.hdlWorkflow,api=SF.api;
+  const original=api.invoke;
+  api.readTextFile=async()=>'build:\n\t@echo sample\n';
+  let count=0;
+  window.__TAURI__.core.Channel=class{};
+  api.invoke=async (name,args)=>{
+    if(name==='hdl_info')return {make:'make',directory:'C:/test/Atlas',files:['Makefile']};
+    if(name==='hdl_limit')return;
+    if(name==='hdl_run'){count++;return 0;}
+    return original(name,args);
+  };
+  if(!await flow.load('C:/test/Atlas/Makefile','build'))throw Error('flow');
+  for(let i=0;i<26;i++){
+    const result=flow.run('build');
+    await new Promise(r=>requestAnimationFrame(r));
+    const dialog=document.querySelector('dialog.make-review[open]');
+    if(!dialog||dialog.querySelector('.make-command').textContent!=='make -f "Makefile" -- build')throw Error('Missing build review');
+    if(i===0)dialog.querySelector('footer button').click();
+    else dialog.querySelector('footer .wb-accent').click();
+    const code=await result;
+    if(i===0?code!==false:code!==0)throw Error('build result');
+  }
+  return count;
+});
+assert.equal(trials,25);
+console.log('PASS 25 async build reviews and explicit cancel (test bridge)');
 assert.deepEqual(errors,[]);console.log('OK')
 }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

@@ -71,6 +71,21 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  assert(await switchTo(root));await pause(500);
  await ev('SF.dock.revealPanel("hdl");SF.hdl.show("wave")');
  const check=process.env.DW_DUAL_CHECK;
+ if(check==='integration'||process.env.DW_DUAL_SOAK_MINUTES){
+   // Exercise the normal submit action, scoped to two generated fixtures.
+   // Never acknowledge a project, command or dialog outside this allowlist.
+   await page.evaluate(paths=>{
+     const approved=new Set(paths.map(p=>p.replaceAll('\\','/')));
+     const observer=new MutationObserver(()=>{
+       const dlg=document.querySelector('dialog.make-review[open]');
+       if(!dlg||dlg.dataset.testReviewed)return;
+       const folder=dlg.querySelector('.make-location').textContent.replaceAll('\\','/');
+       if(!approved.has(folder)||dlg.querySelector('.make-command').textContent!=='make -f "Makefile" -- build')return;
+       dlg.dataset.testReviewed='true';dlg.querySelector('footer .wb-accent').click();
+     });
+     observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});
+   },[root,other]);
+ }
  if(check==='integration'){
    await require('./dual-integration.cjs')({root,other,output,page,switchTo,pause});
    assert.deepEqual(errors,[]);return;

@@ -1,4 +1,4 @@
-param([ValidatePattern('^[a-z][a-z0-9-]+$')][string]$Label='verified')
+param([ValidatePattern('^[a-z][a-z0-9-]+$')][string]$Label='review')
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot/storage.ps1"
 $repo=(Resolve-Path "$PSScriptRoot/../..").Path

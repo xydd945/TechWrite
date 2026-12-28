@@ -1,0 +1,1380 @@
+{
+ "completeHour": false,
+ "summary": {
+  "loops": 132,
+  "liveSwitches": 132,
+  "elapsed": 1034.5400866999998,
+  "clean": true,
+  "seconds": 1049,
+  "privateMiB": 619,
+  "rssMiB": 925,
+  "gpuProcessPrivateMiB": 43,
+  "peakHandles": 3337,
+  "minFreeMiB": 106550,
+  "cpuSeconds": 741.71875,
+  "windows": [
+   {
+    "from": 0,
+    "seconds": 300,
+    "privateMiB": 487,
+    "rssMiB": 888,
+    "gpuProcessPrivateMiB": 43,
+    "peakHandles": 3337,
+    "minFreeMiB": 106555,
+    "cpuSeconds": 220.09375
+   },
+   {
+    "from": 300,
+    "seconds": 300,
+    "privateMiB": 494,
+    "rssMiB": 913,
+    "gpuProcessPrivateMiB": 43,
+    "peakHandles": 3108,
+    "minFreeMiB": 106553,
+    "cpuSeconds": 209.65625
+   },
+   {
+    "from": 600,
+    "seconds": 300,
+    "privateMiB": 540,
+    "rssMiB": 922,
+    "gpuProcessPrivateMiB": 43,
+    "peakHandles": 3105,
+    "minFreeMiB": 106551,
+    "cpuSeconds": 206.109375
+   },
+   {
+    "from": 900,
+    "seconds": 149,
+    "privateMiB": 619,
+    "rssMiB": 925,
+    "gpuProcessPrivateMiB": 34,
+    "peakHandles": 3119,
+    "minFreeMiB": 106550,
+    "cpuSeconds": 105
+   }
+  ]
+ },
+ "events": [
+  {
+   "loop": 1,
+   "live": true,
+   "elapsed": 8.1685913,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 32367069
+  },
+  {
+   "loop": 2,
+   "live": true,
+   "elapsed": 16.7812532,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 32636945
+  },
+  {
+   "loop": 3,
+   "live": true,
+   "elapsed": 25.2076056,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 33605082
+  },
+  {
+   "loop": 4,
+   "live": true,
+   "elapsed": 33.6009322,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 38732146
+  },
+  {
+   "loop": 5,
+   "live": true,
+   "elapsed": 42.1696335,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 33343231
+  },
+  {
+   "loop": 6,
+   "live": true,
+   "elapsed": 50.578191800000006,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35319483
+  },
+  {
+   "loop": 7,
+   "live": true,
+   "elapsed": 59.1061735,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34919396
+  },
+  {
+   "loop": 8,
+   "live": true,
+   "elapsed": 67.64682180000001,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35012783
+  },
+  {
+   "loop": 9,
+   "live": true,
+   "elapsed": 76.0244026,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34162909
+  },
+  {
+   "loop": 10,
+   "live": true,
+   "elapsed": 84.53124239999998,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35889318
+  },
+  {
+   "loop": 11,
+   "live": true,
+   "elapsed": 93.0231824,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34140978
+  },
+  {
+   "loop": 12,
+   "live": true,
+   "elapsed": 101.6085994,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35552520
+  },
+  {
+   "loop": 13,
+   "live": true,
+   "elapsed": 110.1516031,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35625156
+  },
+  {
+   "loop": 14,
+   "live": true,
+   "elapsed": 118.9459804,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35756087
+  },
+  {
+   "loop": 15,
+   "live": true,
+   "elapsed": 127.4987199,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35506261
+  },
+  {
+   "loop": 16,
+   "live": true,
+   "elapsed": 135.9167874,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36718327
+  },
+  {
+   "loop": 17,
+   "live": true,
+   "elapsed": 144.48632189999998,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34479217
+  },
+  {
+   "loop": 18,
+   "live": true,
+   "elapsed": 153.10875159999998,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35166899
+  },
+  {
+   "loop": 19,
+   "live": true,
+   "elapsed": 161.7262273,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35173606
+  },
+  {
+   "loop": 20,
+   "live": true,
+   "elapsed": 171.0541538,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36167741
+  },
+  {
+   "loop": 21,
+   "live": true,
+   "elapsed": 179.9528565,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 41404235
+  },
+  {
+   "loop": 22,
+   "live": true,
+   "elapsed": 188.37699959999998,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 37576016
+  },
+  {
+   "loop": 23,
+   "live": true,
+   "elapsed": 196.72132639999998,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36587251
+  },
+  {
+   "loop": 24,
+   "live": true,
+   "elapsed": 205.10913,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34620407
+  },
+  {
+   "loop": 25,
+   "live": true,
+   "elapsed": 212.82876449999998,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36911523
+  },
+  {
+   "loop": 26,
+   "live": true,
+   "elapsed": 221.3610684,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34803139
+  },
+  {
+   "loop": 27,
+   "live": true,
+   "elapsed": 229.87666959999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 32145380
+  },
+  {
+   "loop": 28,
+   "live": true,
+   "elapsed": 238.3558852,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 33373864
+  },
+  {
+   "loop": 29,
+   "live": true,
+   "elapsed": 246.2063513,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34184596
+  },
+  {
+   "loop": 30,
+   "live": true,
+   "elapsed": 254.66064099999997,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34300861
+  },
+  {
+   "loop": 31,
+   "live": true,
+   "elapsed": 262.5197031,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 33149428
+  },
+  {
+   "loop": 32,
+   "live": true,
+   "elapsed": 269.78813440000005,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35299309
+  },
+  {
+   "loop": 33,
+   "live": true,
+   "elapsed": 277.37157420000005,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 33717825
+  },
+  {
+   "loop": 34,
+   "live": true,
+   "elapsed": 284.9901519,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34581914
+  },
+  {
+   "loop": 35,
+   "live": true,
+   "elapsed": 292.5976985,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34452268
+  },
+  {
+   "loop": 36,
+   "live": true,
+   "elapsed": 300.1554562,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34461785
+  },
+  {
+   "loop": 37,
+   "live": true,
+   "elapsed": 307.5618703,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34644198
+  },
+  {
+   "loop": 38,
+   "live": true,
+   "elapsed": 315.04579640000003,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 32686734
+  },
+  {
+   "loop": 39,
+   "live": true,
+   "elapsed": 322.70451610000003,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36074536
+  },
+  {
+   "loop": 40,
+   "live": true,
+   "elapsed": 330.3003972,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34887202
+  },
+  {
+   "loop": 41,
+   "live": true,
+   "elapsed": 337.89453130000004,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35492316
+  },
+  {
+   "loop": 42,
+   "live": true,
+   "elapsed": 345.57832200000007,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 33964583
+  },
+  {
+   "loop": 43,
+   "live": true,
+   "elapsed": 353.15587230000006,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35127663
+  },
+  {
+   "loop": 44,
+   "live": true,
+   "elapsed": 360.7836128,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 38349518
+  },
+  {
+   "loop": 45,
+   "live": true,
+   "elapsed": 368.20129270000007,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34505340
+  },
+  {
+   "loop": 46,
+   "live": true,
+   "elapsed": 375.7638912,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34445866
+  },
+  {
+   "loop": 47,
+   "live": true,
+   "elapsed": 383.4876052000001,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35310805
+  },
+  {
+   "loop": 48,
+   "live": true,
+   "elapsed": 391.0539969,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36197536
+  },
+  {
+   "loop": 49,
+   "live": true,
+   "elapsed": 398.49424930000004,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 33440873
+  },
+  {
+   "loop": 50,
+   "live": true,
+   "elapsed": 406.1243031,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34617228
+  },
+  {
+   "loop": 51,
+   "live": true,
+   "elapsed": 413.8082342,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35415329
+  },
+  {
+   "loop": 52,
+   "live": true,
+   "elapsed": 421.4008766,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35297965
+  },
+  {
+   "loop": 53,
+   "live": true,
+   "elapsed": 429.0081898,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34593872
+  },
+  {
+   "loop": 54,
+   "live": true,
+   "elapsed": 436.54794590000006,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35349657
+  },
+  {
+   "loop": 55,
+   "live": true,
+   "elapsed": 444.2152279,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 38536174
+  },
+  {
+   "loop": 56,
+   "live": true,
+   "elapsed": 451.79108030000003,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34859042
+  },
+  {
+   "loop": 57,
+   "live": true,
+   "elapsed": 459.24112110000004,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36635016
+  },
+  {
+   "loop": 58,
+   "live": true,
+   "elapsed": 466.4150379,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36200164
+  },
+  {
+   "loop": 59,
+   "live": true,
+   "elapsed": 473.6502067,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34686981
+  },
+  {
+   "loop": 60,
+   "live": true,
+   "elapsed": 481.262657,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 37252041
+  },
+  {
+   "loop": 61,
+   "live": true,
+   "elapsed": 489.69124070000004,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 39672961
+  },
+  {
+   "loop": 62,
+   "live": true,
+   "elapsed": 497.29900210000005,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34996098
+  },
+  {
+   "loop": 63,
+   "live": true,
+   "elapsed": 505.8333296,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35213875
+  },
+  {
+   "loop": 64,
+   "live": true,
+   "elapsed": 513.6625085000001,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35635499
+  },
+  {
+   "loop": 65,
+   "live": true,
+   "elapsed": 521.3182628,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35887627
+  },
+  {
+   "loop": 66,
+   "live": true,
+   "elapsed": 529.0074169,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 37432223
+  },
+  {
+   "loop": 67,
+   "live": true,
+   "elapsed": 536.7128561,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35774650
+  },
+  {
+   "loop": 68,
+   "live": true,
+   "elapsed": 544.0647260999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35862641
+  },
+  {
+   "loop": 69,
+   "live": true,
+   "elapsed": 551.7760576,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36752858
+  },
+  {
+   "loop": 70,
+   "live": true,
+   "elapsed": 559.2734902999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 33941985
+  },
+  {
+   "loop": 71,
+   "live": true,
+   "elapsed": 566.9068055,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 37072198
+  },
+  {
+   "loop": 72,
+   "live": true,
+   "elapsed": 574.7041777,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36432636
+  },
+  {
+   "loop": 73,
+   "live": true,
+   "elapsed": 582.2298880999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 38320433
+  },
+  {
+   "loop": 74,
+   "live": true,
+   "elapsed": 589.6869157,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 33992378
+  },
+  {
+   "loop": 75,
+   "live": true,
+   "elapsed": 597.4500684,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35785235
+  },
+  {
+   "loop": 76,
+   "live": true,
+   "elapsed": 605.1505986,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36733089
+  },
+  {
+   "loop": 77,
+   "live": true,
+   "elapsed": 612.6929160999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 37236783
+  },
+  {
+   "loop": 78,
+   "live": true,
+   "elapsed": 620.1650834,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35824200
+  },
+  {
+   "loop": 79,
+   "live": true,
+   "elapsed": 627.7743575,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36104465
+  },
+  {
+   "loop": 80,
+   "live": true,
+   "elapsed": 635.3656788999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35497851
+  },
+  {
+   "loop": 81,
+   "live": true,
+   "elapsed": 642.7803081,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36336517
+  },
+  {
+   "loop": 82,
+   "live": true,
+   "elapsed": 650.3201821,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 37301949
+  },
+  {
+   "loop": 83,
+   "live": true,
+   "elapsed": 657.9624278,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35217080
+  },
+  {
+   "loop": 84,
+   "live": true,
+   "elapsed": 665.5217302,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36011078
+  },
+  {
+   "loop": 85,
+   "live": true,
+   "elapsed": 673.0418075,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 37273451
+  },
+  {
+   "loop": 86,
+   "live": true,
+   "elapsed": 680.5935307999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34920106
+  },
+  {
+   "loop": 87,
+   "live": true,
+   "elapsed": 688.3204496,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36302229
+  },
+  {
+   "loop": 88,
+   "live": true,
+   "elapsed": 695.8184530999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 37278183
+  },
+  {
+   "loop": 89,
+   "live": true,
+   "elapsed": 703.2867088,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 37399615
+  },
+  {
+   "loop": 90,
+   "live": true,
+   "elapsed": 710.6763900999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35928133
+  },
+  {
+   "loop": 91,
+   "live": true,
+   "elapsed": 718.2300566,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35275520
+  },
+  {
+   "loop": 92,
+   "live": true,
+   "elapsed": 725.850963,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 37146391
+  },
+  {
+   "loop": 93,
+   "live": true,
+   "elapsed": 733.2849856,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36193677
+  },
+  {
+   "loop": 94,
+   "live": true,
+   "elapsed": 740.7927258999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 42378060
+  },
+  {
+   "loop": 95,
+   "live": true,
+   "elapsed": 748.4152633,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35223851
+  },
+  {
+   "loop": 96,
+   "live": true,
+   "elapsed": 756.0734033,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 37103060
+  },
+  {
+   "loop": 97,
+   "live": true,
+   "elapsed": 763.4987279,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35616706
+  },
+  {
+   "loop": 98,
+   "live": true,
+   "elapsed": 771.055245,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36392272
+  },
+  {
+   "loop": 99,
+   "live": true,
+   "elapsed": 778.7039712999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 37074955
+  },
+  {
+   "loop": 100,
+   "live": true,
+   "elapsed": 786.1637012,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35452267
+  },
+  {
+   "loop": 101,
+   "live": true,
+   "elapsed": 793.6456165,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 37891665
+  },
+  {
+   "loop": 102,
+   "live": true,
+   "elapsed": 801.2844213,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 37854108
+  },
+  {
+   "loop": 103,
+   "live": true,
+   "elapsed": 809.3039539999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 37070298
+  },
+  {
+   "loop": 104,
+   "live": true,
+   "elapsed": 816.5965468999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36427254
+  },
+  {
+   "loop": 105,
+   "live": true,
+   "elapsed": 825.1296684999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 37162555
+  },
+  {
+   "loop": 106,
+   "live": true,
+   "elapsed": 832.8215924,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36486060
+  },
+  {
+   "loop": 107,
+   "live": true,
+   "elapsed": 840.3884038,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36444054
+  },
+  {
+   "loop": 108,
+   "live": true,
+   "elapsed": 847.8007936,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 38953806
+  },
+  {
+   "loop": 109,
+   "live": true,
+   "elapsed": 855.3238049,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35908261
+  },
+  {
+   "loop": 110,
+   "live": true,
+   "elapsed": 862.7403998999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35554057
+  },
+  {
+   "loop": 111,
+   "live": true,
+   "elapsed": 871.2473259,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 39184384
+  },
+  {
+   "loop": 112,
+   "live": true,
+   "elapsed": 878.9098659,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 41212332
+  },
+  {
+   "loop": 113,
+   "live": true,
+   "elapsed": 886.4970795,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34516326
+  },
+  {
+   "loop": 114,
+   "live": true,
+   "elapsed": 893.9998084,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 37675681
+  },
+  {
+   "loop": 115,
+   "live": true,
+   "elapsed": 901.6190678999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 38154404
+  },
+  {
+   "loop": 116,
+   "live": true,
+   "elapsed": 909.1107986,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 38135084
+  },
+  {
+   "loop": 117,
+   "live": true,
+   "elapsed": 916.6581228,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35831650
+  },
+  {
+   "loop": 118,
+   "live": true,
+   "elapsed": 924.1508094999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36116072
+  },
+  {
+   "loop": 119,
+   "live": true,
+   "elapsed": 931.6596819,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36427178
+  },
+  {
+   "loop": 120,
+   "live": true,
+   "elapsed": 939.0662933,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 42612983
+  },
+  {
+   "loop": 121,
+   "live": true,
+   "elapsed": 946.6464038999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35585084
+  },
+  {
+   "loop": 122,
+   "live": true,
+   "elapsed": 954.1127319999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36885704
+  },
+  {
+   "loop": 123,
+   "live": true,
+   "elapsed": 961.7500236,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 37235606
+  },
+  {
+   "loop": 124,
+   "live": true,
+   "elapsed": 970.0559810999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36670790
+  },
+  {
+   "loop": 125,
+   "live": true,
+   "elapsed": 978.0868088,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 37995795
+  },
+  {
+   "loop": 126,
+   "live": true,
+   "elapsed": 985.7387339999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 35738028
+  },
+  {
+   "loop": 127,
+   "live": true,
+   "elapsed": 994.1213325,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36630045
+  },
+  {
+   "loop": 128,
+   "live": true,
+   "elapsed": 1002.2581126,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34865931
+  },
+  {
+   "loop": 129,
+   "live": true,
+   "elapsed": 1010.6995688999999,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 36836723
+  },
+  {
+   "loop": 130,
+   "live": true,
+   "elapsed": 1018.4779558,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34824922
+  },
+  {
+   "loop": 131,
+   "live": true,
+   "elapsed": 1026.0385796,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 37896533
+  },
+  {
+   "loop": 132,
+   "live": true,
+   "elapsed": 1034.5400866999998,
+   "status": 0,
+   "finished": true,
+   "active": 0,
+   "readers": 0,
+   "heap": 34824022
+  }
+ ]
+}
