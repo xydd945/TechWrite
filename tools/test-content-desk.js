@@ -65,6 +65,18 @@ function reply(q){
     assert(group.panels.includes('lab-transactions'));
     assert(dock.arrangeContent('right'));assert(dock.contentSplit());
     assert(dock.arrangeContent('center'));assert(!dock.contentSplit());
+    const deskView=w.SF.hdl.waveView();
+    assert(dock.useContentDesk());
+    await host.sleep(250);
+    assert.equal(trace.active().id,b.id);
+    assert.equal((await trace.open('C:/fake/ws/second.fst')).id,b.id);
+    w.SF.hdl.setWaveView(72,161);
+    measures.place('B',271n);
+    assert(dock.useContentDesk());
+    assert.deepEqual(w.SF.hdl.waveView(),deskView);
+    assert.equal(measures.book().point('B').t,271n);
+    assert.equal(count,2);
+    assert.equal(closed.length,0);
     await trace.close();
     assert.deepEqual(closed.sort(),[a.id,b.id].sort());
     assert.equal(trace.recordings().length,0);

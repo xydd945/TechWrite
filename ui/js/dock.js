@@ -814,7 +814,7 @@ window.SF.dock = (function () {
     return {
       v: SCHEMA,
       preset: state.preset,
-      ...(state.contentReturn?{contentReturn:state.contentReturn}:{}),
+      ...(state.contentReturn?{contentReturn:{stock:true},pinnedTool}:{}),
       savedAt: Date.now(),
       grid: json,
       floats: floats,
@@ -834,7 +834,7 @@ window.SF.dock = (function () {
     try {
       localStorage.setItem(LAYOUT_KEY, JSON.stringify(rec));
       state.stats.saves += 1;
-      if (window.SF) SF.sessions?.layout(rec);
+      if (window.SF) SF.sessions?.layout(SF.deskState.pack(rec));
       state.dirty = false;
       return true;
     } catch (err) { warn('写布局失败', err); return false; }
@@ -1099,22 +1099,18 @@ window.SF.dock = (function () {
   }
   function useContentDesk() {
     if(!state.active||!state.api)return false;
-    if(state.contentReturn){
-      const ok=state.contentReturn.stock?rebuild('writing'):restoreWorkspaceLayout(state.contentReturn);
-      if(ok)rememberMode('panels');
-      return ok;
-    }
-    const previous=collectRecord();
-    if(!previous)return false;
-    const ok=rebuild('custom',previous);
-    if(ok)rememberMode('content');
-    return ok;
+    const current=collectRecord();
+    if(!current)return false;
+    return SF.deskState.change(current,target=>{
+      if(target)return restoreWorkspaceLayout(target);
+      return state.contentReturn?rebuild('writing'):rebuild('custom',current);
+    });
   }
   function startContentDesk(){
     if(!state.active||!preferredDesk())return;
     // Migrate stock six-group workspaces once. Hand-arranged layouts,
     // detached windows and explicit preset choices retain their positions.
-    if(!state.contentReturn&&state.preset==='writing'&&!state.custom&&!state.maximized&&
+    if(!SF.deskState.selected()&&!state.contentReturn&&state.preset==='writing'&&!state.custom&&!state.maximized&&
         !SF.screens?.list().length&&state.api.groups.length===6&&
         !apiPanels().some(isFloating))useContentDesk();
     if(state.contentReturn)SF.contentDesk?.welcome();
@@ -2487,7 +2483,7 @@ window.SF.dock = (function () {
       if (defOf(id)) hidden[id] = true;
     });
     state.preset = rec && PRESETS[rec.preset] ? rec.preset : 'custom';
-    pinnedTool=null;
+    pinnedTool=bottomTools.includes(rec.pinnedTool)?rec.pinnedTool:null;
     const prior=rec?.contentReturn;
     state.contentReturn=prior?.stock===true?{stock:true}:prior?.v===SCHEMA&&prior.grid?.grid?.root&&Array.isArray(prior.hidden)
       && !prior.contentReturn?prior:null;
@@ -2876,7 +2872,15 @@ window.SF.dock = (function () {
     closeMenus: closeMenus,
     toggleGroupMax: toggleGroupMax,
     getLayoutSnapshot: getLayoutSnapshot,
-    captureWorkspaceLayout: collectRecord,
+    captureWorkspaceLayout: ()=>{const rec=collectRecord();return rec?SF.deskState.pack(rec):null;},
+    storedDocuments:SF.deskState.documents,
+    beginWorkspace(rec){
+      SF.deskState.begin(rec);
+      if(rec)return restoreWorkspaceLayout(rec);
+      if(!state.active)return;
+      if(preferredDesk())return rebuild('custom',{stock:true});
+      return rebuild('writing');
+    },
     restoreWorkspaceLayout: restoreWorkspaceLayout,
     stats: stats,
     /* v1.32.3：面板菜单取数（唯一事实源）与显隐查询 */

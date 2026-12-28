@@ -276,6 +276,70 @@
 
   var current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
   var tabs = [];
+  // Buffer objects own text, undo, viewers and pending writes. The two strips
+  // only own presentation, order and membership.
+  const deskMode=()=>SF.dock?.contentMode()?'content':'panels';
+  const otherMode=()=>deskMode()==='content'?'panels':'content';
+  const tabModes=new WeakMap();
+  function owners(t){
+    if(!tabModes.has(t))tabModes.set(t,new Set([deskMode()]));
+    return tabModes.get(t);
+  }
+  const visibleTabs=()=>tabs.filter(t=>owners(t).has(deskMode()));
+  const displayFields=['scrollY','sourceScroll','sourceScrollLeft','previewScroll','codeScroll','codeScrollLeft','viewerScroll','sourceSelection','codeSelection','pdfState','view','preview'];
+  function captureDeskFiles(persist=false){
+    captureTabState();
+    const root=workspace.getRoot(),store=SF.sessionStore;
+    const items=visibleTabs().map(t=>{
+      if(persist)return store.capture(root,t);
+      return {tab:t,display:Object.fromEntries(displayFields.map(k=>[k,t[k]]))};
+    }).filter(Boolean);
+    return {items,active:persist?store.relative(root,current.path):findTab(current.path)};
+  }
+  function restoreDeskFiles(record,options={}){
+    if(workspaceChanging)return;
+    const root=workspace.getRoot(),store=SF.sessionStore;
+    const match=item=>item?.tab||findTab(store.resolve(root,item?.file));
+    const entries=record?.items||[];
+    const ordering=new Map();
+    for(const item of entries){
+      const t=match(item);if(!t||!tabs.includes(t))continue;
+      ordering.set(t,ordering.size);
+      const display=item.display||store.capture(root,{...item,path:t.path,kind:t.kind});
+      if(display)for(const k of displayFields)if(k!=='preview'||item.display)t[k]=display[k];
+    }
+    const owner=deskMode();
+    for(const tab of tabs){
+      const set=owners(tab);
+      if(!record||ordering.has(tab)||options.merge)set.add(owner);
+      else if(set.size>1)set.delete(owner);
+    }
+    if(record&&!options.merge)tabs.sort((a,b)=>(ordering.get(a)??Infinity)-(ordering.get(b)??Infinity));
+    const list=visibleTabs(),now=findTab(current.path);
+    const chosen=typeof record?.active==='string'?findTab(store.resolve(root,record.active)):record?.active;
+    const next=list.includes(chosen)?chosen:list.includes(now)?now:list[0];
+    if(now&&(dirty||current.pendingSave||['drawio','circuit'].includes(now.kind))){
+      owners(now).add(owner);
+      if(now===next)restoreTabScroll(now,view,showTabSeq);
+    }else if(next&&next!==now){
+      captureCurrent();clearOpen();++openProgressSeq;
+      showTab(next).catch(e=>SF.toast(e.message));
+    }else if(next)restoreTabScroll(next,view,showTabSeq);
+    else if(now){resetDocUI();viewChrome();}
+    renderTabs();
+  }
+  function initDeskFiles(record){
+    const root=workspace.getRoot();
+    for(const name of ['content','panels']){
+      const state=record?.[name];if(!state)continue;
+      const paths=new Set(state.items.map(item=>SF.sessionStore.resolve(root,item.file)));
+      for(const t of tabs){
+        if(!tabModes.has(t))tabModes.set(t,new Set());
+        if(paths.has(t.path))owners(t).add(name);
+      }
+    }
+    for(const t of tabs)if(!owners(t).size)owners(t).add(deskMode());
+  }
   var docLoaded = false;
   var view = 'wysiwyg';
   var navHistory = [];
@@ -2324,7 +2388,7 @@
   }
   var drawTabStrip=SF.tabStrip(tabsEl,{path:cleanPath,icon:tabIcon,activate:activateTab,close:closeTab,retain:retainTab,move:moveTab});
   function renderTabs() {
-    drawTabStrip(tabs,current.path);
+    drawTabStrip(visibleTabs(),current.path);
     SF.contentDesk?.sync();
     if (!tabStripFrame) tabStripFrame=requestAnimationFrame(function () {
       tabStripFrame=0;
@@ -2346,9 +2410,10 @@
   async function mountSession(root,entries,selected) {
     if (tabs.length || root!==workspace.getRoot()) return;
     tabs=entries.map(item=>sessionPlaceholder(root,item)).filter(Boolean);
+    initDeskFiles(SF.dock?.storedDocuments?.());
     const preferred=SF.sessionStore.resolve(root,selected);
     renderTabs();
-    const first=findTab(preferred) || tabs[0];
+    const first=visibleTabs().find(t=>t.path===preferred) || visibleTabs()[0];
     if (first) await activateTab(first.path, {restoring:true});
   }
 
@@ -2801,6 +2866,7 @@
     const request=++openProgressSeq;
     var tab = findTab(path);
     if (!tab) return;
+    owners(tab).add(deskMode());
     if (!options?.restoring) revealEditor();
     if (path === current.path) return;
     if ((dirty || current.pendingSave) && !await flushBeforeLeave()) return false;
@@ -2873,7 +2939,7 @@
       updateOpenProgress(openSeq, '绘制',true);
       const preview=options?.preview && SF.dock?.contentMode?.() &&
         !tab.temp && !tab.remote && !tab.dirty && !['drawio','circuit'].includes(kind);
-      const previous=preview && tabs.find(t=>t.preview&&!t.temp&&!t.remote&&!t.dirty&&!t.edited);
+      const previous=preview && visibleTabs().find(t=>t.preview&&!t.temp&&!t.remote&&!t.dirty&&!t.edited);
       tab.preview=!!preview;
       tabs.push(tab);
       revealEditor();
@@ -2969,8 +3035,8 @@
     });
     if (removedCurrent) {
       dirty = false;
-      if (tabs.length) {
-        await showTab(tabs[0]);
+      if (visibleTabs().length) {
+        await showTab(visibleTabs()[0]);
       } else {
         current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md', temp: false, remote: null };
         resetDocUI();
@@ -2988,6 +3054,21 @@
     var index = tabIndex(path);
     if (index < 0) return;
     var tab = tabs[index];
+    if(!owners(tab).has(deskMode()))return false;
+    if(owners(tab).has(otherMode())){
+      const selected=tab.path===current.path;
+      if(selected&&(current.pendingSave||['drawio','circuit'].includes(tab.kind))){
+        SF.toast('当前编辑器仍在使用，请先完成保存');return false;
+      }
+      if(selected){captureCurrent();captureTabState();}
+      owners(tab).delete(deskMode());
+      if(selected){
+        const next=visibleTabs()[0];
+        if(next){if(await showTab(next)===false)owners(tab).add(deskMode());}
+        else {resetDocUI();viewChrome();}
+      }
+      renderTabs();return true;
+    }
     if (tab.path===current.path && ['circuit','drawio'].includes(tab.kind)) {
       if (!await flushBeforeLeave() || tab.path!==current.path || !releaseEngineeringEditor()) return false;
     }
@@ -3013,8 +3094,8 @@
       if (tab.path === current.path) {
         current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md', temp: false };
         dirty = false;
-        if (tabs.length) {
-          await showTab(tabs[Math.min(index, tabs.length - 1)]);
+        if (visibleTabs().length) {
+          await showTab(visibleTabs()[Math.min(index, visibleTabs().length - 1)]);
         } else {
           resetDocUI();
           viewChrome();
@@ -3035,10 +3116,10 @@
       saveAnnotations();
       if (SF.viewerPersist) SF.viewerPersist.drop(tab);
       tabs.splice(index, 1);
-      if (tabs.length) {
+      if (visibleTabs().length) {
         current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
         dirty = false;
-        await showTab(tabs[Math.min(index, tabs.length - 1)]);
+        await showTab(visibleTabs()[Math.min(index, visibleTabs().length - 1)]);
       } else {
         resetDocUI();
         viewChrome();
@@ -17450,7 +17531,8 @@
       if(current.path===path)captureCurrent();
       return t.md;
     },
-    documentTabs:()=>tabs.map(t=>({path:t.path,title:t.title||SF.basename(t.path),kind:t.kind,dirty:t.dirty,preview:t.preview})),
+    captureDeskFiles,restoreDeskFiles,
+    documentTabs:()=>visibleTabs().map(t=>({path:t.path,title:t.title||SF.basename(t.path),kind:t.kind,dirty:t.dirty,preview:t.preview})),
     activateDocument:activateTab,closeDocument:closeTab,moveDocument:moveTab,retainDocument:retainTab,
     openSettings: openSettings,
     withVisibleEditor: withVisibleEditor,

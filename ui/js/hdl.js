@@ -676,6 +676,26 @@ window.SF.hdl = (function () {
     },
     derive:(...args)=>lab.derive(...args),history:op=>lab.history(op),
     info:traceInfo,snapshot:traceSnapshot,open:setRecording,live:liveWave,render:renderWave,hint:setWaveHint,
+    captureDisplay(){
+      const top=el.wave?.scrollTop||0;
+      const line=wavePorts.rows(measureLanes(),top,top+wavePorts.TOP+1)[0];
+      const base=traceInfo().base, v=waveWindow();
+      return {a:String(base+BigInt(Math.floor(v.a))),b:String(base+BigInt(Math.ceil(v.b))),
+        full:!wave.view,opts:JSON.parse(JSON.stringify(wave.opts)),filter:el.waveFilter?.value||'',
+        anchor:line&&{name:line.lane.name,bit:line.lane.bit,offset:top-line.top},top};
+    },
+    restoreDisplay(data){
+      const base=traceInfo().base;
+      wave.view=data.full?null:waveMath.clamp(waveSpanN(),Number(BigInt(data.a)-base),Number(BigInt(data.b)-base));
+      wave.opts=JSON.parse(JSON.stringify(data.opts));
+      if(el.waveFilter)el.waveFilter.value=data.filter;
+      const line=data.anchor;
+      const group=line&&measureLanes().groups.find(g=>line.name===g.signal.name||
+        (line.bit>=0&&line.name===g.signal.name+'['+line.bit+']'));
+      renderWave();
+      if(el.wave)el.wave.scrollTop=group?group.top+Math.max(0,line.bit||0)*group.step+line.offset:data.top;
+      setWaveHint();
+    },
     checkpoint(){
       return wave.trace?{record:{...wave},editor:lab?.saveState(),measures:SF.measures?.book(),scroll:el.wave?.scrollTop||0,filter:el.waveFilter?.value||''}:null;
     },

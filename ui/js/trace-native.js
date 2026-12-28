@@ -24,7 +24,7 @@
   function park(checkpoint,swap=false){
     const s=checkpoint?.native;
     if(!s?.localPath || s.closed || !s.indexed || !checkpoint.view ||
-        (!swap&&!SF.dock.contentMode?.()) || s.root!==project())return false;
+        s.root!==project())return false;
     s.viewQueue++;s.latest=null;
     parked.set(s.id,checkpoint);notifyTabs();return true;
   }
@@ -269,11 +269,13 @@
   async function open(path,options={}){
     if(!window.__TAURI__?.core?.Channel)throw Error('需要桌面波形服务');
     const localPath=path&&!options.remote&&!options.adapter&&!options.ticket?path:null;
-    if(SF.dock.contentMode?.()&&localPath&&!opening){
-      if(active?.localPath===localPath&&active.root===project()){
+    const same=p=>p&&localPath&&SF.sessionStore.key(p)===SF.sessionStore.key(localPath);
+    if(same(opening?.localPath)&&opening.root===project())return opening.ready.promise;
+    if(localPath&&!opening){
+      if(same(active?.localPath)&&active.root===project()){
         wb.open('hdl');SF.hdl.show('wave');return active;
       }
-      const hit=recordings().find(item=>item.path===localPath);
+      const hit=recordings().find(item=>same(item.path));
       if(hit){if(!activate(hit.id))throw cancelled();return active;}
     }
     if(opening)await release(opening);
@@ -560,14 +562,8 @@
     if(active&&source.info().native!==active.id)release(active);
   });
   document.addEventListener('sf:workspace-changed',()=>{close().catch(()=>{});});
-  document.addEventListener('sf:panels-changed',()=>{
-    clearTimeout(autoClose);
-    if(!active&&!opening&&!parked.size)return;
-    autoClose=setTimeout(()=>{
-      if(!['hdl','lab-transactions','lab-spectrum','lab-memory','lab-fsm','lab-measure'].some(id=>SF.dock?.isPanelOpen(id)))
-        close().catch(()=>{});
-    },150);
-  });
+  // Visibility changes (including Dockview rebuilding a grid) are not closes.
+  // Explicit file, workspace and page lifetimes own the native sessions.
   window.addEventListener('pagehide',()=>{for(const id of parked.keys())closeParked(id);if(active)release(active);if(opening)release(opening);});
   if(SF.api.available){
     const button=document.getElementById('scope-file');

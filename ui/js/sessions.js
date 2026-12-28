@@ -35,7 +35,7 @@ window.SF.createSessions=function(host) {
   function flush(force=true) {
     cancel();
     if (!enabled || !state || state.root!==host.root() || state.loading || state.cleared || state.unavailable) return save;
-    if (force) state.layout=SF.dock?.captureWorkspaceLayout?.() || state.layout;
+    if (force || SF.deskState) state.layout=SF.dock?.captureWorkspaceLayout?.() || state.layout;
     host.capture();
     const {root,layout,recent,closed}=state;
     const tabs=host.tabs().map(t=>store.capture(root,t)).filter(Boolean);
@@ -53,7 +53,7 @@ window.SF.createSessions=function(host) {
     cancel();
     state={root,recent:[],closed:[],last:'',layout:null,loading:true};
     put(folder,enabled?root:null);
-    if (!enabled) {state.loading=false;put(last,null);return;}
+    if (!enabled) {SF.dock?.beginWorkspace?.(null);state.loading=false;put(last,null);return;}
     let record,unavailable=false;
     try { record=await store.read(root); } catch {warn();unavailable=true;}
     if (token!==serial || root!==host.root()) return;
@@ -64,7 +64,10 @@ window.SF.createSessions=function(host) {
       state.recent=state.recent.length?state.recent:record.recent;
       state.closed=record.closed;
       state.layout=record.layout;
-      if (untouched && record.layout) SF.dock?.restoreWorkspaceLayout?.(record.layout);
+      if (untouched && record.layout&&!SF.dock?.beginWorkspace) SF.dock?.restoreWorkspaceLayout?.(record.layout);
+    }
+    if(untouched&&!unavailable){
+      if(record?.layout||!legacy)SF.dock?.beginWorkspace?.(record?.layout||null);
     }
     state.loading=false;
     if (!untouched) {schedule();return;}
