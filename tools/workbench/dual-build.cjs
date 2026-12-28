@@ -22,11 +22,11 @@ function patch(file,find,replace){
   const next=text.replace(find,replace);if(next===text)throw Error('Missing isolation anchor '+file);
   fs.writeFileSync(full,next);
 }
-const tabs=label.startsWith('tabs');
-patch('tauri.conf.json','com.digwriter.desk',tabs?'com.digwriter.tabsdesk':'com.digwriter.dualtest');
-patch('src/main.rs','DigWriter.SingleInstance',tabs?'DigWriter.TabsDesk':'DigWriter.DualTest');
+const tabs=label.startsWith('tabs'),tiers=label.startsWith('tiers');
+patch('tauri.conf.json','com.digwriter.desk',tiers?'com.digwriter.tiersdesk':tabs?'com.digwriter.tabsdesk':'com.digwriter.dualtest');
+patch('src/main.rs','DigWriter.SingleInstance',tiers?'DigWriter.TiersDesk':tabs?'DigWriter.TabsDesk':'DigWriter.DualTest');
 patch('src/main.rs','    migrate_legacy_app_dirs();','    // Preview uses a private profile. Do not migrate production data.');
-patch('src/main.rs','home.join("Documents").join("DigWriter");',tabs?'home.join("Documents").join("DigWriter-TabsPreview");':'home.join("Documents").join("DigWriter-DualPreview");');
+patch('src/main.rs','home.join("Documents").join("DigWriter");',tiers?'home.join("Documents").join("DigWriter-TiersPreview");':tabs?'home.join("Documents").join("DigWriter-TabsPreview");':'home.join("Documents").join("DigWriter-DualPreview");');
 console.log('Snapshot',label,cp.execFileSync('git',['rev-parse','--short','HEAD'],{cwd:root,encoding:'utf8'}).trim());
 const build=cp.spawnSync('cargo',['build','--offline','--locked','--release','--manifest-path',path.join(staging,'src-tauri','Cargo.toml')],{cwd:staging,stdio:'inherit'});
 if(build.status!==0)process.exit(build.status||1);

@@ -147,7 +147,7 @@
       drag=null;lens.hidden=true;document.querySelectorAll('.desk-before,.desk-after').forEach(n=>n.classList.remove('desk-before','desk-after'));
     };
     clear();
-    const tabOf=e=>e.target.closest('#tabs .tab,.desk-mirror .tab');
+    const tabOf=e=>e.target.closest('#tabs .tab,.desk-mirror .tab,[data-desk-file]');
     document.addEventListener('dragstart',e=>{
       const t=tabOf(e),rec=e.target.closest('[data-desk-record]'),page=e.target.closest('[data-desk-panel]');
       if(!d.contentMode()||!t&&!rec&&!page)return;
@@ -231,6 +231,7 @@
       return;
     }
     if(!mounted)mount();
+    SF.terminalRail?.sync();
     SF.deskTabs.sync();
     for(const [id] of tools)get('desk-'+id).setAttribute('aria-pressed',String(d.isPanelVisible(id)));
     const currentTool=d.toolForDesk();

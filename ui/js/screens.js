@@ -158,6 +158,9 @@
     header.append(title,tools.element,stay,pin,more,home);body.append(header);tools.init();
   }
   async function detach(id,opts={}){
+    if(id==='remote'&&dock.contentMode()&&!has('remote')){
+      SF.terminalRail.open();id='terminal';
+    }
     if(!can())throw Error('需要桌面版独立窗口支持');
     if(has(id)){await focus(id);return true;}
     if([...pending.values()].some(x=>x.id===id))return false;

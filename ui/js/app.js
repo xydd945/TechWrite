@@ -2939,8 +2939,8 @@
       captureCurrent();
       updateOpenProgress(openSeq, '绘制',true);
       const preview=options?.preview && SF.dock?.contentMode?.() &&
-        !tab.temp && !tab.remote && !tab.dirty && !['drawio','circuit'].includes(kind);
-      const previous=preview && visibleTabs().find(t=>t.preview&&!t.temp&&!t.remote&&!t.dirty&&!t.edited);
+        !tab.temp && !tab.remote && !tab.dirty && !['drawio','circuit','pdf'].includes(kind);
+      const previous=preview && visibleTabs().find(t=>t.kind===kind&&t.preview&&!t.temp&&!t.remote&&!t.dirty&&!t.edited);
       tab.preview=!!preview;
       tabs.push(tab);
       revealEditor();
@@ -3050,6 +3050,26 @@
     return true;
   }
 
+  function adjacentAfterClose(tab,index){
+    const list=visibleTabs();
+    if(SF.dock?.contentMode()){
+      const next=tabs.slice(index).find(t=>t.kind===tab.kind&&owners(t).has(deskMode()));
+      const sibling=next||list.findLast(t=>t.kind===tab.kind);
+      if(sibling)return sibling;
+    }
+    return list[Math.min(index,list.length-1)];
+  }
+  async function closeFileViews(paths){
+    const scope=deskMode(),root=workspace.getRoot();
+    const requested=new Set(paths);
+    const targets=visibleTabs().filter(t=>requested.has(t.path))
+      .sort((a,b)=>Number(a.path===current.path)-Number(b.path===current.path));
+    for(const tab of targets){
+      if(scope!==deskMode()||workspaceChanging||root!==workspace.getRoot()||findTab(tab.path)!==tab)return false;
+      if(await closeTab(tab.path)===false||visibleTabs().includes(tab))return false;
+    }
+    return true;
+  }
   async function closeTab(path) {
     if (workspaceChanging) return false;
     var index = tabIndex(path);
@@ -3067,7 +3087,7 @@
       if(selected){captureCurrent();captureTabState();}
       owners(tab).delete(deskMode());
       if(selected){
-        const next=visibleTabs()[0];
+        const next=adjacentAfterClose(tab,index);
         if(next){if(await showTab(next)===false)owners(tab).add(deskMode());}
         else {resetDocUI();viewChrome();}
       }
@@ -3099,7 +3119,7 @@
         current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md', temp: false };
         dirty = false;
         if (visibleTabs().length) {
-          await showTab(visibleTabs()[Math.min(index, visibleTabs().length - 1)]);
+          await showTab(adjacentAfterClose(tab,index));
         } else {
           resetDocUI();
           viewChrome();
@@ -3123,7 +3143,7 @@
       if (visibleTabs().length) {
         current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
         dirty = false;
-        await showTab(visibleTabs()[Math.min(index, visibleTabs().length - 1)]);
+        await showTab(adjacentAfterClose(tab,index));
       } else {
         resetDocUI();
         viewChrome();
@@ -13977,7 +13997,7 @@
       ctx.tabActive = !!(ctx.tab && ctx.path === current.path);
       ctx.tabDirty = !!(ctx.tab && ctx.tab.dirty);
     }
-    var tabEl = target.closest('#tabs .tab,.desk-mirror .tab');
+    var tabEl = target.closest('#tabs .tab,.desk-mirror .tab,[data-desk-file]');
     if (tabEl) {
       ctx.path = tabEl.getAttribute('data-path') || '';
       ctx.fileKind = ctxFileKind(ctx.path);
@@ -14140,37 +14160,36 @@
     ];
   }
 
-  function ctxTabContextGroups(tab) {
-    var path = tab.getAttribute('data-path');
-    var active = path === current.path;
-    const compare=SF.dock?.contentMode?.()&&SF.deskPair?.canCompare(path)?
-      [ctxItem('与另一文档并排查看',()=>SF.deskPair.document(path),{id:'tab.beside',glyph:'split'})]:[];
-    if (active) {
-      return [
-        ctxGroup('标签', [
-          ...compare,
-          ctxItem('保存', function () { activateTab(path).then(function () { saveNow(true); }); }, { id: 'tab.save', icon: '⤓' }),
-          ctxItem('关闭标签', function () { closeTab(path); }, { id: 'tab.close', icon: '×' }),
-          ctxItem('关闭全部标签', closeAllTabs, { id: 'tab.close-all', icon: '×' })
-        ]),
-        ctxSecondary(ctxGroup('文件', [
-          ctxItem('在文件树中显示', function () { workspace.reveal(path); }, { id: 'tab.reveal', icon: '⌖' }),
-          ctxItem('复制路径', function () { copyText(path); }, { id: 'tab.copy-path', icon: '⧉' })
-        ]))
-      ];
-    }
+  function ctxTabContextGroups(element) {
+    const path=element.dataset.path,tab=findTab(path),mode=deskMode();
+    if(!tab)return [];
+    const here=()=>findTab(path)===tab&&mode===deskMode()&&owners(tab).has(mode)&&!workspaceChanging;
+    const action=fn=>()=>here()?fn():SF.toast('文件视图已关闭或切换');
+    const active=path===current.path&&panelVisible('editor');
+    const local=!tab.temp&&!tab.remote;
+    const siblings=visibleTabs().filter(t=>mode!=='content'||t.kind===tab.kind);
+    const others=siblings.filter(t=>t!==tab).map(t=>t.path);
+    const right=siblings.slice(siblings.indexOf(tab)+1).map(t=>t.path);
     return [
-      ctxGroup('标签', [
-        ...compare,
-        ctxItem('切换到此标签', function () { activateTab(path); }, { id: 'tab.activate', icon: '↗' }),
-        ctxItem('关闭标签', function () { closeTab(path); }, { id: 'tab.close', icon: '×' })
+      ctxGroup(tab.title||SF.basename(path),[
+        !active&&ctxItem('切换到此标签',action(()=>activateTab(path)),{id:'tab.activate',glyph:'edit'}),
+        tab.preview&&ctxItem('保留标签',action(()=>retainTab(path)),{id:'tab.retain',glyph:'pin'}),
+        ['md','code'].includes(tab.kind)&&ctxItem('保存',action(async()=>{
+          if(current.path!==path&&await activateTab(path)===false)return;
+          if(here()&&current.path===path)return saveNow(true);
+        }),{id:'tab.save',glyph:'save',disabled:!tab.temp&&!tab.dirty&&!(path===current.path&&dirty)}),
+        mode==='content'&&SF.deskPair?.canCompare(path)&&ctxItem('与另一文档并排查看',action(()=>SF.deskPair.document(path)),{id:'tab.beside',glyph:'split'}),
+        local&&SF.sessionStore.relative(workspace.getRoot(),path)&&ctxItem('在文件树中显示',action(()=>{
+          SF.dock.revealPanel('files');if(mode==='content')SF.deskNav?.select('files');return workspace.reveal(path);
+        }),{id:'tab.reveal',glyph:'files'}),
+        !tab.temp&&ctxItem('复制路径',action(()=>copyText(tab.remote?.path||path)),{id:'tab.copy-path',glyph:'copy'})
       ]),
-      ctxSecondary(ctxGroup('文件', [
-        ctxItem('保存', function () { activateTab(path).then(function () { saveNow(true); }); }, { id: 'tab.save', icon: '⤓' }),
-        ctxItem('在文件树中显示', function () { workspace.reveal(path); }, { id: 'tab.reveal', icon: '⌖' }),
-        ctxItem('复制路径', function () { copyText(path); }, { id: 'tab.copy-path', icon: '⧉' }),
-        ctxItem('关闭全部标签', closeAllTabs, { id: 'tab.close-all', icon: '×' })
-      ]))
+      ctxGroup('标签',[
+        ctxItem('关闭标签',action(()=>closeTab(path)),{id:'tab.close',glyph:'close'}),
+        others.length>0&&ctxItem(mode==='content'?'关闭同组其他标签':'关闭其他标签',action(()=>closeFileViews(others)),{id:'tab.close-others'}),
+        right.length>0&&ctxItem(mode==='content'?'关闭同组右侧标签':'关闭右侧标签',action(()=>closeFileViews(right)),{id:'tab.close-right'}),
+        siblings.length>1&&ctxItem(mode==='content'?'关闭此组':'关闭全部标签',action(()=>closeFileViews(siblings.map(t=>t.path))),{id:'tab.close-all'})
+      ])
     ];
   }
   function ctxTabbarContextGroups() {
@@ -15108,8 +15127,8 @@
     ['files-panel', 'files'], ['outline-panel', 'outline'], ['figures-panel', 'figures'],
     ['annot-panel', 'annot'], ['terms-panel', 'terms'], ['registers-panel', 'registers'],
     ['annex-panel', 'annex'], ['refs-panel', 'refs'], ['kb-panel', 'kb'],
-    ['terminal-panel', 'terminal'],
-    ['remote-panel', 'remote'], ['agent-panel', 'agent'], ['calc-modal', 'calc'],
+    ['remote-panel', 'remote'], ['terminal-panel', 'terminal'],
+    ['agent-panel', 'agent'], ['calc-modal', 'calc'],
     ['git-panel', 'git'], ['ziro-panel', 'ziro'], ['hdl-panel', 'hdl']
   ];
   function ctxPanelName(target) {
@@ -15132,6 +15151,11 @@
     if(!name || !SF.dock?.isActive?.())return null;
     const meta=SF.dock.panelState(name);
     if(!meta)return null;
+    if(name==='remote'&&SF.dock.contentMode()&&!meta.detached){
+      return {...ctxGroup('远程侧栏',[
+        ctxItem('收起远程侧栏',()=>SF.terminalRail.hide(),{id:'panel.close',glyph:'deskRail'})
+      ]),panelControl:true};
+    }
     const items=[];
     if(SF.screens?.can())items.push(ctxItem(meta.detached?'停靠回主窗口':'移到独立窗口',
       ()=>SF.screens.toggle(name),{id:'panel.detach',hint:'Ctrl+Alt+O',rank:1}));
@@ -15851,6 +15875,18 @@
     var inst = target && target.closest ? target.closest('.terminal-instance, .terminal-tab') : null;
     var uid = inst && inst.getAttribute ? (inst.getAttribute('data-uid') || '') : '';
     var termApi = window.SF && SF.terminal;
+    if(uid&&target.closest('.terminal-tab')){
+      const entry=termApi?.terms().find(t=>t.uid===uid);
+      if(!entry)return [];
+      const run=fn=>()=>termApi.terms().some(t=>t.uid===uid)?fn():SF.toast('终端已关闭');
+      const active=termApi.activeTerm()?.uid===uid;
+      return [ctxGroup(entry.label,[
+        ctxItem('重命名标签',run(()=>termApi.beginRename(uid)),{id:'term.rename',glyph:'edit'}),
+        ctxItem('新建同类型终端',run(()=>termApi.duplicate(uid)),{id:'term.duplicate',glyph:'add',disabled:entry.suspended}),
+        ctxItem(active&&termApi.splitPanes().length?'合并终端分屏':'并排查看',run(()=>termApi.toggleSplit(active?undefined:uid)),{id:'term.split',glyph:'split',disabled:entry.exited||entry.suspended}),
+        ctxItem('关闭终端',run(()=>termApi.closeTerminal(uid)),{id:'term.close',glyph:'close'})
+      ])];
+    }
     var canCopy = !!(termApi && termApi.hasSelection && termApi.hasSelection(uid));
     function call(name) {
       return function () {
@@ -15887,7 +15923,7 @@
         ? { zone: 'input', groups: ctxInputContextGroups(modalField), ctx: ctx }
         : { zone: 'app', groups: ctxAppContextGroups(), ctx: ctx };
     }
-    if (target.closest('#tabs .tab,.desk-mirror .tab')) return {zone:'tab',groups:ctxTabContextGroups(target.closest('#tabs .tab,.desk-mirror .tab')),ctx,footer:ctxPanelTail('editor',true)};
+    if (target.closest('#tabs .tab,.desk-mirror .tab,[data-desk-file]')) return {zone:'tab',groups:ctxTabContextGroups(target.closest('#tabs .tab,.desk-mirror .tab,[data-desk-file]')),ctx};
     if (target.closest('#editor-tabstrip') || target.id==='workspace')
       return {zone:'panel:editor',groups:ctxPanelContextGroups('editor',target),ctx};
     if (target.closest('#tabbar')) return { zone: 'tabbar', groups: ctxTabbarContextGroups(), ctx: ctx };
@@ -15952,7 +15988,8 @@
     if (target.closest('[data-own-context-menu]')) return;
     // Dockview owns only the strip and blank group chrome. A mounted panel
     // routes to the actual field, row, or canvas underneath the pointer.
-    if (target.closest('.dv-tab,.dv-floating-titlebar') || (target.closest('.dv-groupview') && !target.closest('.dock-pane'))) return;
+    if (!target.closest('.desk-mirror .tab,[data-desk-file]')&&
+        (target.closest('.dv-tab,.dv-floating-titlebar')||target.closest('.dv-groupview')&&!target.closest('.dock-pane')))return;
     event.preventDefault();
     event.stopPropagation();
     if (target.closest('#kb-canvas')) {
@@ -17584,8 +17621,8 @@
       }
       renderTabs();
     },
-    documentTabs:()=>visibleTabs().map(t=>({path:t.path,title:t.title||SF.basename(t.path),kind:t.kind,dirty:t.dirty,preview:t.preview})),
-    activateDocument:activateTab,closeDocument:closeTab,moveDocument:moveTab,retainDocument:retainTab,
+    documentTabs:()=>visibleTabs().map(t=>({path:t.path,title:t.title||SF.basename(t.path),kind:t.kind,dirty:t.dirty,preview:t.preview,temp:!!t.temp,remote:!!t.remote,suspended:!!t.suspended,atlas:t.atlas})),
+    activateDocument:activateTab,closeDocument:closeTab,closeFileViews,moveDocument:moveTab,retainDocument:retainTab,
     openSettings: openSettings,
     withVisibleEditor: withVisibleEditor,
     engineeringDirty: engineeringDirty,

@@ -131,9 +131,11 @@ window.SF.dock = (function () {
   }
 
   const external=id=>!!SF.screens?.has(id);
+  const isRail=id=>id==='remote'&&!!state.contentReturn&&!!SF.terminalRail&&!external(id);
+  const panelOpen=id=>isRail(id)?SF.terminalRail.shown():external(id)||!!panelOf(id)&&!state.hidden[id];
   function publicPanels() {
     return PANELS.filter(function (d) { return d.closable !== false; }).map(function (d) {
-      return { id: d.id, title: d.title, hidden: !external(d.id) && (!panelOf(d.id) || !!state.hidden[d.id]) };
+      return { id:d.id,title:isRail(d.id)?'远程侧栏':d.title,hidden:!panelOpen(d.id) };
     });
   }
   function broadcastPanels() {
@@ -163,7 +165,7 @@ window.SF.dock = (function () {
         title: d.title,
         group: d.group,
         groupLabel: g ? g.label : '',
-        open: external(d.id) || !!panelOf(d.id) && !state.hidden[d.id],
+        open: panelOpen(d.id),
         closable: d.closable !== false,
         floatable: d.floatable === true
       };
@@ -872,6 +874,7 @@ window.SF.dock = (function () {
     return panel && (panel.group || panel.api?.group);
   }
   function isPanelVisible(id) {
+    if(isRail(id))return SF.terminalRail.shown()&&isPanelVisible('terminal');
     if(external(id))return true;
     var panel = panelOf(id);
     if (!state.active || !panel || state.hidden[id]) return false;
@@ -885,6 +888,7 @@ window.SF.dock = (function () {
   }
   // 定位保留浮窗，用户显式选了另一个分组时才退出最大化。
   function revealPanel(id) {
+    if(isRail(id))return SF.terminalRail.open();
     if(external(id)){SF.screens.focus(id);return true;}
     if (!state.active || !defOf(id)) return false;
     var panel = panelOf(id);
@@ -1009,6 +1013,7 @@ window.SF.dock = (function () {
     return true;
   }
   function openPanel(id, placement) {
+    if(isRail(id))return SF.terminalRail.open();
     if(external(id)){SF.screens.focus(id);return true;}
     if (!state.active || !state.api) return false;
     var def = defOf(id);
@@ -1040,6 +1045,7 @@ window.SF.dock = (function () {
     return true;
   }
   function closePanel(id) {
+    if(isRail(id))return SF.terminalRail.hide();
     if(external(id)){SF.screens.collect(id);return true;}
     var def = defOf(id);
     var panel = panelOf(id);
@@ -1871,7 +1877,7 @@ window.SF.dock = (function () {
   function panelState(id) {
     const def=defOf(id),panel=panelOf(id);
     if(!def)return null;
-    return {title:def.title,open:external(id)||!!panel,detached:external(id),closable:def.closable!==false,
+    return {title:isRail(id)?'远程侧栏':def.title,open:panelOpen(id),detached:external(id),closable:def.closable!==false,
       floatable:!!def.floatable,floating:!!panel && isFloating(panel),
       maximized:!!state.api?.hasMaximizedGroup?.()};
   }
@@ -2019,6 +2025,7 @@ window.SF.dock = (function () {
         document.body.classList.toggle('content-desk',enabled);
       SF.contentDesk?.sync();
     }
+    SF.terminalRail?.sync();
     var groups = state.api.groups || [];
     var hiddenId = '';
     groups.forEach(function (group) {
@@ -2537,6 +2544,18 @@ window.SF.dock = (function () {
     var ok = false;
     try {
       api.fromJSON(grid);
+      // Fold a saved v3.2 Remote tab into Terminal on content desks only.
+      const legacyRemote=panelOf('remote');
+      if(legacyRemote&&isRail('remote')){
+        const focused=api.activePanel===legacyRemote;
+        const anchor=panelOf('editor')||panelOf('hdl')||legacyRemote;
+        if(!panelOf('terminal')&&!external('terminal'))
+          addPanelById('terminal',{referencePanel:anchor,direction:'within'});
+        if(panelOf('terminal')||external('terminal')){
+          legacyRemote.api.close();hidden.remote=true;
+          if(focused)activatePanel('terminal');
+        }
+      }
       // Older content snapshots placed consoles in an implicit bottom group
       // and Remote alongside Files. Retain explicit splits and floating views.
       if(state.contentReturn&&!rec.deskTabs){
@@ -2954,7 +2973,7 @@ window.SF.dock = (function () {
     /* v1.42.0 D.1-C：能力清单（只读）与三方自检（停靠蓝图 / 菜单 / 设置行） */
     abilityList: abilityList,
     abilityAudit: abilityAudit,
-    isPanelOpen: function (id) { var p = panelOf(id); return external(id)||!!p && !state.hidden[id]; },
+    isPanelOpen:panelOpen,
     externalSlot(id) {
       const p=panelOf(id),host=state.hosts[id],group=groupOf(p);
       const sibling=group?.panels?.find(other=>other.id!==id);

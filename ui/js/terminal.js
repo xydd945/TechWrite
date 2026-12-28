@@ -2347,7 +2347,7 @@ window.SF.terminal = (function () {
         if (!event.ctrlKey) return;
         var target = event.target;
         if (!target || !target.closest) return;
-        if (!target.closest('#terminal-panel')) return;
+        if (!target.closest('#terminal-panel')||target.closest('#remote-panel')) return;
         event.preventDefault();
         setTermFont(termFont() + (event.deltaY < 0 ? 1 : -1));
       }, { passive: false });
@@ -2403,6 +2403,10 @@ window.SF.terminal = (function () {
     toggleSplit: toggleSplit,
     splitPanes: () => state.pair?.slice() || [],
     activeTerm: activeTerm,
+    duplicate(uid){
+      const t=findTerm(uid);if(!t||t.suspended)return;
+      return t.kind==='local'?openLocal(t.shell):openRemote(t.sessionId,{x11:!!t.x11});
+    },
     renameTab: renameTab,
     beginRename: beginRename,
     pasteClipboard: pasteClipboard,
@@ -2420,7 +2424,7 @@ window.SF.terminal = (function () {
       return state.terms.map(function (item) {
         return {
           uid: item.uid, kind: item.kind || 'remote', shell: item.shell || '',
-          label: item.label, pid: item.pid || 0, termId: item.termId, exited: !!item.exited
+          label: item.label, pid: item.pid || 0, termId: item.termId, exited: !!item.exited, suspended:!!item.suspended
         };
       });
     },
