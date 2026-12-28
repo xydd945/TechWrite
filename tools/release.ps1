@@ -298,6 +298,9 @@ try {
   Step '6/9 提交 feat + 打 tag'
   $addPaths = @('src-tauri/src', 'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/tauri.conf.json', 'src-tauri/inno', 'src-tauri/icons', 'tools', 'ui', 'docs/reports', 'site', 'README.md', 'CHANGELOG.md', '.gitignore', '开发文档.md', 'docs/skills/techwriter-release-publish.md', 'docs/skills/techwriter-release-publish/references/troubleshooting.md')
   if (& git ls-files -- src-tauri/nsis/installer.nsi) { $addPaths += 'src-tauri/nsis/installer.nsi' }
+  # A document opened in its own folder may leave private workspace
+  # metadata under docs/reports. Never stage that data with a release.
+  $addPaths += ':(exclude,glob)**/.digwriter/**'
   & git add -A -- @addPaths
   Check-Last 'git add'
   & git status --short
@@ -393,7 +396,7 @@ try {
   Check-Last 'release-docs publish'
   & node (Join-Path $Root 'site\check-data.js')
   Check-Last 'site/check-data.js (after publish)'
-  & git add -A -- docs/reports site README.md CHANGELOG.md
+  & git add -A -- docs/reports site README.md CHANGELOG.md ':(exclude,glob)**/.digwriter/**'
   Check-Last 'git add (docs)'
   & git commit -m "docs(release): $Version 发布记录与 Gitee 附件回填"
   Check-Last 'git commit (docs)'

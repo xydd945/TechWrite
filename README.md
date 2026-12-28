@@ -9,7 +9,7 @@
 <p align="center">
   <a href="#安装和启动">安装</a>　·　
   <a href="#跟着-atlas-做一次评审">动手试用</a>　·　
-  <a href="docs/guide/dual-workbench.md">双工作台</a>　·　
+  <a href="docs/guide/dual-workbench.md">工作台</a>　·　
   <a href="docs/guide/README.md">图文手册</a>　·　
   <a href="docs/guide/shortcuts.md">快捷键</a>　·　
   <a href="#性能验证">实测数据</a>　·　
@@ -57,7 +57,7 @@ DigWriter 面向 FPGA、数字电路和嵌入式团队。可以先在 PDF 定位
 
 ## 按任务组织工作台
 
-**双工作台**　内容工作台把文档、波形和工具放在同一条标签栏中，按类别合并。需要对照多个工具时，从顶部下拉框切到多面板工作台，再拖动面板标签分组、浮动或送到其他显示器。两种模式共享工作内容，各自保留布局。详见[上手示例](docs/guide/dual-workbench.md)和[验证记录](docs/engineering/dual-workbench.md)。
+**工作台切换**　进入 [HDL IDE](docs/guide/hdl.md) 可以并排调试源码、波形和验证结果。内容工作台把文档、波形和工具放在同一条标签栏中，按类别合并。需要对照多个工具时，从顶部下拉框切到多面板工作台，再拖动面板标签分组、浮动或送到其他显示器。三种模式共享工作内容，各自保留布局。详见[上手示例](docs/guide/dual-workbench.md)和[验证记录](docs/engineering/dual-workbench.md)。
 
 |常用分组|面板|典型用途|
 |---|---|---|
@@ -122,6 +122,10 @@ DigWriter 面向 FPGA、数字电路和嵌入式团队。可以先在 PDF 定位
 大型工作区恢复时先载入活动文件。误关标签用 `Ctrl+Shift+T` 重新打开。可以在快速打开底部关闭工作区记忆或清除历史，命名布局和恢复草稿单独管理。[检索模式、命令别名和会话记忆](docs/guide/workspace.md) · [快速打开](docs/images/guide/quick-open.webp)
 
 ## HDL IDE
+
+在顶部工作台下拉框选择 **HDL IDE**，从内置模板、本地 Makefile 或远端 SSH 主机加载验证流程。运行记录支持比较参数和产物，回归脚本可输出 DW_CASE 数据用于矩阵分析和相同 Seed 重跑。已安装授权转换器的环境可以按时间和层级提取 FSDB。[操作指南](docs/guide/hdl.md)
+
+![Windows 客户端中的回归矩阵，使用 Atlas 测试配方生成的样例记录](docs/images/guide/verification-matrix.png)
 
 从 **源码** 加入设计文件，默认用内置 Makefile 执行 Verilator 的 `lint`、`model`、`build` 或 `sim`。也可从 **流程 → 载入 Makefile** 选取已有工程，切换到 VCS 等自定义配方。只有确认执行后才会调用 Make。使用 **扫描工作区** 可直接分析 `.sv` 文件、推断顶层并查看内部信号。
 

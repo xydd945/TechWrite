@@ -502,5 +502,12 @@
     "height": 946,
     "bytes": 83537,
     "sha256": "fc4fe5e1efcf02196965cc44d61a1d34194133ab18707b88b42db3fa38fa3cde"
+  },
+  {
+    "name": "verification-matrix.png",
+    "width": 1440,
+    "height": 940,
+    "bytes": 178271,
+    "sha256": "20ba8dc168115d0b2a96ea7114c1c4fecc8f00cda9c2a0608056ff55be4df159"
   }
 ]
