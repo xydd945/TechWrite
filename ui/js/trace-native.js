@@ -43,6 +43,7 @@
       parked.set(id,target);SF.toast('请先关闭当前远端记录或外部波形');return false;
     }
     active=target.native;
+    active.views.add(SF.deskState.mode());
     try{
       wb.open('hdl');SF.hdl.show('wave');
       source.restore(target.view);
@@ -53,8 +54,9 @@
     }
     notifyTabs();return true;
   }
-  function closeParked(id){
+  async function closeParked(id){
     const old=parked.get(id);if(!old)return;
+    if(!await SF.waveDrafts.flush(old.native)||parked.get(id)!==old)return false;
     parked.delete(id);release(old.native);notifyTabs();
   }
   const channel=window.chrome?.webview;
@@ -107,8 +109,12 @@
       source.hint();
     }
   }
-  function finish(s){
-    if(!alive(s)||!s.record||!s.indexed)return;
+  async function finish(s){
+    if(!alive(s)||!s.record||!s.indexed||s.restoring||s.restored)return;
+    s.restoring=true;
+    await SF.waveDrafts.restore(s);
+    s.restoring=false;s.restored=true;
+    if(!alive(s))return;
     if(s.previous?.native&&!park(s.previous))release(s.previous.native);
     s.previous=null;
     s.task?.done();s.complete.resolve(s);
@@ -127,7 +133,33 @@
     for(const fn of s.wait.splice(0))fn();
     await invoke('trace_close',{session:s.id}).catch(()=>{});
   }
-  async function close(){
+  async function protect(){
+    for(const s of new Set([active,opening,...Array.from(parked.values(),p=>p.native)])){
+      if(s&&!await SF.waveDrafts.flush(s))return false;
+    }
+    return true;
+  }
+  document.addEventListener('sf:desk-changed',()=>{
+    if(active&&SF.dock.isPanelOpen('hdl'))active.views.add(SF.deskState.mode());
+  });
+  async function closeCurrent(){
+    const s=active;
+    if(!s||opening)return false;
+    if(s.views.size>1){
+      s.views.delete(SF.deskState.mode());SF.dock.closePanel('hdl');return true;
+    }
+    if(!await SF.waveDrafts.flush(s)||s!==active)return false;
+    const next=parked.keys().next().value;
+    if(next){
+      if(!activate(next))return false;
+      parked.delete(s.id);notifyTabs();
+    }
+    await release(s);
+    if(!active)source.live();
+    return true;
+  }
+  async function close(force=false){
+    if(force!==true&&!await protect())return false;
     const slots=[active,opening,...Array.from(parked.values(),entry=>entry.native)].filter(Boolean);
     parked.clear();notifyTabs();
     const shown=!!active;
@@ -273,17 +305,22 @@
     if(same(opening?.localPath)&&opening.root===project())return opening.ready.promise;
     if(localPath&&!opening){
       if(same(active?.localPath)&&active.root===project()){
-        wb.open('hdl');SF.hdl.show('wave');return active;
+        active.views.add(SF.deskState.mode());wb.open('hdl');SF.hdl.show('wave');return active;
       }
       const hit=recordings().find(item=>same(item.path));
       if(hit){if(!activate(hit.id))throw cancelled();return active;}
     }
+    if(active?.restoring)await active.complete.promise;
+    if(active&&(!active.localPath||!active.indexed)&&!await SF.waveDrafts.flush(active))throw cancelled();
     if(opening)await release(opening);
     SF.jobs.release('hdl.vcd');
     const s=opening={revision:0,id:crypto.randomUUID(),name:options.name||SF.basename(path),root:project(),localPath,
       signals:[],byName:new Map(),base:0n,visible:new Set(),seq:0,viewQueue:0,ready:deferred(),complete:deferred(),
       initial:Math.max(1,Math.min(512,options.visible||80)),transport:options.transport||settings().transport||'auto',sharedBytes:0,fallback:0,bytes:0,requests:0,stale:0,peak:0,displays:0,
       latencies:[],wait:[],closed:false};
+    s.views=new Set([SF.deskState.mode()]);
+    s.kind=options.remote?'remote':localPath?'local':'temporary';
+    SF.waveDrafts.init(s);
     const events=s.events=new window.__TAURI__.core.Channel();
     events.onmessage=msg=>receive(s,msg);
     s.task=SF.jobs.start({owner:'native.trace',title:'波形索引',stage:'打开',panel:'hdl',file:s.name,session:s.id,
@@ -422,6 +459,7 @@
     const result=await invoke('trace_timeline',{session:s.id,change:{version:s.version,revision,operation,...fields}});
     if(!alive(s)||s.revision!==revision)throw cancelled();
     if(operation==='time'||operation==='index')return BigInt(result);
+    SF.waveDrafts.change(s,operation,fields);
     s.revision=result;s.shown=null;++s.viewQueue;s.latest=null;
     source.render();SF.scope.changed();
     await settled(s);return s.revision;
@@ -444,6 +482,7 @@
       if(s.closed)return;
       if(enabled)s.byName.set(sig.name,sig);
       else if(s.byName.get(sig.name)===sig)s.byName.delete(sig.name);
+      SF.waveDrafts.define(s,sig,enabled);
       s.shown=null;
       ++s.viewQueue;s.latest=null;
     };
@@ -534,6 +573,8 @@
     const prefs=settings(),scope=key();
     const mode=field('缓存方式',prefs.disk?'disk':'memory',[['disk','本地磁盘与内存'],['memory','仅内存，不写波形索引']]);
     const remoteDisk=field('允许在本机保存远端波形片段',!!prefs.remoteDisk,null,{type:'checkbox'});
+    const remoteDrafts=field('允许本工程保存远端波形草稿',!!prefs.remoteDrafts,null,{type:'checkbox'});
+    const temporaryDrafts=field('允许本工程保存临时波形草稿',!!prefs.temporaryDrafts,null,{type:'checkbox'});
     const transport=field('视口传输',prefs.transport||'auto',[['auto','自动 · 浏览优先共享缓冲'],['binary','仅二进制 IPC']]);
     const n=(title,value,min,max)=>field(title,value,null,{type:'number',min,max,step:1});
     const ram=n('内存预算 MiB',prefs.memoryMib,1,4096),disk=n('磁盘上限 MiB',prefs.diskMib,0,1048576),
@@ -549,11 +590,16 @@
       submit(){
         if(key()!==scope)throw Error('工程已更改');
         if([ram,disk,reserve].some(x=>!x.value||!x.checkValidity()))throw Error('请检查容量范围');
-        return save(scope,{remoteDisk:remoteDisk.checked&&mode.value==='disk',transport:transport.value,memoryMib:+ram.value,diskMib:+disk.value,reserveMib:+reserve.value,disk:mode.value==='disk'});
+        return save(scope,{remoteDrafts:remoteDrafts.checked,temporaryDrafts:temporaryDrafts.checked,remoteDisk:remoteDisk.checked&&mode.value==='disk',transport:transport.value,memoryMib:+ram.value,diskMib:+disk.value,reserveMib:+reserve.value,disk:mode.value==='disk'});
       }});
     const operation=(name,action)=>btn(name,null,handle(()=>act(action)));
     dlg.body.append(row(label(mode),label(transport)),label(remoteDisk,'只在本地磁盘模式生效。敏感工程请使用仅内存模式。'),row(label(ram),label(disk),label(reserve)),path,size,
       row(operation('选择目录…','choose'),operation('恢复系统目录','default'),operation('清理本工程索引','clear')));
+    dlg.body.append(label(remoteDrafts),label(temporaryDrafts),
+      note('仅磁盘模式有效。在本机应用数据库中保存修改区间、采样值与表达式。关闭授权后保留已有草稿。'),
+      btn('清除当前记录的草稿',null,handle(async()=>{
+        if(active&&scope===key()&&confirm('清除磁盘草稿？当前修改仍保留在内存中。'))await SF.waveDrafts.clear(active);
+      })));
     dlg.body.append(btn('查看与清理各工程占用…',null,handle(()=>inventory(()=>act('inspect')))));
     await act('inspect');dlg.show(mode);
   }
@@ -561,7 +607,7 @@
     clearTimeout(autoClose);
     if(active&&source.info().native!==active.id)release(active);
   });
-  document.addEventListener('sf:workspace-changed',()=>{close().catch(()=>{});});
+  document.addEventListener('sf:workspace-changed',()=>{close(true).catch(()=>{});});
   // Visibility changes (including Dockview rebuilding a grid) are not closes.
   // Explicit file, workspace and page lifetimes own the native sessions.
   window.addEventListener('pagehide',()=>{for(const id of parked.keys())closeParked(id);if(active)release(active);if(opening)release(opening);});
@@ -575,9 +621,10 @@
       {id:'trace.goto',label:'定位绝对时间…',action:go,glyph:'zoom',disabled:!active,reason:'请先按需打开波形'},
       {id:'trace.inventory',label:'各工程波形缓存占用…',action:()=>inventory(),glyph:'files'},
       {id:'trace.cache',label:'波形缓存与磁盘余量…',action:configure,glyph:'tune'},
+      {id:'trace.closeView',label:'关闭当前波形视图',action:closeCurrent,glyph:'close',disabled:!active||!!opening,reason:'没有可关闭的活动波形'},
       {id:'trace.close',label:parked.size?'关闭全部波形并返回仿真':'关闭文件并返回仿真',action:close,glyph:'close',disabled:!active&&!opening&&!parked.size,reason:'没有活动的文件会话'}
     ]);
   }
-  SF.traceNative={define,timeline,timeOf,indexOf,write,updated,open,pick,stats,close,active:()=>active,waitComplete:s=>s.complete.promise,values,lastRecord,range,raw,
+  SF.traceNative={protect,closeCurrent,define,timeline,timeOf,indexOf,write,updated,open,pick,stats,close,active:()=>active,waitComplete:s=>s.complete.promise,values,lastRecord,range,raw,
     frame,configure,inventory,absoluteWindow,overview,settled,settings,recordings,activate,closeParked,compare};
 })(window.SF);

@@ -156,7 +156,7 @@
       const b=wb.btn('打开内置示例 '+file,null,SF.lab.handle(()=>app.openAtlasSource(file)),'desk-action');
       b.replaceChildren(el('small','','SV'),el('span','',file));examples.append(b);
     }
-    holder.append(strip,doc,examples,records,active,split,button('close-hdl','','close',()=>d.closePanel('hdl'),'关闭 HDL 视图'));
+    holder.append(strip,doc,examples,records,active,split,button('close-hdl','','close',()=>SF.traceNative.active()?SF.traceNative.closeCurrent():d.closePanel('hdl'),'关闭 HDL 视图'));
     const band=el('div','desk-band');
     head.before(band);band.append(holder,head);
     waveButton=button('wave','波形','deskWave',wave,'打开波形');

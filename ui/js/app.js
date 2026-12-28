@@ -311,7 +311,8 @@
     const owner=deskMode();
     for(const tab of tabs){
       const set=owners(tab);
-      if(!record||ordering.has(tab)||options.merge)set.add(owner);
+      if(options.merge&&!ordering.has(tab))continue;
+      if(!record||ordering.has(tab))set.add(owner);
       else if(set.size>1)set.delete(owner);
     }
     if(record&&!options.merge)tabs.sort((a,b)=>(ordering.get(a)??Infinity)-(ordering.get(b)??Infinity));
@@ -3488,6 +3489,7 @@
       if (surface) surface.inert=true;
       hold=()=>{if(surface) surface.inert=wasInert;workspaceChanging=false;};
       if (!await prepareCloseAll()) return false;
+      if(SF.traceNative&&!await SF.traceNative.protect())return false;
       await SF.sessions?.flush();
       // Keep all live tabs until both the native root and its first listing
       // have succeeded. Nothing below the commit point writes to the old root.
@@ -12831,7 +12833,7 @@
           return;
         }
         saveAnnotations();
-        if (!await flushBeforeLeave() || (SF.collab?.flushAll && !await SF.collab.flushAll())) {
+        if ((SF.traceNative&&!await SF.traceNative.protect()) || !await flushBeforeLeave() || (SF.collab?.flushAll && !await SF.collab.flushAll())) {
           event.preventDefault();
           return;
         }
@@ -17538,6 +17540,17 @@
       return t.md;
     },
     captureDeskFiles,restoreDeskFiles,
+    mergeDeskFiles(files){
+      if(workspaceChanging)return;
+      const root=workspace.getRoot();
+      for(const file of files){
+        const t=sessionPlaceholder(root,{file});
+        if(!t||['html','binary'].includes(t.kind))continue;
+        const existing=findTab(t.path);
+        if(existing)owners(existing).add(deskMode());else tabs.push(t);
+      }
+      renderTabs();
+    },
     documentTabs:()=>visibleTabs().map(t=>({path:t.path,title:t.title||SF.basename(t.path),kind:t.kind,dirty:t.dirty,preview:t.preview})),
     activateDocument:activateTab,closeDocument:closeTab,moveDocument:moveTab,retainDocument:retainTab,
     openSettings: openSettings,

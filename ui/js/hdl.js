@@ -674,6 +674,7 @@ window.SF.hdl = (function () {
       }else throw Error('未识别的控制操作');
       pump();sampleWave();
     },
+    resetHistory:()=>lab?.reset(),
     derive:(...args)=>lab.derive(...args),history:op=>lab.history(op),
     info:traceInfo,snapshot:traceSnapshot,open:setRecording,live:liveWave,render:renderWave,hint:setWaveHint,
     captureDisplay(){

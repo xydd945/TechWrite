@@ -186,6 +186,7 @@
       const sig={name,bits,signed,fraction,encoding,dimensions,dir:'derived',expression,sequence:derived.length};
       // Keep interpreter functions out of worker messages and IPC.
       Object.defineProperty(sig,'formula',{value:formula});
+      Object.defineProperty(sig,'draftOptions',{value:JSON.parse(JSON.stringify(options))});
       const original=wave.samples,revision=SF.scope.revision();
       let activate;
       if(wave.trace?.native)activate=await SF.traceNative.define(sig);
