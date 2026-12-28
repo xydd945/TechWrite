@@ -69,7 +69,22 @@ module.exports=async function({page,ev,shot,wait}){
     const mine=await ev('SF.layoutStudio.commands().find(c=>c.label==="Atlas 评审")?.id');
     assert(mine);await choose('content');await choose(mine.slice(7));
     assert(await ev('SF.dock.isPanelOpen("lab-schematic")'));
-    await page.locator('#assistant-ball').click();await wait(350);
+    const ball=page.locator('#assistant-ball');
+    const box=await ball.boundingBox();
+    assert.equal(await ball.getAttribute('data-style'),'character');
+    assert.equal(box.width,120);assert.equal(box.height,300);
+    const hit=(x,y)=>page.evaluate(([x,y])=>!!document.elementFromPoint(x,y)?.closest('#assistant-ball'),[x,y]);
+    assert(!await hit(box.x+3,box.y+6));
+    assert(!await hit(box.x+6,box.y+240));
+    const x=box.x+60,y=box.y+150;
+    assert(await hit(x,y));
+    await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x-95,y-49,{steps:8});await page.mouse.up();await wait(300);
+    assert(!await ev('SF.orb.visible()'));
+    const after=await ball.boundingBox();assert(Math.abs(after.x-box.x+95)<2);
+    await page.mouse.move(after.x+60,after.y+150);await page.mouse.down();await page.mouse.move(x,y,{steps:6});await page.mouse.up();
+    await page.mouse.move(8,12);await wait(350);
+    await shot('studio-companion');
+    await ball.click();await page.mouse.move(8,12);await wait(350);
     await page.locator('#agent-input').fill('草稿 42');
     await shot('studio-orb');
     const rect=()=>ev('JSON.stringify(SF.dock.getLayoutSnapshot().groups)');
@@ -82,20 +97,45 @@ module.exports=async function({page,ev,shot,wait}){
     assert(await ev('testEditor===document.getElementById("code-source")&&testWave===document.getElementById("hdl-wave")&&testTerm===document.getElementById("terminal-panel")&&testBall===document.getElementById("assistant-ball")'));
     await ev('SF.orb.close()');
     await choose('content');
-    await page.evaluate(()=>{const el=document.querySelector('#code-source');el.focus();el.setSelectionRange(1,26)});
+    await page.evaluate(()=>{const el=document.querySelector('#code-source');el.focus();el.setSelectionRange(1,26);window.editedNode=document.activeElement;if(editedNode===document.body)throw Error('editor did not receive focus')});
     await page.keyboard.press('Control+i');await wait(250);
     await shot('studio-quick');
     assert(await ev('SF.orb.visible()'));
     await page.keyboard.press('Escape');
     assert(await ev('!SF.orb.visible()'));
+    assert.deepEqual(await ev('[document.activeElement===editedNode,testEditor.selectionStart,testEditor.selectionEnd]'),[true,1,26]);
     await ev('SF.orb.toggleVisible()');
     assert(!await page.locator('#assistant-ball').isVisible());
     await open('视图');await page.locator('[data-item=show-ai]:visible').first().click();
     assert(await page.locator('#assistant-ball').isVisible());
+    await page.evaluate(()=>{
+      const ball=document.querySelector('#assistant-ball');
+      for(const state of ['thinking','stream','task','waiting','complete','error','idle']){
+        SF.orb.state(state);
+        if(ball.dataset.state!==state||!ball.title.includes(document.querySelector('.orb-status').textContent))throw Error('Assistant state '+state);
+      }
+      for(const [kind,text] of [['text/plain','Review comment'],['application/x-digwriter-wave','tb_top.u_a.adc_data'],['file','module Selected; endmodule']]){
+        const transfer=new DataTransfer();
+        if(kind==='file')transfer.items.add(new File([text],'Selected.sv',{type:'text/plain'}));
+        else transfer.setData(kind,text);
+        ball.querySelector('.companion-ink path').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+      }
+    });
+    await wait(230);
+    await page.locator('#agent-panel .ai-inspect').click();
+    const review=page.locator('dialog[open] .ai-preview');
+    const value=await review.innerText();
+    for(const text of ['capture_lane.sv','Review comment','tb_top.u_a.adc_data','module Selected; endmodule'])assert(value.includes(text),'Missing '+text+' in attachment preview');
+    assert.equal(await page.locator('dialog[open] .ai-remove').count(),4);
+    await page.locator('dialog[open] .ai-remove').last().click();
+    assert(!(await review.innerText()).includes('module Selected; endmodule'));
+    await page.keyboard.press('Escape');await ev('SF.orb.close()');
     await ev('window.logJobs=[{id:"X1",owner:SF.appActions.getWorkspaceRoot(),target:"sim"},{id:"X2",owner:SF.appActions.getWorkspaceRoot(),target:"lint"}]');
     await ev('SF.runLog.write(logJobs[0],"stdout","ready");SF.runLog.write(logJobs[1],"stderr","error");SF.runLog.write(logJobs[0],"stdout","done");');
     const ordered=await ev('let testLog=document.createElement("div");SF.runLog.render(testLog,SF.appActions.getWorkspaceRoot(),true);Array.from(testLog.querySelectorAll(".run-chunk"),c=>[c.dataset.task,c.dataset.source,c.lastChild.textContent])');
     assert.deepEqual(ordered,[['X1','stdout','ready'],['X2','stderr','error'],['X1','stdout','done']]);
+    await choose('hdl');
+    await require('./studio-hierarchy.cjs')(page);
     console.log('PASS 18 presets, preview, groups, app-owned AI, tab references',messages.slice(0,3));
   }catch(e){
     console.error(messages.slice(-5));await shot('studio-error');throw e;

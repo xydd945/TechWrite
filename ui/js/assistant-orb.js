@@ -4,9 +4,9 @@
  'use strict';
  const {el,btn,field,label,note,row,modal,handle,read,save}=SF.lab;
  const prefKey='assistant.orb.v1';
- const prefs={diameter:46,opacity:93,snap:28,motion:1,style:'core',hotkey:'Ctrl+I',...read(prefKey,{})};
+ const prefs={diameter:46,opacity:80,snap:28,motion:1,style:'character',hotkey:'Ctrl+I',...read(prefKey,{})};
  const holder=el('div','orb-root'),home=el('div','orb-home'),panel=el('section','orb-dialog'),dock=SF.dock;
- let ball,chat,shown=false,quick=false,anchor,pinned=false,returnFocus,quiet,clickTimer,dragged=false,previous,unread=false;
+ let ball,character,chat,shown=false,quick=false,anchor,pinned=false,returnFocus,quiet,clickTimer,dragged=false,previous,unread=false;
  const owner=()=>holder.ownerDocument;
  const resident=()=>!!SF.screens?.has('agent');
  const remember=()=>save(prefKey,prefs);
@@ -26,19 +26,22 @@
  function place(){
    if(!ball)return;
    const w=owner().documentElement.clientWidth,h=owner().documentElement.clientHeight;
-   const size=prefs.diameter,gap=10;
-   const left=clamp((prefs.x??1)*(w-size-2*gap)+gap,gap,w-size-gap);
-   const top=clamp((prefs.y??1)*(h-size-2*gap-32)+gap,gap,h-size-40);
-   Object.assign(ball.style,{left:left+'px',top:top+'px',width:size+'px',height:size+'px','--orb-alpha':prefs.opacity/100});
+   const style=prefs.style==='character'&&!character?'core':prefs.style;
+   const companion=style==='character',gap=10;
+   const scale=Math.max(.1,Math.min(prefs.diameter/46,(w-20)/120,(h-52)/300));
+   const bw=companion?120*scale:prefs.diameter,bh=companion?300*scale:prefs.diameter;
+   const left=clamp((prefs.x??1)*(w-bw-2*gap)+gap,gap,w-bw-gap);
+   const top=clamp((prefs.y??1)*(h-bh-2*gap-32)+gap,gap,h-bh-40);
+   Object.assign(ball.style,{left:left+'px',top:top+'px',width:bw+'px',height:bh+'px'});
    ball.style.setProperty('--orb-alpha',String(prefs.opacity/100));
-   ball.dataset.style=prefs.style;ball.dataset.motion=String(prefs.motion);
+   ball.dataset.style=style;ball.dataset.motion=String(prefs.motion);
    ball.hidden=!!prefs.hidden||resident();
    const corner=quick?anchor:null;
    if(resident()){panel.style.cssText='inset:0;width:100%;height:100%';return}
    if(panel.classList.contains('full')){panel.style.cssText='inset:8px;width:auto;height:auto';return}
    const width=clamp(quick?450:prefs.width||480,300,w-16),height=clamp(quick?353:prefs.height||630,210,h-18);
-   const x=corner?.x??prefs.left??(left>w/2?left+size-width:left);
-   let y=corner?.y??prefs.top??(top>h/2?top-height-8:top+size+8);
+   const x=corner?.x??prefs.left??(companion?(left>w/2?left-width-8:left+bw+8):(left>w/2?left+bw-width:left));
+   let y=corner?.y??prefs.top??(companion?top+bh-height:(top>h/2?top-height-8:top+bh+8));
    if(corner&&y+height>h&&y>height)y-=height+28;
    Object.assign(panel.style,{inset:'auto',left:clamp(x,8,w-width-8)+'px',top:clamp(y,8,h-height-8)+'px',width:width+'px',height:height+'px'});
  }
@@ -54,6 +57,7 @@
  function drag(node,kind){
    node.addEventListener('pointerdown',e=>{
      if(e.button!==0||(kind==='panel'&&e.target.closest('button,input,select')))return;
+     if(kind==='ball')e.preventDefault(); // Keep the editor selection until open() captures it.
      const moving=kind==='ball'?ball:panel;
      if(kind!=='ball'&&(resident()||pinned))return;
      const a=moving.getBoundingClientRect(),origin=[e.clientX,e.clientY];
@@ -108,8 +112,8 @@
    prefs.hidden=!on;if(!on)close();place();remember();
  }
  function settings(){
-   const style=field('外观',prefs.style,[['core','灵核'],['spirit','数字精灵'],['minimal','极简'],['pixel','像素'],['custom','自定义图片']]);
-   const diameter=field('直径（px）',prefs.diameter,null,{type:'number',min:30,max:92});
+   const style=field('外观',prefs.style,[['character','工程精灵'],['core','灵核'],['spirit','数字精灵'],['minimal','极简'],['pixel','像素'],['custom','自定义图片']]);
+   const diameter=field('尺寸基准（46 对应 120 × 300）',prefs.diameter,null,{type:'number',min:30,max:92});
    const opacity=field('透明度（%）',prefs.opacity,null,{type:'number',min:25,max:100});
    const delay=field('闲置吸附（秒，0 关闭）',prefs.snap,null,{type:'number',min:0,max:1800});
    const motion=field('动效强度',prefs.motion,[['0','关闭'],['1','柔和'],['2','增强']]);
@@ -217,6 +221,7 @@
    holder.id='assistant-float';home.append(holder);document.body.append(home);
    ball=btn('AI 助手',null,()=>{},'assistant-ball');ball.id='assistant-ball';ball.textContent='';
    ball.innerHTML='<span class="orb-core"><i></i><b></b></span><span class="orb-ring"></span><span class="orb-dot"></span><img hidden alt="">';
+   try{character=SF.createCompanion?.(ball)}catch(error){console.warn('Companion unavailable',error)}
    ball.addEventListener('click',()=>{
      if(dragged){dragged=false;return}
      clearTimeout(clickTimer);clickTimer=setTimeout(()=>shown?close():SF.agent.open(),200);
@@ -271,6 +276,7 @@
    if(!sig||ball.hidden||event.type!=='pointerup'||owner()!==event.target.ownerDocument)return false;
    const p=ball.getBoundingClientRect();
    if(event.clientX<p.left||event.clientX>p.right||event.clientY<p.top||event.clientY>p.bottom)return false;
+   if(!ball.contains(owner().elementFromPoint(event.clientX,event.clientY)))return false;
    ask(waveData(sig));return true;
  }
  SF.orb={open,close,dropSignal,settings,ask,quickAsk,group,suggestions,waveData,desktop,state,visible:()=>shown,enabled:()=>!prefs.hidden,
