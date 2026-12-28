@@ -65,11 +65,11 @@
     "product": "DigWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-28",
-    "latest": "3.2.0",
+    "latest": "3.3.0",
     "dataSources": [
       {
-        "name": "docs/reports/2026-12-28-3.2.0-发布说明.md",
-        "use": "v3.2.0 版本发布：内容工作台把源码、波形、终端和分析工具放在同一条标签栏中。可切回多面板工作台，分别保存布局。波形支持左键框选放大，Make 构建可在切换工程后继续运行。"
+        "name": "docs/reports/2026-12-28-3.3.0-发布说明.md",
+        "use": "v3.3.0 版本发布：从工作台下拉框进入 HDL IDE，并排查看源码、波形和验证结果。本地与远端流程沿用工程的 Makefile。支持回归矩阵、相同 Seed 重跑、FSDB 分段提取和内嵌 HTML 报告。"
       }
     ],
     "conventions": {
@@ -81,6 +81,108 @@
     }
   },
   "releases": [
+    {
+      "version": "3.3.0",
+      "date": "2026-12-28",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已构建",
+      "gitTag": "v3.3.0",
+      "summary": "从工作台下拉框进入 HDL IDE，并排查看源码、波形和验证结果。本地与远端流程沿用工程的 Makefile。支持回归矩阵、相同 Seed 重跑、FSDB 分段提取和内嵌 HTML 报告。",
+      "highlights": [
+        "内容工作台、多面板工作台和 HDL IDE 共享已打开的文档，分别保存布局。内容标签按类别分两层显示，远程连接和终端共用一处入口。",
+        "从内置 Verilator 模板、本地 Makefile 或已验证的 SSH 会话载入配方。执行前核对目标、路径和变量，构建依赖由 GNU Make 决定。",
+        "验证结果提供运行记录、错误定位、参数对比和仿真产物。支持 DW_CASE 用例报告，按用例和随机种子查看回归矩阵，选择失败项重跑或定位波形。",
+        "使用已授权的 fsdb2vcd 在文件所在主机按时间或层级提取 FSDB。保留外部只读读取器以及原生 VCD、FST 浏览入口。",
+        "工作区和远端 HTML 报告在隔离的内嵌页签中打开，默认关闭页面脚本，可按页授权交互。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（三卡片向导）",
+          "fileName": "DigWriter_3.3.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "443877345ff6040922711e754e6466b2329e5f3983593da2574087fc3b41e8b9",
+          "sizeBytes": 118009344,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/DigWriter_3.3.0_x64-setup.exe",
+          "note": "Rust/WebView2 向导内嵌 Inno Setup 7 引擎，包含离线手册和许可证。程序版本 3.3.0。",
+          "giteeNote": "待发布回填"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "DigWriter_3.3.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "20c99d58c05f2501e4974d8344fb781fa1d612956b388891136e4f1844d591d6",
+          "sizeBytes": 110172503,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/DigWriter_3.3.0_x64-portable.zip",
+          "note": "内含桌面程序、图标、离线图文手册、Atlas 工程、许可及三个运行资源目录。已逐项校验压缩包内容。需要随附 X Server 时请使用安装版。",
+          "giteeNote": "待发布回填"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v3.3.0.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "17fbef0639bd6e40b334da4d61063efc81eaa6a24750b0749fb4ac856a0f4bb5",
+          "sizeBytes": 315,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/SHA256SUMS-v3.3.0.txt",
+          "note": "3 行（安装版 / 便携版 / 独立可执行文件），格式 `sha256  name  size`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF），逐项与发布说明 §5 一致。",
+          "giteeNote": "待发布回填"
+        }
+      ],
+      "assetNote": "本地安装版、便携包和校验清单已生成。独立主程序 dig-writer.exe 随便携包分发。发布校验完成后提供下载链接。",
+      "published": null,
+      "verification": [
+        {
+          "label": "发布与校验",
+          "value": "使用同一批本机构建的文件生成校验清单。"
+        },
+        {
+          "label": "前端检查与回归",
+          "value": "128 个 Node 回归脚本、核心 JS 语法检查和安装向导默认 Rust 测试均通过。"
+        },
+        {
+          "label": "站点数据",
+          "value": "`node site/check-data.js` 全部检查通过（内嵌快照一致、离线检查、产物文件名 / 体积 / SHA256 与实测一致）"
+        },
+        {
+          "label": "构建与打包",
+          "value": "Tauri Release 主程序 dig-writer.exe（105,086,976 B）。Rust/WebView2 向导内嵌 Inno Setup 7（lzma2）安装引擎（118,009,344 B）。便携包包含图文手册，逐文件验证完成（110,172,503 B）。"
+        },
+        {
+          "label": "真机验证",
+          "value": "Windows WebView2 隔离工作区验证三种布局切换、本地 Make 参数、产物跳转和回归复现。测试配方生成 192 条用例记录，4 条 FAIL 时即使 Make 返回 0 仍标记失败。SSH 临时工程完成 VCS 编译、12 个检查点和负向测试。将已知 VCD 转成 FSDB 后，在客户端按 /tb/data 及 5–25 ns 提取，单信号读数为 00000101、00000111、10xz0101。已清理远端测试目录。"
+        }
+      ],
+      "knownIssues": [
+        "工具不随应用提供商业仿真器、FSDB 转换器或许可证。已验证远端 Linux 转换流程，本机 Windows 版厂商转换器未实测。转换会临时写盘，建议指定信号层级及时间范围。",
+        "复杂动态 Make 规则可能需要手填目标。普通日志不包含用例明细时请使用 DW_CASE 或查看原始日志。远端停止请求发出后需在主机确认衍生进程状态。",
+        "HTML 阅读器面向离线报告，依赖外部网站或动态加载网络数据的内容可能无法显示。"
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-28-3.3.0-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "3.2.0",
       "date": "2026-12-28",

@@ -1,6 +1,6 @@
 [package]
 name = "dig-writer"
-version = "3.2.0"
+version = "3.3.0"
 description = "DigWriter — Markdown workspace editor for technical writing"
 authors = ["DigWriter"]
 edition = "2021"
@@ -25,7 +25,7 @@ dw-devices = { path = "../device-core" }
 dw-wave = { path = "../wave-core" }
 rust_xlsxwriter = "0.103"
 base64 = "0.22"
-lz4_flex = { version = "0.13", default-features = false, features = ["std", "safe-encode","safe-decode"] }
+lz4_flex = { version = "0.13", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
 pulldown-cmark = "0.12"
 sha2 = "0.10"
 rusqlite = { version = "0.32", features = ["bundled"] }
