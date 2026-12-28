@@ -31,7 +31,7 @@ $LASTEXITCODE
 
 ## 连接自己的 SSH 主机
 
-从 **远程 → 新建连接** 开始。可以填写主机、用户名和端口，也可以把 `ssh atlas@lab.example.org -p 2222`、`atlas@lab.example.org:2222` 或 `atlas@[2001:db8::8]:2222` 粘贴到主机地址框。向导只提取地址字段，连接前仍需核对目标。不要把密码或远端命令写进地址。
+在内容工作台打开 **终端**，从[远程侧栏](dual-workbench.md#终端与远程侧栏)选择 **新建连接**。在多面板工作台可以使用单独的 **远程** 面板。可以填写主机、用户名和端口，也可以把 `ssh atlas@lab.example.org -p 2222`、`atlas@lab.example.org:2222` 或 `atlas@[2001:db8::8]:2222` 粘贴到主机地址框。向导只提取地址字段，连接前仍需核对目标。不要把密码或远端命令写进地址。
 
 ![新建 SSH 连接，使用本机回环测试地址和临时端口](../images/guide/remote-connect.webp)
 

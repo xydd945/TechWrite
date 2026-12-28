@@ -479,15 +479,15 @@
     "name": "dual-layout.png",
     "width": 1500,
     "height": 946,
-    "bytes": 160187,
-    "sha256": "13b91135ee78b2441a644df4090fa39b130d4a6ae55a90d5deafc12160599a50"
+    "bytes": 154476,
+    "sha256": "8e8d16f04abf9bf0bd8a3b85157edb4ff6f418bf5d06eecbee35aa7b46b5d914"
   },
   {
     "name": "dual-narrow.png",
-    "width": 1024,
-    "height": 768,
-    "bytes": 114740,
-    "sha256": "15a350ce1171fb9736f9b2c59133db8f667a98714c29281ccee5cd35c93133a6"
+    "width": 1360,
+    "height": 780,
+    "bytes": 65742,
+    "sha256": "d3eb879b595545aea9c6614546e701e35bad1ba23d9f482268dcce59fa1563d9"
   },
   {
     "name": "wave-box-zoom.png",

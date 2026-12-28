@@ -98,4 +98,15 @@ module.exports=async function({page,ev,shot,wait,native=false}){
   assert.equal(await page.locator('#remote-panel').count(),1);
   if(native)assert.equal(await ev('SF.terminal.count()'),1);
   console.log('PASS code and analysis members, remote rail sizing, collapse, reveal and mode roundtrip');
+  if(!native){
+    await ev("SF.appActions.mergeDeskFiles(Array.from({length:1000},(_,i)=>'board-'+i+'.pdf'))");
+    await ev("SF.appActions.activateDocument('C:/test/Atlas/board-999.pdf')");await wait();
+    assert.equal(await page.locator(category('PDF')+' .desk-page-count').textContent(),'1000');
+    const result=await page.locator('.desk-members .desk-mirror').evaluate(strip=>{
+      const tab=strip.querySelector('.tab.active').getBoundingClientRect(),box=strip.getBoundingClientRect();
+      return {mounted:strip.childElementCount,visible:tab.left>=box.left-1&&tab.right<=box.right+1};
+    });
+    assert(result.mounted<50&&result.visible);
+    console.log('PASS 1000 suspended PDF labels, selected last tab visible',result);
+  }
 };
