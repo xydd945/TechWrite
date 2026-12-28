@@ -11,6 +11,8 @@ window.SF = window.SF || {};
     {
       label: '文件', accel: 'F',
       items: [
+        { id:'ssh-workspace',label:'打开远端文件夹…',run:()=>SF.lab.handle(()=>SF.remoteWorkspace.primary()?SF.remoteWorkspace.browse():SF.remoteWorkspace.hub())() },
+        { id:'workspace-local',label:'打开本地文件夹…',run:()=>SF.remoteWorkspace.localFolder() },
         { id: 'open-folder', label: '打开文件夹…', title: '选择工作区文件夹', run: function () { clickId('btn-open-folder'); } },
         { id: 'quick-open', label: '快速打开…', title: 'Ctrl+P · 已打开的标签、最近文件和工作区', run: function () { SF.sessions?.quick(); } },
         { id: 'reopen-tab', label: '恢复已关闭标签', title: 'Ctrl+Shift+T · 恢复最近关闭的本地文件', run: function () { SF.sessions?.reopen(); } },

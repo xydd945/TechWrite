@@ -2,7 +2,7 @@
 // see the same unsaved edits. Never cache an editor overlay as disk content.
 (function (SF) {
   'use strict';
-  const disk=new Map(),key=p=>p.replace(/\\/g,'/').toLowerCase();
+  const disk=new Map(),key=p=>p.startsWith('remote://')?p:p.replace(/\\/g,'/').toLowerCase();
   const stats={reads:0,hits:0,overlays:0,batches:0};
   let generation=0;
   function reset() {
@@ -68,7 +68,11 @@
       return row;
     });
     for (const name of disk.keys()) if (!retained.has(name)) disk.delete(name);
-    for (let i=0;i<pending.length;i+=512) await batch(pending.slice(i,i+512),token);
+    const remote=pending.filter(row=>SF.remoteWorkspace?.owns(row.path));
+    if(remote.length)await SF.remoteWorkspace.sources(remote);
+    if(token!==generation)throw Error('源码目录已切换');
+    const local=pending.filter(row=>!SF.remoteWorkspace?.owns(row.path));
+    for (let i=0;i<local.length;i+=512) await batch(local.slice(i,i+512),token);
     return rows;
   }
 

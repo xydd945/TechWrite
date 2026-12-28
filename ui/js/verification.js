@@ -61,6 +61,7 @@
     const s=flow.state();
     if(!s.ready)throw Error(s.error||'请先载入流程');
     const target=field('Make 目标',s.target,null,{placeholder:'显式目标名称'});
+    const background=s.remote?field('断线和退出后保留任务',s.background!==false,null,{type:'checkbox'}):null;
     const extra=field('其他变量，每行 NAME=value','',null,{rows:3,placeholder:'TEST=smoke_test\nSEED=123'});
     const hints=new Set([...s.defaults.keys(),...Object.keys(s.variables)]);
     const entries=new Map([...hints].map(k=>[k,field(k,s.variables[k]??'',null,{placeholder:s.defaults.get(k)||'由 Makefile 决定'})]));
@@ -78,7 +79,7 @@
     }
     const dlg=modal('运行配置',{text:(s.remote?s.remote.label:'本地')+' · '+s.directory+' · '+(s.file||'内置 Makefile'),apply:'应用参数',submit(){
       if(flow.state().variables!==s.variables)throw Error('流程已切换，请重新打开配置');
-      const vars=read();flow.pickTarget(target.value.trim(),true);flow.configure(vars);
+      const vars=read();flow.pickTarget(target.value.trim(),true);flow.configure(vars,background?.checked);
     }});
     function preview(){
       try{command.textContent=['make','-f',s.file||'-','--',target.value,...Object.entries(read()).map(([k,v])=>k+'='+v)].join(' ');}
@@ -86,6 +87,7 @@
     }
     dlg.body.append(label(target),...Array.from(entries.values(),x=>label(x)),label(extra),
       note('留空沿用配方默认值。仅填写非敏感的简单参数，参数将出现在本次会话的运行记录里。'),command);
+    if(background)dlg.body.append(label(background,'仅适用于 Linux。任务及日志保留在远端私有临时目录，重启或系统清理后可能失效。'));
     dlg.body.oninput=preview;preview();dlg.show(target);
   }
   // Directory listings are hints. Open only explicit, validated workspace
@@ -100,7 +102,7 @@
       const list=remote?await SF.api.sshListDir(remote.sessionId,where):await SF.api.listDir(SF.hdlFiles.native(where));
       const paths=[];
       for(const f of list){
-        if(f.is_dir||!data.path(f.name)||!data.kind(f.name))continue;
+        if(f.is_dir||f.isDir||!data.path(f.name)||!data.kind(f.name))continue;
         const file=(dir?dir+'/':'')+f.name;
         if(remote)result.set(file,f.mtime+':'+f.size);
         else paths.push(file);
@@ -127,6 +129,9 @@
     if(job.owner!==owner()||!data.path(issue.path))throw Error('源码不在当前工程');
     const path=pathOf(job,issue.path);
     if(job.remote){
+      if(SF.remoteWorkspace?.primary()?.sessionId===job.remote.sessionId){
+        return SF.appActions.openDocAtLine('remote://'+job.remote.sessionId+path,issue.row-1,{kind:'hdl',column:issue.column-1,width:1});
+      }
       const conn=remoteOf(job),doc=await SF.api.sshReadFile(conn.sessionId,path);
       if(job.owner!==owner())return;
       await SF.appActions.openRemoteDoc({...doc,sessionId:conn.sessionId,remotePath:path,mode:conn.mode,label:conn.label+':'+path,
@@ -162,9 +167,14 @@
   function repeat(job,item){
     const vars={...job.variables};
     const s=flow.state();
+    if(job.resumed&&!item)throw Error('恢复记录未保留运行参数，请核对当前配置再运行');
     const target=item?.target||job.target;
     if(item){vars.TEST=item.test;vars.SEED=item.seed;}
     if(!s.rules.some(r=>r.name===target)&&s.target!==target)throw Error('原目标已不可用，请检查当前配方');
+    if(job.resumed&&item){
+      if(s.remote?.sessionId!==job.remote?.sessionId||s.directory!==job.directory||s.file!==job.file)throw Error('请重新载入该任务使用的远端 Makefile');
+      return flow.run(target,{variables:vars,enqueue:true});
+    }
     return flow.run(target,{origin:job,variables:vars,enqueue:true});
   }
   function comparisonView(job){
@@ -182,7 +192,7 @@
     dialog.show();
   }
 
-  const stateText=job=>job.live?job.stage:job.status==='ok'?'通过':job.status==='cancelled'?'停止':job.status==='warning'?'警告':'失败';
+  const stateText=job=>job.live||job.detached?job.stage:job.status==='ok'?'通过':job.status==='cancelled'?'停止':job.status==='warning'?'警告':'失败';
   function paintResults(){
     if(!results)return;
     const records=history(),job=current(),oldTop=body.scrollTop;
@@ -384,6 +394,7 @@
     head.append(...buttons,icon('回归矩阵','outline',()=>openMatrix()),btn('运行配置','settings',handle(configure)));
     body=el('div','vf-results-body');
     body.onscroll=()=>{if(tab===2)follow=body.scrollTop+body.clientHeight>=body.scrollHeight-16};
+    head.append(icon('后台任务','terminal',()=>SF.remoteRuns.show()));
     node.append(head,body);paintResults();
   }});
   wb.define({id:matrixId,title:'回归矩阵',glyph:'outline',mount(node){
@@ -409,5 +420,5 @@
     if(active())SF.deskState.restoreNavigation();
   });
   document.addEventListener('DOMContentLoaded',()=>requestAnimationFrame(attach));
-  SF.verification={attach,snapshot,products,openSource,changed,update,showResults,openMatrix,toggle,configure,remoteFlow,commands};
+  SF.verification={attach,snapshot,products,openSource,changed,update,showJob:id=>{selected=id;mountKey=history()[0]?.id;showResults(2)},showResults,openMatrix,toggle,configure,remoteFlow,commands};
 })(window.SF);

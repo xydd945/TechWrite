@@ -12,6 +12,9 @@ window.SF.createWorkspace = function (options) {
   var onOpen = options.onOpen || function () {};
 
   var root = '';
+  // A projection changes only the tree. Native commands keep their local scope.
+  let provider=null;
+  const listDir=path=>provider?.owns(path)?provider.list(path):api.listDir(path);
   var activePath = '', cursor = '', activeDir = '';
   var generation = 0, revealSerial = 0, sequence=0;
   const host=treeEl.closest('[data-tree-scroll]') || treeEl.closest('.side-panel') || treeEl;
@@ -138,7 +141,11 @@ window.SF.createWorkspace = function (options) {
     const {item,depth,id,order,total}=node;
     const isDir=!!item.is_dir;
     row.id=id;
-    row.title=row.dataset.path=item.path;
+    row.dataset.path=item.path;
+    row.title=item.title||item.path;
+    row.draggable=!!(provider?.owns(item.path)&&!item.mount);
+    row.classList.toggle('ssh-root',!!item.mount);
+    if(item.mount)row.dataset.mount='1';else delete row.dataset.mount;
     row.dataset.dir=isDir?'1':'0';
     row.dataset.depth=String(depth);
     row.style.setProperty('--depth',String(depth));
@@ -154,7 +161,7 @@ window.SF.createWorkspace = function (options) {
       row.__icon=icon;
     }
     row.children[2].textContent=item.name;
-    row.children[3].hidden=isDir||!item.ext;
+    row.children[3].hidden=item.mount?false:isDir||!item.ext;
     row.children[3].textContent=isDir?'':item.ext||'';
     if (!isDir) row.removeAttribute('aria-expanded');
   }
@@ -350,7 +357,7 @@ window.SF.createWorkspace = function (options) {
       return pending.get(path);
     }
     const epoch=generation;
-    const task=api.listDir(node.item.path).then(entries=>{
+    const task=listDir(node.item.path).then(entries=>{
       if (epoch!==generation || byPath.get(path)!==node) return;
       node.items=children(entries,node);
     }).catch(err=>{
@@ -377,7 +384,7 @@ window.SF.createWorkspace = function (options) {
     if (!root) {resetRows();setHeader();return;}
     if (refresh) treeEl.setAttribute('aria-busy','true');
     try {
-      const entries=Array.isArray(prepared)?prepared:await api.listDir(root);
+      const entries=Array.isArray(prepared)?prepared:provider?await provider.entries():await api.listDir(root);
       if (epoch!==generation) return;
       top=children(entries,null);
       // Refresh in place. Publishing an incomplete short list first would
@@ -407,6 +414,7 @@ window.SF.createWorkspace = function (options) {
   }
 
   async function setRoot(path,prepared) {
+    provider=null;
     root=path || '';
     open.clear();
     activePath=activeDir=cursor='';
@@ -418,9 +426,12 @@ window.SF.createWorkspace = function (options) {
   async function reveal(path) {
     if (!root || !path) return;
     const serial=++revealSerial;
-    const prefix=identify(root).replace(/\/+$/,'')+'/';
+    const base=provider?.base(path)||root;
+    const prefix=identify(base).replace(/\/+$/,'')+'/';
     const key=identify(path);
     if (!key.startsWith(prefix) && (!windows(key) || !key.toLowerCase().startsWith(prefix.toLowerCase()))) return;
+    if(provider&&byPath.has(identify(base))&&!open.has(identify(base)))await expand(byPath.get(identify(base)),true);
+    if(serial!==revealSerial)return;
     select(path);
     if (!positions.has(key)) {
       const parts=key.slice(prefix.length).split('/');
@@ -452,8 +463,10 @@ window.SF.createWorkspace = function (options) {
   }
   function launch(node,preview=false) {
     if (!node) return;
+    if(provider)SF.remoteWorkspace.chosen(node.item.path,node.item.is_dir);
     if (node.item.is_dir) {expand(node);return;}
     const path=node.item.path;
+    if(provider?.owns(path)){provider.open(path,{preview});return;}
     if (!supported[SF.extname(path)] && !SF.codeStyle?.makefile(path)) {SF.toast('暂不支持该文件类型');return;}
     onOpen(path,{preview});
   }
@@ -512,6 +525,16 @@ window.SF.createWorkspace = function (options) {
   setHeader();
   return {
     setRoot,clear,refresh:loadRoot,reveal,setActive,setUnavailable,
+    async project(next){
+      provider=next;open.clear();activePath=cursor=activeDir='';host.scrollTop=0;
+      setHeader();
+      if(provider){
+        nameEl.textContent=provider.name;
+        pathEl.textContent=provider.path;pathEl.title=provider.title;
+        for(const item of provider.roots||[])open.add(identify(item));
+      }
+      await loadRoot();
+    },
     getRoot:()=>root,
     getActiveDir:()=>{
       if (!root || !activeDir) return root;

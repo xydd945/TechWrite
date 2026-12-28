@@ -16,8 +16,9 @@ window.SF.api = (function () {
   }
 
   function gitCommand(command,args) {
+    if(window.SF.remoteWorkspace?.primary())return window.SF.remoteWorkspace.git(command,args);
     const target=window.SF.git?.target?.();
-    if(!target) return Promise.reject(new Error('请先刷新 Git 面板'));
+    if(!target||target.remoteId) return Promise.reject(new Error('请先刷新 Git 面板'));
     return invoke(command,{...args,target});
   }
 
@@ -113,7 +114,7 @@ window.SF.api = (function () {
     openPath: function (path) { return invoke('open_path', { path: path }); },
     pickFolder: function () { return invoke('pick_folder'); },
     pickImage: function () { return invoke('pick_image'); },
-    gitRepoInfo: function () { return invoke('git_repo_info'); },
+    gitRepoInfo: function () { return window.SF.remoteWorkspace?.primary()?window.SF.remoteWorkspace.git('git_repo_info'):invoke('git_repo_info'); },
     gitStatus: function () { return gitCommand('git_status'); },
     gitStage: function (paths, staged) { return gitCommand('git_stage', { paths: paths, staged: staged }); },
     gitCommit: function (files, message, name, email) {

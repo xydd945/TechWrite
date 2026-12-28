@@ -118,6 +118,12 @@
     $('top').hidden=true;loose={root,files:[]};
     SF.hdlDesign.invalidate();$('scan-state').textContent='正在扫描…';changed();
     try{
+      const remote=SF.remoteWorkspace?.primary();
+      if(remote){
+        const files=await SF.remoteWorkspace.scan();
+        if(root!==workspace()||ticket!==generation||remote!==SF.remoteWorkspace.primary())return;
+        loose={root,files,remote};$('scan-state').textContent=files.length?'正在分析远端 '+files.length+' 个文件':'未发现远端 HDL 源码';SF.hdl.show('design');return;
+      }
       const snapshot=await SF.api.workspaceSnapshot();
       if(root!==workspace()||ticket!==generation)return;
       const files=snapshot.files.filter(f=>/\.svh?$/i.test(f.path)).map(f=>{
@@ -201,9 +207,9 @@
   function variablesOf(parts){
     return SF.verificationData?.defaults([...parts.values()].join('\n'))||new Map();
   }
-  function configure(values){
+  function configure(values,background=true){
     if(!flow||buildId||pending)throw Error('请先等待流程就绪');
-    flow.variables=SF.verificationData.parameters(values);changed();
+    flow.variables=SF.verificationData.parameters(values);flow.background=background;changed();
   }
   async function loadRemote(remote,path,preferred){
     if(buildId)throw Error('请等待当前构建结束');
@@ -218,7 +224,7 @@
       const plan=await task;
       if(!plan||ticket!==revision||owner!==workspace())return false;
       const target=plan.rules.some(r=>r.name===preferred)?preferred:plan.rules[0]?.name||'';
-      flow={...plan,owner,target,directory,file,builtin:false,remote:conn,available:[file],config:{make:'make',files:[file]},defaults:variablesOf(plan.parts),variables:{}};
+      flow={...plan,owner,target,directory,file,builtin:false,background:true,remote:conn,available:[file],config:{make:'make',files:[file]},defaults:variablesOf(plan.parts),variables:{}};
       stale=false;loadError='';report('已载入远端流程 · '+conn.label);return true;
     }finally{if(pending===task){pending=null;changed()}}
   }
@@ -270,6 +276,7 @@
     return apply(flow?flow.builtin?'':makePath(flow.directory,flow.file):prior.file?makePath(workspace(),prior.file):'',prior.target);
   }
   async function load(path,preferred){
+    if(SF.remoteWorkspace?.owns(path)){const {m,p}=SF.remoteWorkspace.resolve(path);return loadRemote(m,p,preferred)}
     if(!path||!isMakefile(path))throw Error('请选择 Makefile、GNUmakefile、Makefile.*、.mk 或 .mak');
     if(!inside(path)){
       const dir=norm(path).slice(0,norm(path).lastIndexOf('/'));
@@ -353,6 +360,10 @@
     if(!validTarget(target))throw Error('请输入单个有效目标名称');
     if(!active.config.make)throw Error('未检测到 GNU Make，请配置工具链');
     const {file,directory,builtin,remote}=active;
+    const location=SF.remoteWorkspace?.primary();
+    if(location&&(!remote||location.sessionId!==remote.sessionId||!inside(directory,location.root)&&directory!==location.root))throw Error('请在当前远端文件夹中选择 Makefile，或切回本地工作区');
+    const background=!!remote&&active.background!==false;
+    if(remote&&SF.remoteRuns?.busy(remote,directory))throw Error('该目录中已有恢复的任务，请等待结束或停止后再运行');
     if(origin&&(origin.owner!==owner||origin.directory!==directory||origin.file!==file||origin.remote?.sessionId!==remote?.sessionId||origin.plan!==active))
       throw Error('流程已切换或重新载入，请核对当前参数后再运行');
     variables=SF.verificationData?.parameters(variables||active.variables)||{};
@@ -374,7 +385,7 @@
     }
     const command='make -f '+(builtin?'-':JSON.stringify(file))+' -- '+target+
       Object.entries(variables).map(([k,v])=>' '+k+'='+v).join('');
-    const notice=remote?'远端 Linux · bash 登录环境 · 独占执行':(builtin||policy.parallel?'允许跨工程并行':'独占执行')+(policy.resources.length?' · '+policy.resources.join('、'):'');
+    const notice=remote?'远端 Linux · '+(background?'断线后保留，私有日志写入 /tmp，可重连查看':'跟随连接 · 断开时请求终止')+' · 独占执行':(builtin||policy.parallel?'允许跨工程并行':'独占执行')+(policy.resources.length?' · '+policy.resources.join('、'):'');
     if(!await reviewBuild({target,directory:remote?remote.label+' · '+directory:directory,command,notice,builtin}))return false;
     const latestPolicy=policyFor(active,target);
     if(stale||policy.parallel!==latestPolicy.parallel||JSON.stringify(policy.resources)!==JSON.stringify(latestPolicy.resources))
@@ -383,7 +394,7 @@
     if(!buildId)setTarget(target,true);
     const id=buildId=crypto.randomUUID(),log=new window.__TAURI__.core.Channel();
     const parsed=SF.verificationData?.stream();
-    const job={owner,id,target,directory,file,command,variables,remote,plan:active,started:Date.now(),cases:parsed?.cases||[],artifacts:[],live:true,stage:'正在执行',text:command+'\n',issues:[],listeners:new Set()};
+    const job={owner,id,target,directory,file,command,variables,remote,background,plan:active,started:Date.now(),cases:parsed?.cases||[],artifacts:[],live:true,stage:'正在执行',text:command+'\n',issues:[],listeners:new Set()};
     records.set(id,job);currentLog=id;
     const begin=performance.now();
     $('issues').replaceChildren();
@@ -401,6 +412,7 @@
       const status=new window.__TAURI__.core.Channel();
       status.onmessage=stage=>{
         if(!job.live)return;
+        if(stage==='DW_RUN_STARTED'){SF.remoteRuns?.track(job);stage='后台运行中';}
         job.stage=stage;task?.update({stage:target+' · '+stage});paint(job);
         if(job.owner===workspace()&&currentLog===id)report(target+' · '+stage,'running');
       };
@@ -409,7 +421,7 @@
       if(job.cancelled)throw Error('已停止');
       const before=await SF.verification?.snapshot(job);
       if(job.cancelled||owner!==workspace())throw Error('已停止');
-      code=remote?await invoke('hdl_remote_run',{directory,file,target,id,log,sessionId:remote.sessionId,variables,expected,status}):
+      code=remote?await invoke('hdl_remote_run',{directory,file,target,id,log,sessionId:remote.sessionId,variables,expected,status,background}):
         await invoke('hdl_run',{directory:SF.hdlFiles.native(directory),file,preset,target,id,log,policy,status,variables});
       const summary=parsed?.finish();
       job.exitCode=code;
@@ -420,14 +432,17 @@
       job.status=code||summary?.error?'error':vcsFatal?'warning':'ok';
       if(code||vcsFatal||summary?.error)task?.fail(job.stage);else task?.done();
     }catch(err){
-      if(task?.signal.aborted||String(err).includes('已停止')){
+      if(background&&String(err).includes('DW_RUN_DETACHED')){
+        job.detached=true;job.stage='SSH 已断开，等待恢复';job.status='waiting';
+        task?.invalidate(job.stage);SF.remoteRuns?.detached(job);
+      }else if(task?.signal.aborted||String(err).includes('已停止')){
         job.stage=remote?'已请求远端停止 · 请核对衍生进程':'已停止';job.status='cancelled';task?.invalidate(job.stage);
       }else{
         job.stage=String(err?.message||err);job.status='error';task?.fail(err);
         if(owner===workspace())throw err;
       }
     }finally{
-      job.live=false;job.duration=((performance.now()-begin)/1000).toFixed(2);
+      job.live=false;if(background&&!job.detached)SF.remoteRuns?.completed(job);job.duration=((performance.now()-begin)/1000).toFixed(2);
       if(job.frame)cancelAnimationFrame(job.frame);
       if(buildId===id)buildId=[...records.values()].reverse().find(j=>j.owner===workspace()&&j.live)?.id||'';
       paint(job);
@@ -523,7 +538,9 @@
   }
   function stop(id=buildId){
     if(typeof id!=='string')id=buildId;
-    if(records.get(id)?.live){
+    const active=records.get(id);
+    if(active?.resumed)return SF.remoteRuns.stop(active);
+    if(active?.live){
       records.get(id).cancelled=true;return invoke('hdl_stop',{id});
     }
   }
@@ -544,8 +561,9 @@
       paint(latest);renderIssues(latest,$('issues'));report(latest.target+' · '+latest.stage,latest.status);
     }
   });
+  document.addEventListener('sf:workspace-location',()=>{generation++;if(loose){loose=null;$('top').hidden=$('scan-state').hidden=true;document.getElementById('hdl-panel')?.classList.remove('flow-loose');}changed()});
   function saved(path){if(path&&flow?.paths.has(norm(path))){stale=true;changed();}}
-  SF.hdlWorkflow={configure,loadRemote,renderIssues,configureQueue,taskItems,tasks:()=>[...records.values()],reset,selected,mode,scan,roots,selectBuild:folder,top:()=>selected()?top():null,recipes,template,
+  SF.hdlWorkflow={adopt:job=>{records.set(job.id,job);changed();},changed,local:()=>{if(buildId)return;flow=null;loadError='';return ensure()},diagnostics,configure,loadRemote,renderIssues,configureQueue,taskItems,tasks:()=>[...records.values()],reset,selected,mode,scan,roots,selectBuild:folder,top:()=>selected()?top():null,recipes,template,
     state,ensure,load,folder,create,refresh,run,stop,preview,stored,isMakefile,saved,
     builtin:async()=>{const ok=await apply('','lint',true);if(ok)report('');return ok;},
     pickTarget:setTarget};

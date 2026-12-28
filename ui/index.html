@@ -61,6 +61,7 @@
   <link rel="stylesheet" href="css/wave-deck.css">
   <link rel="stylesheet" href="css/project-deck.css">
   <link rel="stylesheet" href="css/verification.css">
+  <link rel="stylesheet" href="css/remote-workspace.css">
   <link rel="stylesheet" href="css/devices.css">
   <link rel="stylesheet" href="css/tasks.css">
   <link rel="stylesheet" href="css/content-desk.css">
@@ -142,6 +143,7 @@
           <span id="ws-name">工作区</span>
           <small id="ws-path">—</small>
         </div>
+        <button id="ws-host" type="button" title="打开本地或远端工作区" aria-label="工作区位置">⇄</button>
         <button id="btn-refresh" type="button" title="刷新文件树">⟳</button>
       </div>
       <div class="files-list" data-tree-scroll>
@@ -543,6 +545,7 @@
             <div class="rm-location">
               <button id="remote-back" class="rm-icon-btn" type="button" data-rm-icon="left" title="后退 (Alt+←)" aria-label="后退" disabled></button>
               <button id="remote-next" class="rm-icon-btn" type="button" data-rm-icon="arrow" title="前进 (Alt+→)" aria-label="前进" disabled></button>
+              <button id="remote-workspace-open" class="rm-icon-btn" type="button" data-rm-icon="folder" title="在文件侧栏打开当前目录" aria-label="在文件侧栏打开当前目录"></button>
               <button id="remote-up" class="rm-icon-btn" type="button" data-rm-icon="parent" title="上一级目录 (Alt+↑)" aria-label="上一级目录"></button>
               <div id="remote-address">
                 <nav id="remote-trail" aria-label="当前位置"></nav>
@@ -2689,6 +2692,10 @@
     <div class="rm-choices">
       <label class="rm-check"><input type="checkbox" id="remote-save-profile" checked>保存连接配置</label>
       <label class="rm-check"><input type="checkbox" id="remote-remember">记住密码或口令</label>
+      <label class="rm-field">工作区服务<select id="remote-lifetime">
+        <option value="temporary">临时运行 · Linux，启动后移除服务文件</option>
+        <option value="reuse">按版本复用 · 保留在远端用户目录</option>
+      </select></label>
       <label class="rm-check"><input type="checkbox" id="remote-shell" checked>连接后打开终端</label>
       <label class="rm-check" title="请仅在可信主机的连接选项中开启 X11 转发，远端应用可访问本地显示"><input type="checkbox" id="remote-use-x11" checked>启用 X11 转发</label>
     </div>
@@ -2955,6 +2962,8 @@
   <script src="js/wave-deck.js"></script>
   <script src="js/project-deck.js"></script>
   <script src="js/verification.js"></script>
+  <script src="js/remote-workspace.js"></script>
+  <script src="js/remote-runs.js"></script>
   <script src="js/desk-nav.js"></script>
   <script src="js/desk-wave.js"></script>
   <script src="js/desk-pair.js"></script>

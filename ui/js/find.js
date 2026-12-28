@@ -1162,6 +1162,17 @@ window.SF.workspaceSearch = (function () {
     var q = query == null ? '' : String(query);
     var trimmed = q.trim();
     if (!trimmed) return emptyResult();
+    if(SF.remoteWorkspace?.primary()||SF.remoteWorkspace?.mixed()){
+      try{
+        const data=await SF.remoteWorkspace.search(q,options);
+        if(SF.remoteWorkspace.mixed()&&SF.workspaceIndex&&window.Worker){
+          const extra=await SF.workspaceIndex.search(q,options);
+          data.files.push(...(extra.files||[]));data.total+=extra.total||0;
+          data.truncated||=!!extra.truncated;data.skippedFiles+=extra.skippedFiles||0;data.filesScanned+=extra.filesScanned||0;
+        }
+        return data;
+      }catch(e){return emptyResult({error:String(e?.message||e)})}
+    }
     if (SF.workspaceIndex && SF.api && SF.api.workspaceSnapshot && window.Worker) {
       try { return await SF.workspaceIndex.search(q,options); }
       catch (err) { return emptyResult({error:err.name==='AbortError'?'':String(err.message||err),cancelled:err.name==='AbortError'}); }

@@ -1006,10 +1006,12 @@ async fn probe_platform(conn: &ssh::SshConn) -> Result<PlatformInfo, String> {
     detect_platform(windows.as_ref(), uname.as_ref())
 }
 
+fn temporary_cleanup(generated_path: &str) -> String {
+    let folder = generated_path.trim_end_matches("/digwriter-server");
+    format!("rm -f -- {generated_path} && rmdir -- {folder}")
+}
+
 /// 上传并启动远端 server，校验 hello，返回可用的 RPC 客户端。
-///
-/// `app` 为 `None` 时只查开发目录/构建产物里的 server 二进制（E2E 测试路径）；
-/// `term_sink` 用于把 `term/data`、`term/exit` 通知转发出去（测试里可换成 channel）。
 async fn bootstrap(
     app: Option<&AppHandle>,
     conn: &ssh::SshConn,
@@ -1019,6 +1021,7 @@ async fn bootstrap(
     on_close: Arc<dyn Fn(String) + Send + Sync>,
     x11_tunnel_port: Option<u32>,
     x11_forward: bool,
+    temporary: bool,
 ) -> Result<Bootstrap, String> {
     let platform = probe_platform(conn).await?;
 
@@ -1027,20 +1030,31 @@ async fn bootstrap(
         .await
         .map_err(|err| format!("读取本机 server 二进制失败（{}）：{err}", local.display()))?;
 
-    let install_dir = server_install_dir(home, SERVER_VERSION);
-    let base_dir = remote_join(home, &[".digwriter-server"]);
-    conn.ensure_dir(&base_dir).await?;
-    conn.ensure_dir(&install_dir).await?;
-
-    let remote_path = server_remote_path(home, &platform.platform)?;
+    let remote_path = if temporary {
+        if platform.platform!="linux" {return Err("临时工作区服务需要 Linux，已保留 SFTP".into())}
+        let dir=format!("/tmp/digwriter-agent-{}",uuid::Uuid::new_v4().simple());
+        let create=conn.exec_capture(&format!("umask 077; mkdir -m 700 -- {dir}")).await?;
+        if create.code!=0{return Err("无法创建临时工作区服务目录".into())}
+        format!("{dir}/digwriter-server")
+    }else{
+        let install_dir = server_install_dir(home, SERVER_VERSION);
+        let base_dir = remote_join(home, &[".digwriter-server"]);
+        conn.ensure_dir(&base_dir).await?;
+        conn.ensure_dir(&install_dir).await?;
+        server_remote_path(home, &platform.platform)?
+    };
     server_start_command(&remote_path, None)?;
-    conn.write_bytes(&remote_path, &bytes).await?;
+    if let Err(e)=conn.write_bytes(&remote_path,&bytes).await{
+        if temporary {let _=conn.exec_capture(&temporary_cleanup(&remote_path)).await;}
+        return Err(e)
+    }
     if platform.platform != "windows" {
         // 设计契约 §5.3：Unix 置 0o755；SFTP 不支持时回退 exec chmod。
-        if conn.set_permissions(&remote_path, 0o755).await.is_err() {
+        if conn.set_permissions(&remote_path, if temporary{0o700}else{0o755}).await.is_err() {
             let command = format!("chmod +x \"{remote_path}\"");
             let capture = conn.exec_capture(&command).await?;
             if capture.code != 0 {
+                if temporary {let _=conn.exec_capture(&temporary_cleanup(&remote_path)).await;}
                 return Err(format!(
                     "远端 server 无法设为可执行（chmod 退出码 {}）：{}",
                     capture.code,
@@ -1061,7 +1075,12 @@ async fn bootstrap(
                 port.saturating_sub(crate::xserver::X_PORT as u32)
             )
         });
-    let command = server_start_command(&remote_path, tunnel_display.as_deref())?;
+    // Open the private executable first and unlink the directory before
+    // starting the RPC loop. No service binary is left behind on disconnect.
+    let command = if temporary {
+        let run=server_start_command("/proc/self/fd/9",tunnel_display.as_deref())?;
+        format!("exec 9< {remote_path} && {} && exec {run}",temporary_cleanup(&remote_path))
+    }else{server_start_command(&remote_path, tunnel_display.as_deref())?};
     // 两套机制并存只会让 DISPLAY 出现两个候选值，所以隧道成功就不再发 x11-req。
     let (channel, x11) = conn
         .open_exec_channel_x11(&command, x11_forward && tunnel_display.is_none())
@@ -1244,6 +1263,7 @@ pub async fn remote_connect(
         on_close,
         x11_tunnel_port,
         x11_forward,
+        request.policy.temporary_server,
     )
     .await
     {
@@ -2936,6 +2956,7 @@ mod tests {
             Some(term_sink),
             Arc::new(|_reason| {}),
             None,
+            false,
             false,
         )
         .await

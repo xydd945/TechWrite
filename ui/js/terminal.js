@@ -1301,6 +1301,11 @@ window.SF.terminal = (function () {
     }
     state.lastKind = 'remote';
     watchSshCommand(entry);
+    const where=options.cwd||SF.remoteWorkspace?.terminalCwd(session.sessionId);
+    if(where&&where.startsWith('/')&&!/[\0\r\n]/.test(where)){
+      const quoted="'"+where.replaceAll("'","'\\''")+"'";
+      await api.remoteTermWrite(session.sessionId,entry.termId,encodeText(' cd -- '+quoted+'\r')).catch(e=>toast('切换远端目录失败：'+errMsg(e)));
+    }
     selectPane(uid);
     renderTabs();
     activate(uid);
@@ -1313,7 +1318,9 @@ window.SF.terminal = (function () {
      远程只在「上次是远程且当前连接可用」时才沿用，避免无连接时被 toast 拦住。 */
   async function openTerminal() {
     var session = sessionOf();
-    if (state.lastKind === 'remote' && session) return openRemote();
+    const id=SF.remoteWorkspace?.primary()?.sessionId;
+    if(id)return openRemote(id);
+    if (state.lastKind === 'remote' && session&&!SF.remoteWorkspace?.explicitLocal()) return openRemote();
     return openLocal(state.localShell);
   }
 

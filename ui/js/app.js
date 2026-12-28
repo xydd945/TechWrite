@@ -1446,6 +1446,8 @@
       pathEl: document.getElementById('ws-path'),
       onOpen: openFile
     });
+    if(SF.remoteWorkspace)SF.remoteWorkspace.bind(workspace);
+    else document.addEventListener('DOMContentLoaded',()=>SF.remoteWorkspace?.bind(workspace),{once:true});
     kbMap = SF.nodegraph.init({
       panelVisible: () => panelVisible('kb'),
       canvas: document.getElementById('kb-canvas'),
@@ -2712,7 +2714,9 @@
       : (current.temp ? ('临时 · ' + (current.fileName || current.title)) : displayPath(current.path));
     docPath.title = current.remote ? current.remote.label : (current.temp ? (current.fileName || current.title) : cleanPath(current.path));
     setCurrentDocTitle();
+    if(current.remote)SF.remoteWorkspace?.reveal(current.remote);
     if (!current.temp && !current.remote) {
+      SF.remoteWorkspace?.chosen(current.path);
       workspace.reveal(current.path);
       SF.sessions?.opened(tab);
     }
@@ -2882,6 +2886,7 @@
   }
   async function openFile(path,options) {
     if (workspaceChanging) return false;
+    if(SF.remoteWorkspace?.owns(path))return SF.remoteWorkspace.open(path,options);
     if (!api.available) { SF.toast('请通过桌面端打开文件'); return; }
     if (!path) return;
     if(/\.fsdb$/i.test(path)&&SF.traceAdapter){SF.traceAdapter.convert(path);return true;}
@@ -2975,17 +2980,18 @@
         existing.md=existing.savedMd=info.content??'';
       }
       await activateTab(existing.path);
-      return;
+      return true;
     }
     const fullPath = 'remote://' + info.sessionId + info.remotePath;
     if ((dirty || current.pendingSave) && !await flushBeforeLeave()) return false;
     captureCurrent();
     if (current.path && !current.temp && !current.remote) saveAnnotations();
     var remoteKind = kindOf(info.remotePath);
-    if (!['html','md','code','pdf'].includes(remoteKind)) remoteKind = 'code';
+    if (!['html','md','code','pdf','image'].includes(remoteKind)) remoteKind = 'code';
     var tab = {
       path: fullPath,
-      title: remoteKind==='html'?SF.basename(info.remotePath):titleFromMarkdown(info.content, info.remotePath),
+      blobUrl:info.blob?URL.createObjectURL(info.blob):null,
+      title: ['html','pdf','image','code'].includes(remoteKind)?SF.basename(info.remotePath):titleFromMarkdown(info.content, info.remotePath),
       kind: remoteKind,
       md: info.content??'',
       savedMd: info.content??'',
@@ -3003,9 +3009,11 @@
     tabs.push(tab);
     revealEditor();
     await showTab(tab);
+    return true;
   }
 
   function remoteOffline(sessionId) {
+    SF.remoteWorkspace?.offline(sessionId);
     for(const tab of tabs) if(tab.remote?.sessionId===sessionId)tab.remote.offline=true;
     if(current.remote?.sessionId===sessionId)current.remote.offline=true;
     renderTabs();
@@ -3038,6 +3046,7 @@
       tabs.splice(index, 1);
       if (tab.path === current.path) removedCurrent = true;
       if (SF.viewerPersist) SF.viewerPersist.drop(tab);
+      if(tab.blobUrl)URL.revokeObjectURL(tab.blobUrl);
     });
     if (removedCurrent) {
       dirty = false;
@@ -3509,7 +3518,7 @@
 
   var workspaceChanging = false;
   var workspaceTask = null;
-  function chooseFolder() { return switchWorkspace(); }
+  function chooseFolder() { return SF.remoteWorkspace?.primary()?SF.remoteWorkspace.browse():switchWorkspace(); }
   function switchWorkspace(target) {
     if (workspaceTask) return workspaceTask;
     if (workspaceChanging) return Promise.resolve(false);
@@ -3706,6 +3715,7 @@
     }
   }
   async function newFile(dirOverride) {
+    if(typeof dirOverride!=='string'&&SF.remoteWorkspace?.primary())return SF.remoteWorkspace.create();
     if (!api.available) { SF.toast('请通过桌面端新建文件'); return; }
     var root = workspace.getRoot();
     if (!root) {
@@ -3824,6 +3834,7 @@
         openTempFiles(files);
         return;
       }
+      if(SF.remoteWorkspace?.primary()&&event.target.closest?.('#files-panel')){SF.remoteWorkspace.drop(files,event.target);return;}
       importDroppedFiles(files);
     });
     document.addEventListener('paste', function (event) {
@@ -3831,6 +3842,7 @@
       if (!files.length) return;
       if (isEditorDropTarget(event.target)) return;
       event.preventDefault();
+      if(SF.remoteWorkspace?.primary()&&event.target.closest?.('#files-panel')){SF.remoteWorkspace.drop(files,event.target);return;}
       importDroppedFiles(files);
     });
     window.addEventListener('blur', hideOverlay);
@@ -4164,6 +4176,10 @@
       }
       if (tab) tab.title = owner.title;
       markSaved();
+      if(code&&owner.remote){
+        SF.hdlWorkflow?.saved(owner.remote.path);SF.hdlDesign?.dirty?.();
+        document.dispatchEvent(new CustomEvent('sf:source-committed',{detail:{path}}));
+      }
       if (code && !owner.remote) document.dispatchEvent(new CustomEvent('sf:source-saved',{detail:{path}}));
       if (SF.localDrafts && !owner.remote) SF.localDrafts.remove(owner);
       if (!code && !owner.remote) {
@@ -14507,6 +14523,8 @@
   }
 
   function ctxFileTreeGroups(target) {
+    const remote=SF.remoteWorkspace?.context(target,ctxItem,ctxGroup);
+    if(remote)return remote;
     var groups = [];
     var hdlGroup = ctxHdlGroup(target);
     if (hdlGroup) groups.push(hdlGroup);
@@ -17736,6 +17754,14 @@
     },
     revealPanel: revealPanel,
     openRemoteDoc: openRemoteDoc,
+    liveRemoteTab:(session,path)=>tabs.find(t=>t.remote?.sessionId===session&&t.remote.path===path),
+    remoteBusy:(session,path)=>tabs.some(t=>t.remote?.sessionId===session&&(t.remote.path===path||t.remote.path.startsWith(path+'/'))),
+    remoteOverlay:(session,path)=>{
+      const t=tabs.find(t=>t.remote?.sessionId===session&&t.remote.path===path);
+      if(!t)return null;
+      if(t.path===current.path&&dirty)return isCodeDoc()?codeSource.value:markdownNow();
+      return t.dirty?t.md:null;
+    },
     closeRemoteSession: closeRemoteSession,
     remoteOffline, restoreRemoteSession,
     getWorkspaceRoot: function () { return workspace.getRoot(); },
@@ -17794,6 +17820,7 @@
     openDocAtLine: async function (path, line, match) {
       captureNavLocation();
       await openFile(path);
+      path=SF.remoteWorkspace?.tabPath(path)||path;
       if (current.path !== path) return false;
       if (match && match.kind === 'file') return true;
       if (current.kind === 'pdf') {

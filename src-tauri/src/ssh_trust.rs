@@ -12,6 +12,7 @@ pub struct Policy {
     pub remember: bool,
     pub x11: bool,
     pub sftp_only: bool,
+    pub temporary_server: bool,
 }
 
 #[derive(Serialize)]

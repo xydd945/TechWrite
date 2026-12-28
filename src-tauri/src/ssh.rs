@@ -18,6 +18,8 @@ use std::sync::atomic::{AtomicU32, AtomicU16, Ordering};
 use zeroize::{Zeroize, Zeroizing};
 #[path = "ssh_trust.rs"]
 pub(crate) mod trust;
+#[path = "ssh_workspace.rs"]
+pub(crate) mod workspace;
 #[cfg(test)]
 #[path="ssh_lab.rs"]
 pub(crate) mod lab;
@@ -576,6 +578,8 @@ pub struct SshProfile {
     pub x11_explicit: bool,
     #[serde(default)]
     pub sftp_only: bool,
+    #[serde(default)]
+    pub temporary_server: bool,
     #[serde(default="default_open_shell")]
     pub open_shell: bool,
 }
@@ -1542,7 +1546,7 @@ mod tests {
             user: "u".to_string(),
             auth: "key".to_string(),
             key_path: "C:/k".to_string(),
-            x11:false,x11_explicit:true,sftp_only:false,open_shell:true,
+            x11:false,x11_explicit:true,sftp_only:false,temporary_server:false,open_shell:true,
         };
         let text = serde_json::to_string(&profile).expect("serialize");
         assert!(text.contains("\"keyPath\""));

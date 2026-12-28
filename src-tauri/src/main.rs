@@ -2599,9 +2599,13 @@ fn main() {
             return;
         }
     }
-    migrate_legacy_app_dirs();
+    let intent = ssh::workspace::take_intent();
+    let separate = intent.is_some();
+    if !separate {
+        migrate_legacy_app_dirs();
+    }
     #[cfg(windows)]
-    if single_instance::ensure_single_instance() {
+    if !separate && single_instance::ensure_single_instance() {
         return;
     }
     std::panic::set_hook(Box::new(|info| {
@@ -2611,23 +2615,32 @@ fn main() {
     log_line("start");
     let cwd = default_workspace();
     migrate_workspace_metadata(&cwd);
-    let result = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let builder = tauri::Builder::default();
+    let builder = if separate { builder } else {
+        builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             log_line("second instance callback");
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.show();
                 let _ = window.set_focus();
             }
         }))
+    };
+    let suffix = intent.as_ref().map(|i| {
+        use sha2::{Digest, Sha256};
+        let id=Sha256::digest(format!("{}@{}:{}\n{}",i.profile.user,i.profile.host,i.profile.port,i.directory).as_bytes());
+        format!("webview-workspace-{:x}",id)
+    });
+    let result = builder
+        .manage(ssh::workspace::PendingWindow(Mutex::new(intent)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .setup(|app| {
+        .setup(move |app| {
             log_line("setup: creating window");
             let mut candidates: Vec<PathBuf> = Vec::new();
             match app.path().app_local_data_dir() {
                 Ok(dir) => {
                     log_line(&format!("app local data dir: {}", dir.display()));
-                    candidates.push(dir.join("webview-data"));
+                    candidates.push(dir.join(suffix.as_deref().unwrap_or("webview-data")));
                 }
                 Err(err) => log_line(&format!("app_local_data_dir error: {err}")),
             }
@@ -2824,6 +2837,12 @@ fn main() {
             file_import::append_file_import,
             file_import::finish_file_import,
             file_import::abort_file_import,
+            ssh::workspace::open_workspace_window,
+            ssh::workspace::workspace_intent,
+            ssh::workspace::ssh_workspace_edit,
+            ssh::workspace::ssh_workspace_range,
+            ssh::workspace::ssh_workspace_job,
+            ssh::workspace::ssh_workspace_query,
             ssh::ssh_profile_list,
             ssh::ssh_profile_save,
             ssh::ssh_profile_delete,

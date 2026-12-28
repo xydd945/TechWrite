@@ -34,10 +34,10 @@ window.SF.git = (function () {
   function limited(){return nested() && !parentAllowed;}
   function target(){
     if(!state.info?.isRepo)return null;
-    return {root:state.info.root,workspace:state.info.workspace||'',includeParent:parentAllowed};
+    return {root:state.info.root,workspace:state.info.workspace||'',includeParent:parentAllowed,...(state.info.remoteId?{remoteId:state.info.remoteId}:{})};
   }
   function identity(info){
-    return info?.isRepo ? JSON.stringify([info.root,info.workspace||'']) : '';
+    return info?.isRepo ? JSON.stringify([info.remoteId||'',info.root,info.workspace||'']) : '';
   }
   function rememberMessage(){
     var value=$('git-message')?.value;
@@ -724,6 +724,7 @@ window.SF.git = (function () {
   }
 
   async function autoPullIfNeeded() {
+    if(SF.remoteWorkspace?.primary())return;
     var context=epoch;
     if (!autoPullEnabled() || state.autoPulled || state.busy || limited()) return;
     var info = state.info;

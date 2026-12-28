@@ -772,6 +772,7 @@ window.SF.remote = (function () {
     $('remote-key-pick').onclick=pickKeyFile;
     $('remote-auth-kind').onchange=syncAuthFields;
     $('remote-sftp-only').onchange=$('remote-agent').onchange=$('remote-use-x11').onchange=syncMode;
+    $('remote-lifetime').onchange=syncMode;
     $('remote-save-profile').onchange=()=>{$('remote-save-only').hidden=!$('remote-save-profile').checked;};
     $('remote-dialog').oninput=event=>{
       event.target.removeAttribute('aria-invalid');
@@ -861,6 +862,7 @@ window.SF.remote = (function () {
     $('remote-save-profile').checked=true;
     $('remote-save-only').hidden=false;
     $('remote-remember').checked=false;
+    $('remote-lifetime').value=profile&&!profile.temporaryServer?'reuse':'temporary';
     $('remote-agent').checked=!profile?.sftpOnly;
     $('remote-sftp-only').checked=!!profile?.sftpOnly;
     $('remote-use-x11').checked=profile?.x11!==false;
@@ -872,7 +874,8 @@ window.SF.remote = (function () {
   }
   function syncMode(){
     const limited=$('remote-sftp-only').checked,x11=$('remote-use-x11');
-    const scope=limited?'SSH / SFTP 不部署工作区服务。':'工作区模式会在远端用户目录部署 digwriter-server。';
+    $('remote-lifetime').disabled=limited;
+    const scope=limited?'SSH / SFTP 不部署工作区服务。':$('remote-lifetime').value==='temporary'?'在远端 Linux 临时目录启动 digwriter-server。':'工作区模式在用户目录按版本复用 digwriter-server。';
     $('remote-mode-note').textContent=scope+(x11.checked?'仅向可信主机开启 X11。远端图形程序可访问本机显示和输入。':'需要 Vivado 等图形程序时请勾选 X11。');
   }
   function syncAuthFields(){
@@ -901,7 +904,7 @@ window.SF.remote = (function () {
       host:$('remote-host').value,port:$('remote-port').value,user:$('remote-user').value,
       auth:$('remote-auth-kind').value,keyPath:$('remote-key').value,
       x11:$('remote-use-x11').checked,
-      sftpOnly:$('remote-sftp-only').checked,openShell:$('remote-shell').checked
+      temporaryServer:$('remote-lifetime').value==='temporary',sftpOnly:$('remote-sftp-only').checked,openShell:$('remote-shell').checked
     });
     if(!$('remote-port').value||!$('remote-port').validity.valid||!Number.isInteger(profile.port))
       return formError('remote-port','端口应为 1 至 65535 的整数。');
@@ -947,7 +950,7 @@ window.SF.remote = (function () {
     return {id:str(item.id),name:str(item.name),host:str(item.host).trim(),
       user:str(item.user).trim(),port:Number(item.port)||22,auth,
       keyPath:auth==='key'?str(item.keyPath).trim():'',
-      x11:item.x11!==false,sftpOnly:!!item.sftpOnly,openShell:item.openShell!==false};
+      temporaryServer:!!item.temporaryServer,x11:item.x11!==false,sftpOnly:!!item.sftpOnly,openShell:item.openShell!==false};
   }
 
   async function connectHistory(item) {
@@ -1012,7 +1015,7 @@ window.SF.remote = (function () {
       auth:profile.auth||'password',keyPath:profile.keyPath||'',
       password:opts.password||'',keyPassphrase:opts.passphrase||'',
       remember:!!opts.remember,useSaved:!!opts.useSaved,approvedHostKey:opts.approvedHostKey||'',
-      x11:!!profile.x11,sftpOnly:!!profile.sftpOnly
+      x11:!!profile.x11,sftpOnly:!!profile.sftpOnly,temporaryServer:!!profile.temporaryServer
     };
   }
 
@@ -1066,7 +1069,7 @@ window.SF.remote = (function () {
     const conn=id?sessions.get(id):state.conn;
     if(!conn)return {connected:false,sessionId:'',mode:'',label:''};
     return {connected:active(conn),sessionId:conn.sessionId,mode:conn.mode,host:conn.host,user:conn.user,name:conn.name,
-      label:conn.user+'@'+conn.host,status:conn.status,port:conn.port,fingerprint:conn.fingerprint,
+      label:conn.user+'@'+conn.host,status:conn.status,port:conn.port,fingerprint:conn.fingerprint,home:conn.home,cwd:conn.cwd,profile:profileOf(conn.profile),
       x11Default:!!conn.profile.x11,agentDisplay:conn.mode==='agent'&&conn.x11?.state==='ok'};
   }
 
@@ -1157,11 +1160,12 @@ window.SF.remote = (function () {
       render();
     }
     recordSshHistory({...profile,cwd:conn.cwd});
+    await SF.remoteWorkspace?.connected(sessionInfo(conn.sessionId),target?.sessionId,{foreground,automatic:opts.automatic});
     if(result.credentialWarning && foreground)showError('已连接，无法保存凭据 · '+result.credentialWarning);
     const shell=async()=>{
       let restored=0;
       if(target && SF.terminal?.restoreSession)restored=await SF.terminal.restoreSession(target.sessionId,conn.sessionId,mode);
-      if(!restored && (opts.openShell??profile.openShell) && active(conn) && foreground && state.conn===conn)await SF.terminal?.openRemote?.(conn.sessionId);
+      if(!restored && (opts.openShell??profile.openShell) && active(conn) && foreground && state.conn===conn)await SF.terminal?.openRemote?.(conn.sessionId,{cwd:SF.remoteWorkspace?.terminalCwd(conn.sessionId)||conn.cwd});
     };
     const results=await Promise.allSettled([files.loadDir(conn.cwd,conn),mode==='agent'?loadForwards(conn):null,shell()]);
     if(!active(conn))return;
@@ -1183,6 +1187,7 @@ window.SF.remote = (function () {
     if(attempt){attempt.cancelled=true;attempts.delete(routeKey(conn.profile));updateProgress();}
     files.release(conn);
     sessions.delete(conn.sessionId);
+    SF.remoteWorkspace?.disconnected(conn.sessionId);
     if(state.conn===conn)choose(Array.from(sessions.values()).at(-1));
     else render();
     const closing=SF.terminal?.closeSession?.(conn.sessionId);
@@ -1237,6 +1242,8 @@ window.SF.remote = (function () {
     sshHistory: sshHistory,
     forgetSshHistory: forgetSshHistory,
     connectHistory,
+    addProfile:()=>openProfileDialog(),
+    showSessions:()=>{SF.workbench.open('terminal');SF.workbench.open('remote');onShow();},
     connectProfile: connectProfile,
     uploadFiles: items=>files.upload(items),
     browsing:isBrowser,

@@ -293,6 +293,7 @@ pub async fn hdl_remote_run(
     session_id: String,
     variables: Option<BTreeMap<String, String>>,
     expected: BTreeMap<String, String>,
+    background: Option<bool>,
     log: Channel<String>,
     status: Channel<String>,
     ssh: State<'_, crate::ssh::SshState>,
@@ -310,7 +311,14 @@ pub async fn hdl_remote_run(
     };
     let conn = crate::ssh::conn_for(&ssh, &session_id).await?;
     let (_lease, mut cancel) = runs
-        .acquire(id, root.clone(), root, &policy, false, Some(status))
+        .acquire(
+            id.clone(),
+            root.clone(),
+            root,
+            &policy,
+            false,
+            Some(status.clone()),
+        )
         .await?;
     if !expected.contains_key(&file) {
         return Err("缺少远端流程快照".into());
@@ -331,6 +339,35 @@ pub async fn hdl_remote_run(
     if cancel.try_recv().is_ok() {
         return Err("已停止".into());
     }
+    if background.unwrap_or(false) {
+        use crate::ssh::workspace::{job_read, start_job};
+        start_job(&conn, &id, &cmd).await?;
+        let _ = status.send("DW_RUN_STARTED".into());
+        let mut offset = 0;
+        loop {
+            let data = job_read(&conn, &id, offset, "read")
+                .await
+                .map_err(|_| "DW_RUN_DETACHED".to_string())?;
+            offset = data.next;
+            if !data.data.is_empty() {
+                let _ = log.send(data.data);
+            }
+            if let Some(code) = data.code {
+                return Ok(code);
+            }
+            if data.more {
+                continue;
+            }
+            tokio::select! {
+               _=tokio::time::sleep(std::time::Duration::from_millis(850))=>(),
+               _=&mut cancel=>{
+                 job_read(&conn,&id,0,"stop").await.map_err(|_|"DW_RUN_DETACHED".to_string())?;
+                 return Err("已请求远端停止".into());
+               }
+            }
+        }
+    }
+    let cmd = crate::ssh::workspace::foreground(&cmd);
     let (mut channel, _) = conn.open_exec_channel_x11(&cmd, false).await?;
     let mut result = None;
     let mut bytes = Vec::new();

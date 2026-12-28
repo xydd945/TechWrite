@@ -94,6 +94,13 @@ window.SF.openSessions=function(session,host) {
         open:()=>host.activate(tab.path)
       }));
     } else entries=(session.current()?.recent||[]).map(fromFile);
+    if(page!=='roots'&&SF.remoteWorkspace?.primary()){
+      try{
+        const remote=await SF.remoteWorkspace.quick();
+        if(version!==token||!dialog.open)return;
+        entries=[...(page==='tabs'||SF.remoteWorkspace.mixed()?entries:[]),...remote];
+      }catch(e){if(version!==token||!dialog.open)return;SF.toast(String(e.message||e));}
+    }
     source=entries;
     for (const item of entries) item.query=(item.name+' '+item.detail+' '+item.kind).replace(/\\/g,'/').toLowerCase();
     filter();

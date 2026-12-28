@@ -117,7 +117,25 @@
   }
   async function find(rename=false,definition=false){
     const state=current(),id=++request;
-    if(!local(state))throw Error('打开本地工程源码后再查找');
+    if(state?.remote&&sv.test(state.path)&&SF.remoteWorkspace?.primary()){
+      if(rename)throw Error('远端跨文件重命名尚无原子回滚，当前只提供定义和引用定位');
+      const pos=position(state),m=SF.remoteWorkspace.primary();
+      const files=await SF.remoteWorkspace.scan();
+      const selected=files.find(f=>SF.remoteWorkspace.tabPath(f.path)===state.path);
+      if(!selected)throw Error('该文件不在当前远端目录中');
+      await SF.remoteWorkspace.sources(files);
+      if(id!==request||m!==SF.remoteWorkspace.primary()||state.path!==current()?.path)return;
+      const port=worker();
+      try{
+        await port.ask('build',files.map(f=>({path:f.path,text:f.text})));
+        const target=await port.ask('resolve',selected.path,pos.line,pos.column);
+        const data=await port.ask('collect',target);
+        if(id!==request||m!==SF.remoteWorkspace.primary()||state.path!==current()?.path)return;
+        if(definition)return goto(data.refs[0]);
+        return present({...data,root:state.root,rev:changed,changes:[],readOnly:true});
+      }finally{port.dispose()}
+    }
+    if(!local(state))throw Error('请打开工程源码后再查找');
     const pos=position(state);
     if(SF.languageTools?.linked(state.language)){
       const data=await SF.languageTools.references(state,pos,{rename,definition});
@@ -219,15 +237,15 @@
     if(!active)clearView();
     signal.addEventListener('abort',()=>{ui?.list.dispose();ui=null;active=null;reset();},{once:true});
   }
-  const can=()=>local(current());
+  const can=()=>local(current())||!!(current()?.remote&&sv.test(current().path)&&SF.remoteWorkspace?.primary());
   wb.define({id:panel,title:'工程符号',group:'nav',glyph:'search',mount,disposeOnClose:true,
     actions:()=>[
       {id:'symbols.lookup',label:'查找引用',hint:'Shift+F12',action:()=>find(),core:1,glyph:'search',disabled:!can(),reason:'请先打开本地源码'},
-      {id:'symbols.rename',label:'预览重命名',hint:'F2',action:()=>find(true),core:2,glyph:'editor',disabled:!can(),reason:'请先打开本地源码'},
+      {id:'symbols.rename',label:'预览重命名',hint:'F2',action:()=>find(true),core:2,glyph:'editor',disabled:!local(current()),reason:'请先打开本地源码'},
       {id:'symbols.undo',label:'撤销上次跨文件重命名',action:undo,glyph:'undo',disabled:saved?.root!==project(),reason:'当前工程没有可撤销的更改'}
     ]});
   wb.provide('editor',()=>current()?[
-    {id:'code.rename',label:'重命名符号…',hint:'F2',action:handle(()=>find(true)),disabled:!can()||(!sv.test(current().path)&&!SF.languageTools?.linked(current().language)),reason:'需要本地 HDL 源码或已连接的语言服务'},
+    {id:'code.rename',label:'重命名符号…',hint:'F2',action:handle(()=>find(true)),disabled:!local(current())||(!sv.test(current().path)&&!SF.languageTools?.linked(current().language)),reason:'需要本地 HDL 源码或已连接的语言服务'},
     {id:'code.definition',label:'转到定义',hint:'F12',action:handle(()=>find(false,true)),disabled:!can(),reason:'请先打开本地源码'}
   ]:[]);
   document.addEventListener('keydown',e=>{
@@ -237,7 +255,7 @@
     e.preventDefault();e.stopPropagation();
     const state=current();
     find(e.key==='F2',def).catch(err=>{
-      if(def&&state.path===current()?.path){
+      if(def&&!state.remote&&state.path===current()?.path){
         const name=state.value.slice(0,state.offset).match(/[\w$]*$/)[0]+state.value.slice(state.offset).match(/^[\w$]*/)[0];
         const d=SF.slang?.definition(name);
         if(d?.path&&d.line){handle(()=>goto({path:d.path,line:d.line-1,column:(d.col||1)-1,name}))();return;}
@@ -247,6 +265,7 @@
   },true);
   document.getElementById('code-source').addEventListener('input',()=>{++changed;});
   document.addEventListener('sf:workspace-changed',()=>{++request;++changed;saved=null;clearView();});
+  document.addEventListener('sf:workspace-location',()=>{++request;++changed;saved=null;clearView();reset()});
   document.addEventListener('sf:source-committed',()=>{++changed;reset();});
   wb.follow('editor',evt=>{
     if(evt.intent==='locate'&&evt.rtl?.path&&Number.isInteger(evt.rtl.line))return goto(evt.rtl);
