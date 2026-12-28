@@ -2420,7 +2420,7 @@
 
   function sessionHost() {
     return SF.createSessions({
-      tabs:()=>tabs,current:()=>current.path,root:()=>workspace.getRoot(),
+      tabs:()=>tabs,visibleTabs,current:()=>current.path,root:()=>workspace.getRoot(),
       changing:()=>workspaceChanging,progress:()=>openProgressSeq,
       capture:captureTabState,activate:activateTab,mount:mountSession,
       async open(path,entry) {
@@ -2508,14 +2508,14 @@
   }
 
   function openTabMenu() {
-    if (tabs.length>48 && SF.sessions) return SF.sessions.quick();
+    if (visibleTabs().length>48 && SF.sessions) return SF.sessions.quick();
     closeTabMenu();
     var button = tabMoreButton();
     if (!button) return;
     var menu = document.createElement('div');
     menu.className = 'tab-menu';
     menu.setAttribute('role', 'menu');
-    tabs.forEach(function (tab) {
+    visibleTabs().forEach(function (tab) {
       var item = document.createElement('button');
       item.type = 'button';
       item.className = 'tab-menu-item' + (tab.path === current.path ? ' active' : '');
@@ -3056,6 +3056,9 @@
     if (index < 0) return;
     var tab = tabs[index];
     if(!owners(tab).has(deskMode()))return false;
+    if(tab.path!==current.path&&tab.dirty&&!tab.temp&&owners(tab).size===1){
+      SF.toast('请先打开并保存“'+SF.basename(tab.path)+'”的未保存修改');return false;
+    }
     if(owners(tab).has(otherMode())){
       const selected=tab.path===current.path;
       if(selected&&(current.pendingSave||['drawio','circuit'].includes(tab.kind))){
@@ -3133,7 +3136,14 @@
       renderTabs();
     }
   }
+  function hasDetachedEdits(){
+    const t=tabs.find(t=>t.path!==current.path&&t.dirty&&!t.temp&&!t.suspended);
+    if(!t)return false;
+    SF.toast('“'+SF.basename(t.path)+'”仍有修改，请先从快速打开切回并保存');
+    return true;
+  }
   async function prepareCloseAll() {
+    if(hasDetachedEdits())return false;
     if (SF.fileImport?.pending()) {
       SF.toast('正在导入文件，请等写入完成或点击取消。');
       return false;
@@ -3171,7 +3181,15 @@
     return true;
   }
   async function closeAllTabs() {
-    if (workspaceChanging || !await prepareCloseAll() || !releaseEngineeringEditor()) return false;
+    if(workspaceChanging)return false;
+    if(tabs.some(t=>owners(t).has(otherMode()))){
+      const targets=visibleTabs().sort((a,b)=>Number(a.path===current.path)-Number(b.path===current.path));
+      for(const t of targets){
+        if(await closeTab(t.path)===false||visibleTabs().includes(t))return false;
+      }
+      return true;
+    }
+    if (!await prepareCloseAll() || !releaseEngineeringEditor()) return false;
     captureTabState();
     for (const tab of tabs) if (tab.path!==current.path) SF.sessions?.closing(tab);
     SF.sessions?.closing(findTab(current.path));
@@ -12821,7 +12839,7 @@
   if (nativeWindow && nativeWindow.getCurrentWindow) {
     var mainWindow = nativeWindow.getCurrentWindow();
     if (mainWindow && mainWindow.onCloseRequested) mainWindow.onCloseRequested(async function (event) {
-      if (closingWindow || workspaceChanging) { event.preventDefault(); return; }
+      if (closingWindow || workspaceChanging || hasDetachedEdits()) { event.preventDefault(); return; }
       closingWindow = true;
       try {
         if (SF.localDrafts) await SF.localDrafts.flush();
@@ -12916,8 +12934,15 @@
     updateLineNumbers();
   });
 
-  doc.addEventListener('blur', function () { if (dirty && !(current && current.temp)) saveNow(false); });
-  source.addEventListener('blur', function () { if (dirty && !(current && current.temp)) saveNow(false); });
+  // Dockview briefly detaches the focused editor when it swaps grids.
+  // This blur is synthetic. Leave normal debounced autosave and explicit
+  // navigation/exit flushes intact.
+  function saveOnEditorBlur(){
+    if(SF.dock?.rebuilding?.()||SF.deskState?.switching?.())return;
+    if(dirty&&!current?.temp)saveNow(false);
+  }
+  doc.addEventListener('blur',saveOnEditorBlur);
+  source.addEventListener('blur',saveOnEditorBlur);
   doc.addEventListener('compositionstart', function () { composing = true; });
   doc.addEventListener('compositionend', function () {
     composing = false;
@@ -13588,9 +13613,7 @@
     codeLines.scrollTop = codeSource.scrollTop;
     syncCodeScroll();
   });
-  codeSource.addEventListener('blur', function () {
-    if (dirty && !(current && current.temp)) saveNow(false);
-  });
+  codeSource.addEventListener('blur',saveOnEditorBlur);
   codeSource.addEventListener('keydown', function (event) {
     if (event.defaultPrevented || codeSource.editor || event.key !== 'Tab') return;
     event.preventDefault();
@@ -14258,7 +14281,7 @@
     if (currentRemoved) {
       current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
       dirty = false;
-      if (tabs.length) await showTab(tabs[Math.min(Math.max(focusIndex, 0), tabs.length - 1)]);
+      if (visibleTabs().length) await showTab(visibleTabs()[Math.min(Math.max(focusIndex, 0), visibleTabs().length - 1)]);
       else {
         resetDocUI();
         viewChrome();
@@ -16447,7 +16470,10 @@
         const pane=event.target.closest?.('.dock-pane-body');
         const id=SF.dock?.currentPanel?.();
         if(pane&&id&&id!=='editor'&&!event.target.closest('.dock-host-editor')){
-          event.preventDefault();SF.dock.closePanel(id);return;
+          event.preventDefault();
+          if(id==='hdl'&&SF.scope.info().active&&SF.traceNative.active())SF.traceNative.closeCurrent();
+          else SF.dock.closePanel(id);
+          return;
         }
         if (!current.path) return;
         event.preventDefault();

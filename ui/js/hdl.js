@@ -679,10 +679,10 @@ window.SF.hdl = (function () {
     info:traceInfo,snapshot:traceSnapshot,open:setRecording,live:liveWave,render:renderWave,hint:setWaveHint,
     captureDisplay(){
       const top=el.wave?.scrollTop||0;
-      const line=wavePorts.rows(measureLanes(),top,top+wavePorts.TOP+1)[0];
+      const line=wavePorts.rows(wave.model||measureLanes(),top,top+wavePorts.TOP+1)[0];
       const base=traceInfo().base, v=waveWindow();
       return {a:String(base+BigInt(Math.floor(v.a))),b:String(base+BigInt(Math.ceil(v.b))),
-        full:!wave.view,opts:JSON.parse(JSON.stringify(wave.opts)),filter:el.waveFilter?.value||'',
+        groups:SF.collections?.get().map(g=>({title:g.title,closed:g.closed})),full:!wave.view,opts:JSON.parse(JSON.stringify(wave.opts)),filter:el.waveFilter?.value||'',
         anchor:line&&{name:line.lane.name,bit:line.lane.bit,offset:top-line.top},top};
     },
     restoreDisplay(data){
@@ -690,6 +690,8 @@ window.SF.hdl = (function () {
       wave.view=data.full?null:waveMath.clamp(waveSpanN(),Number(BigInt(data.a)-base),Number(BigInt(data.b)-base));
       wave.opts=JSON.parse(JSON.stringify(data.opts));
       if(el.waveFilter)el.waveFilter.value=data.filter;
+      const groups=new Map((data.groups||[]).map(g=>[g.title,g.closed]));
+      for(const g of SF.collections?.get()||[])if(groups.has(g.title))g.closed=groups.get(g.title);
       const line=data.anchor;
       const group=line&&measureLanes().groups.find(g=>line.name===g.signal.name||
         (line.bit>=0&&line.name===g.signal.name+'['+line.bit+']'));

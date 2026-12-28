@@ -98,7 +98,11 @@
         if(type!=='测量')continue;
         if(key==='fft'){if(after)book.attach(after.a,after.b);else book.fft=null;}
         if(key==='pairs')book.pairs=after.filter(p=>book.points.has(p.a)&&book.points.has(p.b));
-        if(key==='mode'||key==='reference')book.compare(key==='mode'?after:book.mode,key==='reference'?after:book.reference);
+        if(key==='mode'||key==='reference'){
+          const value=key==='mode'?after:book.mode;
+          const ref=rows.find(x=>x.key==='reference')?.after??book.reference;
+          if(value!=='reference'||ref!=null)book.compare(value,ref);else missing.push('参考游标');
+        }
         if(key==='clocks')for(const c of after){
           if(!SF.scope.info().signals.some(s=>s.name===c.signal)){missing.push(c.signal);continue;}
           book.clock(c.a,c.b,c);

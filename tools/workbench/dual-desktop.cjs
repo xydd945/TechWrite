@@ -5,6 +5,10 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const label=process.argv[2];assert(/^[a-z][a-z0-9-]{0,35}$/.test(label));
  const base=process.env.DW_UI_TEST_PROFILE, bins=path.resolve('.tmp-build/dual-'+label+'/bin'), root=path.join(base,'Atlas');
  const env={...process.env};
+ if(process.env.DW_DUAL_CHECK==='integration'||process.env.DW_DUAL_SOAK_MINUTES){
+   env.DIGWRITER_HDL_ROOT=path.resolve(process.env.LOCALAPPDATA,'DigWriterTools/msys64');
+   assert(fs.existsSync(path.join(env.DIGWRITER_HDL_ROOT,'usr/bin/make.exe')));
+ }
  for(const k of ['USERPROFILE','APPDATA','LOCALAPPDATA','DSH_HOME','TEMP','WEBVIEW2_USER_DATA_FOLDER']){
    env[k]=path.join(base,k);fs.mkdirSync(env[k],{recursive:true});
  }
@@ -41,6 +45,11 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  guard();const start=performance.now();
  const run=cp.spawn(path.join(bins,'dig-writer.exe'),[],{env,cwd:root,windowsHide:true,stdio:['ignore','ignore','pipe']});
  const monitor=setInterval(()=>{try{guard()}catch{run.kill();clearInterval(monitor)}},2000);
+ if(process.env.DW_DUAL_MONITOR){
+   const agent=cp.spawn(path.resolve('.tmp-workbench/interop-venv/Scripts/python.exe'),
+     ['tools/workbench/dual-monitor.py',String(run.pid),label],{windowsHide:true,stdio:'inherit'});
+   agent.on('error',e=>console.error(e.message));
+ }
  let log='';run.stderr.on('data',b=>log=(log+b.toString()).slice(-1800));let browser,page;const errors=[];
  try{
  for(let i=0;i<80&&run.exitCode===null;i++){
@@ -61,6 +70,15 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const switchTo=folder=>page.evaluate(p=>SF.appActions.switchWorkspace(p),folder);
  assert(await switchTo(root));await pause(500);
  await ev('SF.dock.revealPanel("hdl");SF.hdl.show("wave")');
+ const check=process.env.DW_DUAL_CHECK;
+ if(check==='integration'){
+   await require('./dual-integration.cjs')({root,other,output,page,switchTo,pause});
+   assert.deepEqual(errors,[]);return;
+ }
+ if(check==='stress'){
+   await require('./dual-stress.cjs')({root,other,output,page,switchTo,pause,large});
+   assert.deepEqual(errors,[]);return;
+ }
  report.waves=await page.evaluate(async p=>{
    const samples=[],t=SF.traceNative;
    for(let i=0;i<2;i++){

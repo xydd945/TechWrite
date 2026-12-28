@@ -7,11 +7,14 @@
   const names=['content','panels'];
   let views={},stored={},layouts={},focus={},revision=0,selected=false;
   const displays=new WeakMap();
+  let pair=null,recordings={};
   function remember(layout){
     const id=mode();
     views[id]=SF.appActions?.captureDeskFiles?.();
     stored[id]=SF.appActions?.captureDeskFiles?.(true);
     layouts[id]=flat(layout);
+    if(id==='content')pair=SF.deskPair?.snapshot();
+    recordings[id]=SF.traceNative?.active()?.id;
     const node=document.activeElement;
     if(node?.closest('.dock-pane-body'))focus[id]=node;
     const trace=SF.hdl?.traceSource;
@@ -34,7 +37,7 @@
     return {...flat(layout),dual:{version:1,alternate:layouts[other(id)]||null,documents:{...stored,[id]:docs}}};
   }
   function begin(layout){
-    revision++;views={};stored={};layouts={};focus={};selected=!!layout;
+    revision++;pair=null;recordings={};views={};stored={};layouts={};focus={};selected=!!layout;
     if(!layout)return;
     const id=layout.contentReturn?'content':'panels';
     layouts[id]=flat(layout);
@@ -45,15 +48,24 @@
       if(Array.isArray(doc?.items)&&doc.items.every(i=>typeof i?.file==='string'))stored[name]=doc;
     }
   }
+  let moving=false;
   function change(layout,apply){
+    if(moving)return false;
+    moving=true;
+    try{return switchDesk(layout,apply);}
+    finally{moving=false;}
+  }
+  function switchDesk(layout,apply){
     const before=mode(),after=other(before);
-    if(SF.screens?.beforeDesk?.()===false)return false;
     remember(layout);
+    if(SF.screens?.beforeDesk?.()===false)return false;
     const token=++revision;
     const ok=apply(layouts[after]);
     if(ok&&mode()===after){
       selected=true;
       SF.appActions?.restoreDeskFiles?.(views[after]||stored[after]);
+      const id=recordings[after],reader=SF.traceNative;
+      if(id&&reader?.recordings().some(r=>r.id===id))reader.activate(id,true);
       const trace=SF.hdl?.traceSource;
       if(trace){
         const key=SF.traceNative?.active()||trace.info().signals;
@@ -63,12 +75,13 @@
       document.dispatchEvent(new CustomEvent('sf:desk-changed',{detail:{before,after}}));
       requestAnimationFrame(()=>{
         if(token!==revision)return;
+        if(after==='content')SF.deskPair?.resume(pair);
         const target=focus[after];
-        if(target?.isConnected&&target.getClientRects().length)target.focus({preventScroll:true});
+        if(target?.isConnected&&target.getClientRects().length&&!document.querySelector('dialog[open]'))target.focus({preventScroll:true});
       });
     }
     SF.screens?.afterDesk?.();
     return ok;
   }
-  SF.deskState={mode,pack,begin,change,flat,selected:()=>selected,documents:()=>stored};
+  SF.deskState={switching:()=>moving,mode,pack,begin,change,flat,selected:()=>selected,documents:()=>stored};
 })(window.SF);

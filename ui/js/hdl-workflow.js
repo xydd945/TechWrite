@@ -283,10 +283,16 @@
     resources.placeholder='board-01, shared-output';
     const dlg=modal('并行与排队',{text:'名额只统计 Make 进程。相同工程、目录重叠或独占同名资源时排队。未声明的自定义流程默认独占。修改资源对新任务生效。',submit:async()=>{
       if(workspace()!==owner||!limit.checkValidity()||!limit.value)throw Error('请检查工程和名额');
+      const updated=resources.value.split(/[,，]/).map(s=>s.trim()).filter(Boolean);
+      const changing=scope.value==='project'||parallel.checked!==opts.parallel||JSON.stringify(updated)!==JSON.stringify(opts.resources);
+      if(changing&&[...records.values()].some(j=>j.live&&j.owner===owner&&j.stage.startsWith('等待'))){
+        throw Error('请先取消本工程的排队任务，再更改资源声明');
+      }
       await invoke('hdl_limit',{limit:Number(limit.value)});
       save(limitKey,Number(limit.value));
+      if(!changing)return;
       const key=scope.value==='target'?policyKey(owner,active.directory,active.file,target):policyKey(owner,active.directory,'','*');
-      save(key,{parallel:parallel.checked,resources:resources.value.split(/[,，]/).map(s=>s.trim()).filter(Boolean)});
+      save(key,{parallel:parallel.checked,resources:updated});
     }});
     dlg.body.append(label(limit),label(scope),label(parallel),label(resources));dlg.show(limit);
   }
@@ -448,6 +454,7 @@
     return items.concat([...groups].map(([owner,sub],i)=>({id:'jobs-'+i,label:SF.basename(owner)+' · '+sub.length+' 项任务',title:owner,sub})));
   }
   function stop(id=buildId){
+    if(typeof id!=='string')id=buildId;
     if(records.get(id)?.live){
       records.get(id).cancelled=true;return invoke('hdl_stop',{id});
     }
@@ -462,7 +469,8 @@
     SF.projectDeck?.opened();
   }
   document.addEventListener('sf:workspace-changed',()=>{
-    const latest=[...records.values()].reverse().find(x=>x.owner===workspace());
+    const history=[...records.values()].reverse().filter(x=>x.owner===workspace());
+    const latest=history.find(j=>j.live)||history[0];
     if(latest){
       currentLog=latest.id;if(latest.live)buildId=latest.id;
       paint(latest);renderIssues(latest,$('issues'));report(latest.target+' · '+latest.stage,latest.status);

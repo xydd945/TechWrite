@@ -109,7 +109,7 @@ async function test(name, fn) {
     assert.strictEqual(key({repeat:true}), false);
     assert.strictEqual(dock.isActive(), true);
     await app.sleep(150);
-    assert(JSON.parse(w.localStorage.getItem('sf-desk-dock-layout')).hidden.includes('hdl'));
+    assert(JSON.parse(w.localStorage.getItem('sf-desk-dock-layout.dual.1')).hidden.includes('hdl'));
     assert.strictEqual(dock.isPanelOpen('hdl'), false);
     assert.strictEqual(d.getElementById('doc'), doc);
     assert(dock.saveLayoutAs('未打开 HDL'));

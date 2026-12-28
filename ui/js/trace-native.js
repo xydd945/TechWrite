@@ -31,7 +31,7 @@
   function recordings(){
     return [...parked.values()].map(({native:s})=>({id:s.id,path:s.localPath,name:s.name}));
   }
-  function activate(id){
+  function activate(id,quiet=false){
     const target=parked.get(id);
     if(!target||target.native.closed||target.native.root!==project())return false;
     if(opening||active&&!active.indexed){
@@ -45,7 +45,7 @@
     active=target.native;
     active.views.add(SF.deskState.mode());
     try{
-      wb.open('hdl');SF.hdl.show('wave');
+      if(!quiet){wb.open('hdl');SF.hdl.show('wave');}
       source.restore(target.view);
     }catch(e){
       parked.set(id,target);active=prior.native;
@@ -319,7 +319,7 @@
       initial:Math.max(1,Math.min(512,options.visible||80)),transport:options.transport||settings().transport||'auto',sharedBytes:0,fallback:0,bytes:0,requests:0,stale:0,peak:0,displays:0,
       latencies:[],wait:[],closed:false};
     s.views=new Set([SF.deskState.mode()]);
-    s.kind=options.remote?'remote':localPath?'local':'temporary';
+    s.kind=options.remote?'remote':localPath&&SF.sessionStore.relative(project(),localPath)?'local':'temporary';
     SF.waveDrafts.init(s);
     const events=s.events=new window.__TAURI__.core.Channel();
     events.onmessage=msg=>receive(s,msg);
@@ -467,6 +467,7 @@
   const timeOf=(index,s=active)=>timeline('time',{at:String(index)},s);
   const indexOf=(t,s=active)=>timeline('index',{at:tick(s,t).toString()},s).then(Number);
   async function write(signal,first,last,values){
+    if(active&&!active.restoring&&!active.restored)throw Error('请等待索引及草稿恢复完成');
     if(!active?.byName.has(signal))throw Error('仅原始信号可以直接编辑');
     return timeline('write',{signal:active.byName.get(signal).id,at:String(first),last:String(last),values});
   }

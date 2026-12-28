@@ -21,6 +21,8 @@ function patch(file,find,replace){
 }
 patch('tauri.conf.json','com.digwriter.desk','com.digwriter.dualtest');
 patch('src/main.rs','DigWriter.SingleInstance','DigWriter.DualTest');
+patch('src/main.rs','    migrate_legacy_app_dirs();','    // Preview uses a private profile. Do not migrate production data.');
+patch('src/main.rs','home.join("Documents").join("DigWriter");','home.join("Documents").join("DigWriter-DualPreview");');
 console.log('Snapshot',label,cp.execFileSync('git',['rev-parse','--short','HEAD'],{cwd:root,encoding:'utf8'}).trim());
 const build=cp.spawnSync('cargo',['build','--offline','--locked','--release','--manifest-path',path.join(staging,'src-tauri','Cargo.toml')],{cwd:staging,stdio:'inherit'});
 if(build.status!==0)process.exit(build.status||1);

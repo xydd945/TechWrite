@@ -208,5 +208,10 @@
       (kind==='doc'?app.activeDocument()===key||!canCompare(key):!SF.traceNative.compare(key)))close();
   }
   document.addEventListener('sf:workspace-changed',close);
-  SF.deskPair={wave:waveform,document:documentPair,canCompare,sync,close,active:()=>!!current};
+  SF.deskPair={snapshot:()=>current&&({kind:current.kind,key:current.key,side:current.side}),
+    resume(item){
+      if(!item||current||!dock.contentMode()||dock.contentSplit())return;
+      if(item.kind==='wave'&&dock.isPanelVisible('hdl'))waveform(item.key,item.side);
+      if(item.kind==='doc'&&dock.isPanelVisible('editor')&&app.activeDocument()!==item.key)documentPair(item.key,item.side);
+    },wave:waveform,document:documentPair,canCompare,sync,close,active:()=>!!current};
 })(window.SF);

@@ -45,6 +45,8 @@
     });
   }
   const permitted=s=>s.root===SF.lab.project()&&allowed(s.kind,SF.traceNative.settings())&&!!s.version;
+  // The native version already includes file identity. Keep remote endpoint
+  // credentials out of IndexedDB keys, including tokens or session IDs.
   const identity=s=>[s.root,s.kind,s.link?.endpoint?.identity||'',s.link?.path||s.localPath||s.name,s.version];
   function init(s){
     s.journal={writes:[],count:0,definitions:new Map(),dirty:false,pending:Promise.resolve(),loading:true};

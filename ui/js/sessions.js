@@ -148,7 +148,7 @@ window.SF.createSessions=function(host) {
     try {return enabled ? await store.list() : [];} catch {warn();return [];}
   }
   function cycle(offset) {
-    const tabs=host.tabs(),length=tabs.length;
+    const tabs=host.visibleTabs?.()||host.tabs(),length=tabs.length;
     if (!length) return;
     const i=tabs.findIndex(t=>t.path===host.current());
     host.activate(tabs[(i+length+offset)%length].path);

@@ -30,7 +30,8 @@ const uiDir = path.join(root, 'ui');
 const indexHtml = fs.readFileSync(path.join(uiDir, 'index.html'), 'utf8');
 const dockSource = fs.readFileSync(path.join(uiDir, 'js', 'dock.js'), 'utf8');
 const WORKSPACE = 'C:/fake/ws';
-const LAYOUT_KEY = 'sf-desk-dock-layout';
+const LEGACY_KEY = 'sf-desk-dock-layout';
+const LAYOUT_KEY = LEGACY_KEY+'.dual.1';
 
 let passed = 0;
 let failed = 0;
@@ -141,7 +142,7 @@ function boot(options) {
           window.localStorage.setItem('sf-desk-rb-view','hdl');
         }
         if (opts.dock) {
-          if (typeof opts.seedLayout === 'string') window.localStorage.setItem(LAYOUT_KEY, opts.seedLayout);
+          if (typeof opts.seedLayout === 'string') window.localStorage.setItem(LEGACY_KEY, opts.seedLayout);
           else window.localStorage.removeItem(LAYOUT_KEY);
         } else {
           window.localStorage.removeItem(LAYOUT_KEY);
@@ -785,6 +786,7 @@ async function main() {
   await test('v7 关闭态持久化：重载后保持关闭（hidden 生效）', async function () {
     assert.strictEqual(rw.SF.dock.closePanel('annex'), true, '关闭附录失败');
     await sleep(150);
+    assert.strictEqual(rw.localStorage.getItem(LEGACY_KEY),missingSeed,'升级时覆盖了 v7 原始记录');
     const rec = JSON.parse(rw.localStorage.getItem(LAYOUT_KEY));
     assert.ok(rec.hidden.indexOf('annex') >= 0, '关闭态未持久化：' + JSON.stringify(rec.hidden));
     assert.strictEqual(rw.SF.dock.resetLayout({ silent: true }), true, '重置失败');

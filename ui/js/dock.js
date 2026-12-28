@@ -37,6 +37,11 @@ window.SF.dock = (function () {
     localStorage.setItem(defaultKey,mode);
   }
   var LAYOUT_BAK = 'sf-desk-dock-layout.bak';
+  // Preserve the pre-upgrade v7 snapshot for downgrade. Session data lives
+  // separately in IndexedDB, never in this global bootstrap record.
+  const bootstrap=()=>SF.layoutRecords(localStorage,LAYOUT_KEY+'.dual.1',
+    r=>r?.v===7&&Array.isArray(r.hidden)&&!!r.grid?.grid?.root);
+
   var CUSTOM_KEY = 'sf-desk-dock-layouts';   /* 用户命名的布局方案集合 */
   var SCHEMA = 7;                 /* v7：grid + floats + hidden + maximized（B.6） */
   var SAVE_DEBOUNCE = 300;        /* 拖拽/缩放结束后 300ms 写 1 次（H3） */
@@ -747,13 +752,18 @@ window.SF.dock = (function () {
   function backupLayout(raw) {
     try {
       if (!localStorage.getItem(LAYOUT_BAK)) localStorage.setItem(LAYOUT_BAK, raw);
-      localStorage.removeItem(LAYOUT_KEY);
+      // Older releases still own this key. Never overwrite the source.
     } catch (err) { warn('备份旧布局失败', err); }
   }
   var pendingWorkspaceLayout=null;
   function readSaved() {
     var raw = null;
-    try { raw = localStorage.getItem(LAYOUT_KEY); } catch (err) { return null; }
+    try {
+      raw=localStorage.getItem(LAYOUT_KEY);
+
+      const next=bootstrap().read();
+      if(next)return next;
+    } catch (err) { warn('读取工作台布局失败',err);return null; }
     if (!raw) return null;
     var rec = null;
     try { rec = JSON.parse(raw); } catch (err) { rec = null; }
@@ -840,7 +850,8 @@ window.SF.dock = (function () {
     var rec = collectRecord();
     if (!rec) return false;
     try {
-      localStorage.setItem(LAYOUT_KEY, JSON.stringify(rec));
+      bootstrap().write(rec);
+
       state.stats.saves += 1;
       if (window.SF) SF.sessions?.layout(SF.deskState.pack(rec));
       state.dirty = false;
@@ -2865,6 +2876,7 @@ window.SF.dock = (function () {
     registerView, unregisterView,
     useContentDesk,arrangeContent,toggleDeskTool,toggleDeskNavigation,startContentDesk,
     pinTool,toolForDesk,pinnedTool:()=>pinnedTool,
+    rebuilding:()=>state.building||state.rebuilding,
     contentMode:()=>!!state.contentReturn,
     contentSplit:()=>!!(panelOf('editor')&&panelOf('hdl')&&groupOf(panelOf('editor'))!==groupOf(panelOf('hdl'))),
     revealPanel: revealPanel,
