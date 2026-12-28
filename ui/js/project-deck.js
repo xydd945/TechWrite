@@ -9,12 +9,12 @@
   const menus=bar.querySelector('.project-menus'),runner=bar.querySelector('.project-run');
   const badge=get('project-flow'),filter=get('hdl-proj-filter');
   const consoleId='lab-make-output';
-  const active=()=>!get('hdl-pane-project').classList.contains('hidden');
+  const active=()=>SF.hdlPanels?.ready()?SF.dock.isPanelVisible('lab-flow'):!get('hdl-pane-project').classList.contains('hidden');
   const state=()=>flow.state();
   const join=(base,file)=>SF.hdlFiles.native(base.replace(/[\\/]+$/,'')+'/'+file);
   const group=(...items)=>({items:items.flat().filter(Boolean)});
-  const output=()=>wb.open(consoleId,{referencePanel:'hdl',direction:'below'});
-  const show=()=>{wb.open('hdl');SF.hdl.show('project');};
+  const output=()=>SF.layoutStudio?SF.verification.showResults(2):wb.open(consoleId,{referencePanel:'hdl',direction:'below'});
+  const show=()=>{if(!SF.hdlPanels)wb.open('hdl');SF.hdl.show('project');};
   const openFile=handle(path=>flow.load(path));
   let owner=null,redraw=0,menuShape='';
   function preview(name,text){

@@ -34,33 +34,29 @@ const boot=require('./lib-ui-boot');
     assert(dock.isPanelVisible('lab-transactions')&&dock.isPanelVisible('lab-measure'));
     dock.pinTool('lab-transactions');
     assert.equal(dock.getLayoutSnapshot().groups.length,3);
-    assert(dock.useContentDesk());
-    assert(!dock.contentMode());assert.equal(dock.getLayoutSnapshot().groups.length,6);
-    assert(dock.restoreWorkspaceLayout(original));
-    assert(dock.contentMode());assert.equal(dock.getLayoutSnapshot().groups.length,2);
+    assert(win.SF.layoutStudio.apply('hdl'));
+    assert(dock.isPanelOpen('lab-objects'));assert.equal(dock.getLayoutSnapshot().groups.length,5);
+    assert(win.SF.layoutStudio.undo());
+    assert.equal(original.grid.grid.root.type,'branch');
+    assert(dock.contentMode());assert.equal(dock.getLayoutSnapshot().groups.length,3);
     assert(!h.cmds.some(c=>['write_doc','hdl_run','write_text_file'].includes(c.cmd)));
     const menus=[...win.document.querySelectorAll('#menubar .mb-btn')];
-    assert.deepEqual(menus.map(x=>x.textContent),['文件','编辑','视图','工程','运行','工具','窗口','帮助']);
-    for(const i of [3,4,5,6]){
-      menus[i].click();assert(win.SF.actionMenu.isOpen());win.SF.actionMenu.hide();
-    }
-    win.document.querySelector('#desk-mode').click();
-    assert.match(win.document.querySelector('#desk-mode-list').textContent,/多面板工作台/);
-    win.SF.actionMenu.hide();
+    assert.deepEqual(menus.map(x=>x.textContent),['文件','编辑','视图','面板','预设','工程','运行','窗口','帮助']);
+    assert(!win.document.querySelector('#desk-mode'));
+    for(const i of [0,1,2,5,6,7,8]){menus[i].click();assert(win.SF.actionMenu.isOpen(),menus[i].textContent+' '+h.errors.join(' '));win.SF.actionMenu.hide()}
+    for(const i of [3,4]){menus[i].click();assert(win.document.querySelector('.studio-menu'));win.SF.layoutStudio.close()}
     win.SF.deskPresets.save('复核',{layout:true,position:true,analysis:true});
     const snapshot=win.SF.deskPresets.list()[0];
     assert.equal(snapshot.analysis.points.length,2);
     assert.equal(snapshot.source.example,'Atlas');
     assert(!JSON.stringify(snapshot).includes('temp://'));
     assert(dock.saveLayoutAs('Atlas'));
-    assert(dock.useContentDesk());
-    assert.equal(dock.listCustoms().length,0);
-    assert(dock.saveLayoutAs('Atlas'));
-    assert(dock.useContentDesk());
     assert.equal(dock.listCustoms().length,1);
-    assert(dock.applyPreset('debug'));
-    assert(dock.contentSplit());assert(dock.undoLayout());
+    assert(win.SF.layoutStudio.apply('joint'));
+    assert(dock.contentSplit());
+    assert(win.SF.layoutStudio.undo());
     assert(!dock.contentSplit());
+    await h.sleep(350);
     assert.deepEqual(h.errors,[]);
     console.log('PASS fresh workspace, Atlas, CSR, cursor replacement, shared dock, rollback and restore');
   }finally{win.close();}

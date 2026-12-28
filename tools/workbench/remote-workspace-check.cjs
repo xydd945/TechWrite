@@ -65,6 +65,33 @@ module.exports=async function({page,ev,wait,shot}){
    assert.equal(await ev('window.remoteActions.at(-1).intent.directory'),'/work/Atlas');
    await click('#ws-host');await shot('remote-location');
    await page.keyboard.press('Escape');
+   if(await ev('!!SF.layoutStudio')){
+     const check=await page.evaluate(async()=>{
+       let count=0;const input=[],moves=[],m=SF.remoteWorkspace.primary();
+       SF.api.remoteTermOpen=async()=>({termId:'shell-'+(++count)});
+       SF.api.remoteTermResize=SF.api.remoteTermClose=async()=>{};
+       SF.api.remoteTermWrite=async(session,id,data)=>input.push([session,id,atob(data)]);
+       SF.layoutStudio.apply('terminal');
+       const a=await SF.terminal.openRemote('A',{x11:false}),b=await SF.terminal.openRemote('B',{x11:false});
+       const send=(term,path)=>new Promise(done=>term.term.write('\x1b]7;file://example'+path+'\x07',done));
+       const real=SF.remoteWorkspace.fromTerminal;
+       SF.remoteWorkspace.fromTerminal=(session,dir)=>{moves.push([session,dir]);real(session,dir)};
+       await send(b,'/work/Atlas/sim');
+       SF.terminal.directoryFollow(a.uid,true);
+       await send(a,'/work/Atlas/sim');
+       SF.terminal.select(a.uid);await send(a,'/work/Atlas/rtl');
+       SF.terminal.select(b.uid);await send(b,'/work/Atlas/rtl');
+       await SF.terminal.toggleSplit(a.uid);SF.layoutStudio.apply('wave');SF.layoutStudio.apply('terminal');
+       const original=input.length;
+       await SF.terminal.openRemote('B',{x11:false,cwd:'/work/Atlas/rtl'});
+       return {unchanged:SF.remoteWorkspace.primary()===m,original,input,moves,total:SF.terminal.count()};
+     });
+     assert.equal(check.original,0);assert.deepEqual(check.moves,[['A','/work/Atlas/rtl']]);
+     assert.equal(check.input.length,1);assert.equal(check.input[0][1],'shell-3');
+     assert.equal(check.total,3);assert(check.unchanged);
+     await shot('terminal-rail');
+     console.log('PASS two connections, three live shells, per-shell OSC 7 opt-in and zero input on preset change');
+   }
    await ev('SF.remoteWorkspace.localOnly()');
    assert.equal(await ev('SF.remoteWorkspace.primary()'),null);
    assert.equal(await page.locator('#file-tree .tree-row[data-path^="remote://"]').count(),0);

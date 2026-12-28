@@ -110,6 +110,8 @@ ck('D1.10b', '阴影预算注释为「浮动卡片 ≤16px / 其余 ≤8px」',
   }
 
   const snap = () => { try { return win.SF.dock.getLayoutSnapshot(); } catch (e) { return null; } };
+  for(const id of ['refs','terminal','calc'])win.SF.dock.revealPanel(id);
+  await app.sleep(450);
   const floatOne = async (label) => {
     const tabs = Array.prototype.slice.call(doc.querySelectorAll('.dock-root .dv-tab'));
     const tab = tabs.filter((t) => (t.textContent || '').indexOf(label) >= 0)[0];

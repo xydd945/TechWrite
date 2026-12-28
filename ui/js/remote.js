@@ -131,6 +131,7 @@ window.SF.remote = (function () {
     const epoch=++profileEpoch;
     try {
       const list=await api.sshProfileList();
+      document.dispatchEvent(new CustomEvent('sf:profiles-changed'));
       if(epoch!==profileEpoch)return;
       state.profiles=Array.isArray(list)?list.map(profileOf):[];
       if(!state.profiles.length && state.history.length)source='recent';
@@ -1165,9 +1166,9 @@ window.SF.remote = (function () {
     const shell=async()=>{
       let restored=0;
       if(target && SF.terminal?.restoreSession)restored=await SF.terminal.restoreSession(target.sessionId,conn.sessionId,mode);
-      if(!restored && (opts.openShell??profile.openShell) && active(conn) && foreground && state.conn===conn)await SF.terminal?.openRemote?.(conn.sessionId,{cwd:SF.remoteWorkspace?.terminalCwd(conn.sessionId)||conn.cwd});
+      if(!restored && (opts.openShell??profile.openShell) && active(conn) && foreground && state.conn===conn)await SF.terminal?.openRemote?.(conn.sessionId);
     };
-    const results=await Promise.allSettled([files.loadDir(conn.cwd,conn),mode==='agent'?loadForwards(conn):null,shell()]);
+    const results=await Promise.allSettled([SF.layoutStudio?null:files.loadDir(conn.cwd,conn),mode==='agent'?loadForwards(conn):null,shell()]);
     if(!active(conn))return;
     if(results[2].status==='rejected')SF.toast('终端未打开，仍可访问远端文件');
     if(!foreground || !$('remote-session').getClientRects().length)SF.toast((target?'已重连 ':'已连接 ')+title+(mode==='sftp'?' · SFTP':' · Remote-SSH'));

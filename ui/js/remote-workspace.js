@@ -549,6 +549,11 @@
       await SF.remote.connectProfile(intent.profile,null,intent.directory);
     }).catch(()=>{});
   }
-  SF.remoteWorkspace={bind,chosen,connected,disconnected,offline,owns,primary,resolve,open,tabPath,reveal,browse,hub,localOnly,localFolder,create,mount,
+  function fromTerminal(sessionId,path){
+    const m=roots.find(r=>r.sessionId===sessionId&&inside(r.root,path));
+    if(!m||path.includes('/../'))return;
+    tree.reveal(pathOf(m,path)).catch(err);
+  }
+  SF.remoteWorkspace={fromTerminal,bind,chosen,connected,disconnected,offline,owns,primary,resolve,open,tabPath,reveal,browse,hub,localOnly,localFolder,create,mount,
     context,quick,drop:safe(drop),terminalCwd,explicitLocal:()=>stayLocal,query,scan,sources,search,git,mixed:()=>mixed,roots:()=>roots.map(m=>({...m})),endpoint};
 })(window.SF);

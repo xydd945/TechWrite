@@ -24,6 +24,9 @@ try{
  const wait=(n=430)=>page.waitForTimeout(n),ev=s=>page.evaluate(s),shot=async n=>{await wait();await page.screenshot({path:'.tmp-workbench/results/dual-ui/'+n+'.png'})};
  await page.goto('http://localhost/index.html');await page.waitForFunction('!!window.SF?.dock?.isActive()',{},{timeout:10000});await wait(700);
 
+if(process.argv.includes('--studio')){
+ await require('./studio-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
+}
 if(process.argv.includes('--remote-workspace')){
  await require('./remote-workspace-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
 }

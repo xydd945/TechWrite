@@ -510,6 +510,7 @@ window.SF.terminal = (function () {
   }
 
   function renderTabs() {
+    document.dispatchEvent(new CustomEvent('sf:shell-list'));
     if (!els.tabs) return;
     var empty = $('terminal-empty');
     if (empty) empty.hidden = state.terms.length > 0;
@@ -1082,6 +1083,18 @@ window.SF.terminal = (function () {
       send(data);
     };
     entry.listeners.push(entry.term.onData(input));
+    // OSC 7 is emitted by the shell. It never causes terminal input.
+    if(entry.term.parser?.registerOscHandler)entry.listeners.push(entry.term.parser.registerOscHandler(7,value=>{
+      if(entry!==activeTerm()||!entry.followDirectory||entry.exited)return false;
+      try{
+        const url=new URL(value);
+        if(url.protocol!=='file:')return false;
+        const path=decodeURIComponent(url.pathname);
+        if(entry.kind==='remote')SF.remoteWorkspace?.fromTerminal(entry.sessionId,path);
+        else SF.appActions.revealLocalDirectory?.(path.replace(/^\/([A-Za-z]:)/,'$1'));
+      }catch{}
+      return false;
+    }));
     if (entry.term.onBinary) entry.listeners.push(entry.term.onBinary(input));
     entry.listeners.push(entry.term.onResize(async function resize(size) {
       if (!size || entry.epoch!==epoch || !entry.termId || entry.exited || entry.disposed) return;
@@ -1301,7 +1314,7 @@ window.SF.terminal = (function () {
     }
     state.lastKind = 'remote';
     watchSshCommand(entry);
-    const where=options.cwd||SF.remoteWorkspace?.terminalCwd(session.sessionId);
+    const where=options.cwd;
     if(where&&where.startsWith('/')&&!/[\0\r\n]/.test(where)){
       const quoted="'"+where.replaceAll("'","'\\''")+"'";
       await api.remoteTermWrite(session.sessionId,entry.termId,encodeText(' cd -- '+quoted+'\r')).catch(e=>toast('切换远端目录失败：'+errMsg(e)));
@@ -2410,6 +2423,9 @@ window.SF.terminal = (function () {
     toggleSplit: toggleSplit,
     splitPanes: () => state.pair?.slice() || [],
     activeTerm: activeTerm,
+    select:activate,
+    directoryFollow(uid,on){const t=findTerm(uid);if(t)t.followDirectory=!!on;},
+    sessions:()=>state.terms.map(t=>({uid:t.uid,label:t.label,kind:t.kind,session:t.sessionId,done:t.exited,follow:!!t.followDirectory})),
     duplicate(uid){
       const t=findTerm(uid);if(!t||t.suspended)return;
       return t.kind==='local'?openLocal(t.shell):openRemote(t.sessionId,{x11:!!t.x11});

@@ -94,7 +94,7 @@
     box.append(head,body,foot);
     box.addEventListener('keydown',event=>event.stopPropagation());
     box.addEventListener('close',()=>{box.remove();closed?.(box.returnValue);},{once:true});
-    document.body.append(box);
+    (SF.screens?.document?.('agent')||document).body.append(box);
     return {box,body,foot};
   }
   function permit(scope) {
@@ -285,7 +285,15 @@
       return items;
     }
     update();
-    return {stage,take,update,show,reset,
+    function confirmSend(){
+      const view=el.panel.ownerDocument.defaultView;
+      const summary=entries.map(x=>'• '+x.label+' · '+x.bytes+' B').join('\n');
+      const to=state.mode==='chat'?endpoint(state.config):'工作区助手 · '+(state.authorization?.model||'DSH');
+      const consent=view.confirm('发送至 '+to+'\n\n'+summary+'\n\n'+(history.checked?'将同时附带对话历史。':'')+'\n取消后可在「本轮引用」中预览或移除内容。');
+      if(!consent)show(true);
+      return consent;
+    }
+    return {stage,take,update,show,reset,confirmSend,
       get count(){return entries.length;},get history(){return history.checked;},
       restore(items){if(!entries.length&&items.every(x=>x.root===root())){entries=items;update();}}};
   }

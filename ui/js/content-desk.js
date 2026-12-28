@@ -6,7 +6,7 @@
   const get=id=>document.getElementById(id);
   const {el}=wb;
   const tools=[
-    ['terminal','终端','terminal'],['lab-make-output','输出','run'],
+    ['terminal','终端','terminal'],['lab-verification','Log','run'],
     ['lab-transactions','协议事务','scopeDecode'],['lab-measure','测量','scopeMeasure'],
     ['lab-spectrum','FFT 频谱','scopeSpectrum']
   ];
@@ -20,7 +20,7 @@
     return b;
   }
   const wave=()=>{wb.open('hdl');SF.hdl.show('wave');};
-  const project=()=>{wb.open('hdl');SF.hdl.show('project');};
+  const project=()=>{if(!SF.hdlPanels)wb.open('hdl');SF.hdl.show('project');};
   function syncFlow(){
     if(!mounted||!d.contentMode())return;
     const flow=SF.hdlWorkflow.state();
@@ -118,8 +118,8 @@
         event.preventDefault();fullscreen();return;
       }
       if(event.defaultPrevented)return;
-      if(!event.ctrlKey||event.altKey||event.shiftKey||event.target.closest('textarea,input,[contenteditable=true],.cm-editor,.xterm,dialog'))return;
-      if(event.key.toLowerCase()==='j'){event.preventDefault();if(d.verificationMode?.())SF.verification?.toggle();else openTool(d.toolForDesk()||lastTool);}
+      if(!event.ctrlKey||event.altKey||event.shiftKey||event.target?.closest?.('textarea,input,[contenteditable=true],.cm-editor,.xterm,dialog'))return;
+      if(event.key.toLowerCase()==='j'){event.preventDefault();if(SF.layoutStudio||d.verificationMode?.())SF.verification?.toggle();else openTool(d.toolForDesk()||lastTool);}
       if(event.key.toLowerCase()==='b'){event.preventDefault();d.toggleDeskNavigation();}
     },true);
     title.querySelector('.tb-logo').append(el('strong','desk-brand','DigWriter'));

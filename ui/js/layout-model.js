@@ -1,0 +1,94 @@
+// One serializable split tree feeds layout application, preview and import.
+// Only geometry and view identifiers belong here. Never embed tab contents.
+(function(root){
+  'use strict';
+  const families=['通用','文档与知识','HDL 设计与验证','硬件与通信','软件开发'];
+  const groups=[
+    ['文件与编辑','files editor outline lab-search figures annot terms annex'],
+    ['设计与仿真','lab-flow lab-design lab-objects lab-schematic hdl lab-simulation lab-debug'],
+    ['日志与分析','lab-verification lab-artifacts lab-regression lab-transactions lab-measure lab-spectrum lab-memory lab-fsm'],
+    ['工程资料','kb registers lab-address refs git'],
+    ['连接与设备','terminal lab-serial lab-network lab-pcie'],
+    ['辅助与扩展','calc ziro lab-properties lab-symbols lab-services lab-snippets lab-extensions']
+  ];
+  const labels={'lab-flow':'流程','lab-design':'设计结构','lab-objects':'对象','lab-schematic':'HDL 原理图',hdl:'波形',
+    'lab-verification':'Log','lab-regression':'回归矩阵','lab-artifacts':'仿真产物','lab-search':'搜索','lab-address':'地址空间',
+    'lab-memory':'MDA 内存','lab-fsm':'FSM 状态机','lab-network':'网络','lab-serial':'串口','lab-pcie':'PCIe','lab-measure':'测量',
+    'lab-transactions':'事务','lab-spectrum':'FFT 频谱',terminal:'终端',editor:'编辑器',kb:'知识图谱',refs:'参考文献'};
+  const leaf=ids=>({ids:ids.split(' '),active:ids.split(' ')[0]});
+  const split=(axis,weights,...parts)=>({axis,weights,parts:parts.map(n=>typeof n==='string'?leaf(n):n)});
+  const h=(w,...p)=>split('x',w,...p),v=(w,...p)=>split('y',w,...p);
+  const objects=v([58,42],'lab-design files','lab-objects');
+  const traces='hdl editor lab-schematic';
+  const presets=[
+    ['content','内容工作台',0,'文档与工具按类别合并。',h([19,81],'files','editor')],
+    ['focus','专注工作',0,'只显示当前内容，再次选择恢复原布局。',leaf('editor')],
+    ['studio','综合工作台',0,'左侧文件，右侧辅助工具，底部终端。',h([18,60,22],'files outline',v([72,28],'editor','terminal lab-verification'),'lab-properties calc refs')],
+    ['write','Markdown 写作',1,'并排查看正文源码和实时预览。',h([18,82],'files outline','editor')],
+    ['pdf','PDF 阅读',1,'从大纲跳转，在右侧查看标注。',h([18,63,19],'outline files','editor','annot')],
+    ['circuit','原理图阅读',1,'主区域浏览 PDF 电路图，右侧查标签与关联资料。',h([17,63,20],'outline files','editor','lab-search refs annot')],
+    ['research','知识研究',1,'并排阅读文档、知识图谱和参考文献。',h([16,42,42],'files outline','editor','kb refs')],
+    ['hdl','HDL IDE',2,'选择 Make 目标，浏览实例和波形，底部查看输出。',h([16,20,64],'lab-flow',objects,v([72,28],'editor lab-schematic hdl','lab-verification terminal'))],
+    ['rtl','RTL 设计',2,'左侧设计层级与对象，源码与原理图并排。',h([20,40,40],objects,'editor','lab-schematic')],
+    ['wave','波形调试',2,'专注波形，按需查看事务、测量与频谱。',h([21,79],objects,v([74,26],traces,'lab-transactions lab-measure lab-spectrum'))],
+    ['joint','联合调试',2,'上方对照源码和原理图，下方测量波形。',h([20,80],objects,v([52,48],h([50,50],'editor','lab-schematic'),'hdl'))],
+    ['regress','回归验证',2,'运行测试，核对矩阵、日志与产物。',h([19,81],'lab-flow',v([65,35],'lab-regression',h([62,38],'lab-verification','lab-artifacts')))],
+    ['hardware','硬件设计',3,'编辑电路，对照器件资料与设计文档。',h([17,53,30],'files refs','ziro','editor')],
+    ['registers','寄存器分析',3,'核对地址分布、寄存器和位域说明。',h([22,44,34],'lab-address','registers','editor lab-properties')],
+    ['links','通信调试',3,'在串口、网络、PCIe 会话旁解码协议和波形。',h([47,53],'lab-serial lab-network lab-pcie',v([64,36],'hdl','lab-transactions'))],
+    ['signal','信号分析',3,'选择信号，对照时域波形、FFT 和测量结果。',h([21,79],'lab-objects',v([59,41],'hdl',h([58,42],'lab-spectrum','lab-measure')))],
+    ['code','代码开发',4,'文件与源码居中，右侧 Git，下方终端。',h([17,62,21],'files outline',v([74,26],'editor','terminal'),'git')],
+    ['terminal','终端工作台',4,'在主文件树旁管理 Shell、连接和多会话分屏。',h([20,80],'files','terminal')]
+  ].map(([id,name,group,description,tree])=>({id,name,group,description,tree}));
+  const walk=(n,fn)=>n.ids?fn(n):n.parts.forEach(c=>walk(c,fn));
+  const ids=n=>{const items=[];walk(n,x=>items.push(...x.ids));return items};
+  const first=n=>n.ids?n.ids[0]:first(n.parts[0]);
+  const clean=id=>id==='agent'?null:id==='remote'?'terminal':id==='lab-make-output'?'lab-verification':id;
+  function normalize(tree,allowed,strict=false,used=new Set(),depth=0){
+    if(!tree||depth>48)throw Error('布局层级无效');
+    if(Array.isArray(tree.ids)){
+      const keep=[];
+      for(const raw of tree.ids){
+        const id=clean(raw);if(!id)continue;
+        if(typeof id!=='string'||!allowed.has(id)||used.has(id)){
+          if(strict)throw Error('布局包含重复或不可用的面板 '+String(id));continue;
+        }
+        keep.push(id);used.add(id);
+      }
+      if(!keep.length)return null;
+      return {ids:keep,active:keep.includes(clean(tree.active))?clean(tree.active):keep[0]};
+    }
+    if(!['x','y'].includes(tree.axis)||!Array.isArray(tree.parts)||tree.weights?.length!==tree.parts.length)throw Error('无效的分区');
+    const parts=[],weights=[];
+    tree.parts.forEach((p,i)=>{
+      const n=normalize(p,allowed,strict,used,depth+1);if(!n)return;
+      const w=tree.weights[i];
+      if(!Number.isFinite(w)||w<=0||w>1e7)throw Error('无效的分区尺寸');
+      parts.push(n);weights.push(w);
+    });
+    return !parts.length?null:parts.length===1?parts[0]:{axis:tree.axis,parts,weights};
+  }
+  function capture(record){
+    const grid=record?.grid?.grid;if(!grid?.root)return null;
+    function node(n,axis){
+      if(n.type==='leaf')return {ids:n.data.views.slice(),active:n.data.activeView};
+      return {axis,parts:n.data.map(k=>node(k,axis==='x'?'y':'x')),weights:n.data.map(k=>Math.max(1,k.size||1))};
+    }
+    const tree=node(grid.root,grid.orientation==='VERTICAL'?'y':'x');
+    const floats=(record.grid.floatingGroups||[]).map(f=>({ids:f.data.views,active:f.data.activeView,position:f.position}));
+    return {tree,floats,maximized:record.maximized||null};
+  }
+  function rects(tree,x=0,y=0,w=1,h=1,out=[]){
+    if(tree.ids)out.push({x,y,w,h,ids:tree.ids,active:tree.active});
+    else{
+      const sum=tree.weights.reduce((a,b)=>a+b,0);
+      tree.parts.forEach((c,i)=>{
+        const a=tree.weights[i]/sum,dx=tree.axis==='x'?w*a:w,dy=tree.axis==='x'?h:h*a;
+        rects(c,x,y,dx,dy,out);if(tree.axis==='x')x+=dx;else y+=dy;
+      });
+    }
+    return out;
+  }
+  const api={families,groups,labels,presets,walk,ids,first,clean,normalize,capture,rects,leaf};
+  if(typeof module==='object'&&module.exports)module.exports=api;else root.SF.layoutModel=api;
+})(globalThis);

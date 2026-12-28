@@ -55,7 +55,7 @@
       while(links.get(item.id)===ref){
         const frame=await io(job,'read',offset);
         if(links.get(item.id)!==ref){task?.invalidate('连接已切换');return}
-        parsed.push(frame.data);offset=frame.next;job.text=(job.text+frame.data).slice(-160000);
+        SF.runLog?.write(job,'combined',frame.data);parsed.push(frame.data);offset=frame.next;job.text=(job.text+frame.data).slice(-160000);
         if(frame.code!=null){
           const summary=parsed.finish();job.exitCode=frame.code;
           job.issues=flow.diagnostics(job.text).issues;

@@ -64,8 +64,7 @@
       if(id==='editor'||id==='remote')continue;
       if(id==='hdl'){
         const info=SF.scope.info(),t=SF.traceNative,session=t.active();
-        add('panel:hdl','HDL IDE','hdl',{type:'panel',id,label:'HDL IDE',active:active===id&&!info.active,
-          open(){d.revealPanel('hdl');if(SF.scope.info().active)SF.hdl.show('project');}});
+        if(!info.count&&!session&&!info.active)add('wave','波形','deskWave',{type:'panel',id,label:'波形',active:active===id,open(){d.revealPanel('hdl')}});
         if(info.count||session||info.active){
           const name=info.origin==='desk-atlas'?'sim.vcd · 示例':info.name||'波形';
           const live={type:'wave',id:session?.id||'current',label:name,active:active===id&&info.active,
@@ -118,7 +117,7 @@
   }
   function open(id){if(d.isPanelOpen(id))d.revealPanel(id);}
   function close(id){
-    if(id==='hdl'&&SF.scope.info().active&&SF.traceNative?.active())return SF.traceNative.closeCurrent();
+    if(!SF.layoutStudio&&id==='hdl'&&SF.scope.info().active&&SF.traceNative?.active())return SF.traceNative.closeCurrent();
     d.closePanel(id);
   }
   function option(m){
@@ -156,6 +155,12 @@
     const commands=[];
     if(!m.active)commands.push({id:'desk.activate',label:'切换到此标签',action:m.open});
     if(m.type==='wave'){
+      if(m.parked){
+        commands.push({id:'desk.separate-wave',label:'波形独立分屏',glyph:'split',action:()=>SF.deskPair.detached(m.id)});
+        commands.push({id:'desk.separate-window',label:'波形移到独立窗口',glyph:'window',action:()=>SF.deskPair.detached(m.id,true)});
+      }else if(SF.traceNative.active()){
+        commands.push({id:'desk.main-wave-window',label:'波形移到独立窗口',glyph:'window',action:()=>SF.screens.detach('hdl')});
+      }
       if(m.parked)commands.push({id:'desk.compare',label:'与当前波形并排查看',glyph:'split',action:()=>SF.deskPair.wave(m.id)});
       else if(row.items.length>1)commands.push({id:'desk.compare',label:'与另一波形并排查看',glyph:'split',action:()=>SF.deskPair.wave(row.items.find(t=>t.parked).id)});
       if(m.close)commands.push({id:'desk.close',label:'关闭此波形',glyph:'close',action:m.close});

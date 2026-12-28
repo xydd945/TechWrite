@@ -62,11 +62,11 @@ ck('C7', '间隔露出「背景板」色：主题各自给 --dock-board，未列
   const dockedGV = Array.prototype.slice.call(doc.querySelectorAll('.dock-root .dv-groupview:not(.dv-groupview-floating)'));
   const dockedViews = dockedGV.map((g) => g.parentElement).filter(Boolean);
   ck('D1', 'jsdom：停靠面板叶视图全部走 --dock-gap（默认 3px）',
-    dockedViews.length >= 4 && dockedViews.every((v) => /var\(--dock-gap,3px\)|^3px/.test(String(win.getComputedStyle(v).padding))),
+    dockedViews.length >= 2 && dockedViews.every(v=>/var\(--dock-gap,3px\)|^3px/.test(String(win.getComputedStyle(v).padding))),
     'views=' + dockedViews.length + ' padding=' + JSON.stringify(dockedViews.slice(0, 3).map((v) => win.getComputedStyle(v).padding)));
 
-  ck('D2', 'jsdom：停靠分组容器 computed border-radius=12px',
-    dockedGV.length >= 4 && dockedGV.every((g) => /12px/.test(String(win.getComputedStyle(g).borderRadius))),
+  ck('D2', 'jsdom：统一工作台面板使用平直分隔',
+    dockedGV.length >= 2 && dockedGV.every(g=>/^0(px)?$/.test(String(win.getComputedStyle(g).borderRadius))),
     JSON.stringify(dockedGV.slice(0, 3).map((g) => win.getComputedStyle(g).borderRadius)));
 
   /* 浮窗：加一个浮窗后确认它不被同一条规则命中 */
@@ -85,7 +85,7 @@ ck('C7', '间隔露出「背景板」色：主题各自给 --dock-board，未列
   /* 布局模型未变：6 组面板仍在，浮窗落点仍按 16px 内缩（本次只动 CSS 视觉） */
   const snap = (() => { try { return win.SF.dock.getLayoutSnapshot(); } catch (e) { return null; } })();
   const panels = (snap && snap.panels) || [];
-  ck('D5', 'jsdom：布局快照面板数 ≥ 15（v1.29.3 取消控制面板后为 15；持久化模型未被 CSS 改动影响）', panels.length >= 15, 'panels=' + panels.length);
+  ck('D5','默认仅挂载文件和编辑器，其他面板按需加载',panels.length===2,'panels='+panels.length);
 
   const pass = checks.filter((c) => c.ok).length;
   const fail = checks.filter((c) => !c.ok).length;

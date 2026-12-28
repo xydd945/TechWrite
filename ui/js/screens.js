@@ -7,7 +7,7 @@
   const pending=new Map(),active=new Map();
   const desktop=()=>SF.api.invoke('panel_desktop');
   const legacy=()=> 'screens.'+(project()||'default');
-  const key=(mode=SF.deskState.mode())=>legacy()+'.mode.'+mode;
+  const key=(mode=SF.layoutStudio?.current()||SF.deskState.mode())=>legacy()+'.mode.'+mode;
   const saved=()=>read(key(),read(legacy(),{}));
   const sharedKey=()=>legacy()+'.resident';
   function beforeDesk(){
@@ -123,7 +123,7 @@
     const nodes=s.nodes;
     try{
       const resume=SF.extensions?.parkView(id);
-      dock.parkFromWindow(id,nodes,s.placement);
+      if(id==='agent')SF.orb.rehome();else dock.parkFromWindow(id,nodes,s.placement);
       resume?.();
       if(!remember)saveOne(s,s.rect);
       notify(id);
@@ -164,8 +164,9 @@
     if(!can())throw Error('需要桌面版独立窗口支持');
     if(has(id)){await focus(id);return true;}
     if([...pending.values()].some(x=>x.id===id))return false;
-    if(!dock.isPanelOpen(id))wb.open(id);
-    const initial=dock.externalSlot(id);
+    const assistant=id==='agent'&&!!SF.orb;
+    if(!assistant&&!dock.isPanelOpen(id))wb.open(id);
+    const initial=assistant?SF.orb.slot():dock.externalSlot(id);
     if(!initial?.body?.firstElementChild)throw Error('请先打开此面板');
     if(!opts.silent&&!allowCanvasMove(id))return false;
     const idRoot=key(),prior=opts.prior||saved()[id]||{};
@@ -174,6 +175,7 @@
     const rect={...prior,width:prior.width||(id==='editor'||id==='hdl'?1010:680),height:prior.height||680};
     const bounds=layout.fit(screen,rect,opts.point,prior.display?0:active.size);
     const s={id,label,storage:idRoot,resident:!!read(sharedKey(),{})[id],rect,title:initial.title,placement:opts.restore&&prior.placement||initial.placement,pin:!!prior.pin};
+    if(assistant){s.resident=true;s.pin=true;}
     let timeout,resumeCanvas;
     try{
       const loaded=new Promise((resolve,reject)=>{
@@ -187,26 +189,25 @@
       clearTimeout(timeout);
       const doc=s.win.document;
       await styles(s);
-      const slot=dock.externalSlot(id);
+      const slot=assistant?SF.orb.slot():dock.externalSlot(id);
       if(active.has(id)||idRoot!==key()||!slot?.body?.firstElementChild)throw Error('面板或工作区已切换');
       if(id==='editor')resumeCanvas=await SF.appActions.editorWindowMove();
       doc.title=slot.title+' · DigWriter';
       const root=el('main','dw-out-root');
-      const clone=slot.host.cloneNode(false),body=slot.body.cloneNode(false);
+      const clone=assistant?el('div','orb-native'):slot.host.cloneNode(false),body=assistant?el('div','orb-window'):slot.body.cloneNode(false);
       clone.append(body);clone.removeAttribute('inert');clone.removeAttribute('aria-hidden');
       s.host=clone;s.body=body;s.nodes=Array.from(slot.body.childNodes);
       doc.body.replaceChildren(root);
-      showHeader(s,root);root.append(clone);
+      if(!assistant)showHeader(s,root);root.append(clone);
       const foot=el('footer','studio-foot');
-      root.append(foot);
-      s.tasks=SF.jobs?.mount(foot);
+      if(!assistant){root.append(foot);s.tasks=SF.jobs?.mount(foot);}
       s.stop=new AbortController();
       active.set(id,s);
       SF.surfaces.add(id,doc,s.stop.signal);
       const resume=SF.extensions?.parkView(id);
       for(const node of s.nodes)body.appendChild(node);
       resume?.();
-      slot.close();
+      slot.close();if(assistant)SF.orb.inWindow(s.win,s.stop.signal);
       const restoreCanvas=resumeCanvas;resumeCanvas=null;restoreCanvas?.();
       s.win.addEventListener('keydown',keydown,{capture:true,signal:s.stop.signal});
       s.win.addEventListener('resize',()=>reschedule(s),{signal:s.stop.signal});
@@ -280,7 +281,7 @@
     if(!dock.isActive())await new Promise(r=>requestAnimationFrame(r));
     for(const [id,config] of Object.entries(items)){
       if(task!==token||root!==project())return;
-      if(!config?.detached||has(id)||!dock.panelState(id)&&!wb.views().some(v=>v.id===id))continue;
+      if(id==='agent'||id==='remote'||!config?.detached||has(id)||!dock.panelState(id)&&!wb.views().some(v=>v.id===id))continue;
       try{
         if(!dock.isPanelOpen(id))wb.open(id);
         await new Promise(r=>requestAnimationFrame(r));
@@ -371,6 +372,7 @@
     window.addEventListener('focus',()=>ensureVisible().catch(()=>{}));
     window.addEventListener('pagehide',()=>{for(const s of active.values())saveOne(s,s.rect);});
   }
-  SF.screens={beforeDesk,afterDesk,toggle,collectAll,manage,rescue,place,restore,dragOutside:handle(dragOutside,abort),chooseScreen,has,focus,collect,detach,nativeEvent,ready,desktop,can,list:()=>Array.from(active.keys()),
+  const assistantAction=action=>{const s=active.get('agent');if(s)command(s,action).catch(abort)};
+  SF.screens={maxAssistant:()=>assistantAction('maximize'),collapseAssistant:()=>assistantAction('minimize'),beforeDesk,afterDesk,toggle,collectAll,manage,rescue,place,restore,dragOutside:handle(dragOutside,abort),chooseScreen,has,focus,collect,detach,nativeEvent,ready,desktop,can,list:()=>Array.from(active.keys()),
     document:id=>active.get(id)?.win.document,label:id=>active.get(id)?.label};
 })(window.SF);

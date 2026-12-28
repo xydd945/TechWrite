@@ -85,7 +85,7 @@ window.SF.dock = (function () {
     { id: 'agent', title: 'AI 助手', node: 'agent-panel', group: 'tools', floatable: true },
     { id: 'calc', title: '计算器', node: 'calc-modal', group: 'tools', floatable: true },
     { id: 'ziro', title: 'ZiroEDA', node: 'ziro-panel', group: 'tools', floatable: true },
-    { id: 'hdl', title: 'HDL IDE', node: 'hdl-panel', group: 'tools', floatable: true },
+    { id: 'hdl', title: '波形', node: 'hdl-panel', group: 'tools', floatable: true },
     { id: 'kb', title: '图谱', node: 'kb-panel', group: 'assets' },
     { id: 'git', title: 'Git', node: 'git-panel', group: 'assets' }
   ];
@@ -131,10 +131,10 @@ window.SF.dock = (function () {
   }
 
   const external=id=>!!SF.screens?.has(id);
-  const isRail=id=>id==='remote'&&!!state.contentReturn&&!!SF.terminalRail&&!external(id);
+  const isRail=id=>id==='remote'&&(!!state.contentReturn||!!SF.layoutStudio)&&!!SF.terminalRail&&!external(id);
   const panelOpen=id=>isRail(id)?SF.terminalRail.shown():external(id)||!!panelOf(id)&&!state.hidden[id];
   function publicPanels() {
-    return PANELS.filter(function (d) { return d.closable !== false; }).map(function (d) {
+    return PANELS.filter(function (d) { return d.closable !== false&&(!SF.layoutStudio||!['agent','remote','lab-make-output'].includes(d.id)); }).map(function (d) {
       return { id:d.id,title:isRail(d.id)?'远程侧栏':d.title,hidden:!panelOpen(d.id) };
     });
   }
@@ -158,7 +158,8 @@ window.SF.dock = (function () {
      只读导出：不碰 PANELS / GROUPS 的结构（改结构会牵动面板重建路径），也不写任何持久化键。
      取数口径与 publicPanels()（:80-84）一致：open = 面板存在 且 不在 hidden 集合里。 */
   function abilityList() {
-    return PANELS.map(function (d) {
+    const ids=new Set(publicPanels().map(p=>p.id));
+    return PANELS.filter(d=>ids.has(d.id)).map(function (d) {
       var g = GROUPS[d.group];
       return {
         id: d.id,
@@ -193,7 +194,9 @@ window.SF.dock = (function () {
     GROUP_ORDER.forEach(function (key) {
       var g = GROUPS[key];
       if (!g) { missingMeta.push('group:' + key); return; }
-      (g.panels || []).forEach(function (id) { declared.push(id); });
+      (g.panels || []).forEach(function (id) {
+        if(!SF.layoutStudio||!['remote','agent','lab-make-output'].includes(id))declared.push(id);
+      });
     });
     Object.keys(GROUPS).forEach(function (key) {
       if (GROUP_ORDER.indexOf(key) < 0) missingMeta.push('group-order:' + key);
@@ -216,7 +219,7 @@ window.SF.dock = (function () {
       settingsRows = document.querySelectorAll('#settings-editor section[data-section="abilities"] .ability-row').length;
     } catch (err) { settingsRows = -1; }
     return {
-      ok: list.length === PANELS.length && Object.keys(GROUPS).length === 6 && menuItems === list.length &&
+      ok: list.length === publicPanels().length && Object.keys(GROUPS).length === 6 && menuItems === list.length &&
         settingsRows === list.length && !orphans.length && !missingMeta.length && !duplicates.length,
       panels: list.length,
       groups: Object.keys(GROUPS).length,
@@ -627,6 +630,135 @@ window.SF.dock = (function () {
     return panel;
   }
 
+
+  // The preset is a tree of tab groups. Keep the live renderers and their
+  // documents connected; only Dockview placements are changed in this batch.
+  function arrangePreset(layout) {
+    if(!state.active||state.rebuilding||state.dragging||!layout?.tree)return false;
+    const model=SF.layoutModel,tree=layout.tree,api=state.api;
+    const desired=new Set(model.ids(tree));
+    const floats=layout.floats||[];
+    floats.forEach(g=>g.ids.forEach(id=>desired.add(id)));
+    for(const id of desired)if(!defOf(id)&&!SF.workbench?.materialize(id))throw Error('面板不可用 '+id);
+    const previousFocus=document.activeElement;
+    // Greedily retain compatible branches of the current splitter tree.
+    // Compare only groups present in both trees. A missing subtree takes no
+    // space, so a new row on the right need not disturb the left column.
+    const current=model.capture(collectRecord()),kept=new Set(),seeds=new Map();
+    function topology(t){
+      if(!t)return '';
+      if(t.ids)return t.ids.filter(id=>kept.has(id)).join('+');
+      const children=t.parts.map(topology).filter(Boolean);
+      return children.length>1?t.axis+'('+children.join('|')+')':children[0]||'';
+    }
+    function compatible(n){
+      if(n.ids)return true;
+      const sizes=n.parts.map(t=>model.ids(t).filter(id=>kept.has(id)).length);
+      const first=sizes.findIndex(size=>size>0);
+      // moveTo splits a leaf, not its parent. If a new sibling must be
+      // inserted next to a branch, retain just its representative until
+      // that split exists, then position the other children.
+      for(let i=0;i<sizes.length;i++){
+        if(sizes[i]>1&&((i===first&&i>0)||sizes[i+1]===0))return false;
+      }
+      return n.parts.every(compatible);
+    }
+    const targets=[];
+    model.walk(tree,n=>targets.push(n));
+    targets.sort((a,b)=>Number(b.ids.includes('editor'))-Number(a.ids.includes('editor')));
+    for(const n of targets){
+      for(const id of n.ids){
+        if(!panelOf(id)||external(id)||isFloating(panelOf(id)))continue;
+        kept.add(id);
+        if(topology(current?.tree)===topology(tree)&&compatible(tree)){seeds.set(n,id);break}
+        kept.delete(id);
+      }
+    }
+    const anchor=[...kept][0]||model.first(tree);
+    function seed(n){
+      if(n.ids)return seeds.get(n)||n.ids[0];
+      if(!seeds.has(n)){
+        const part=n.parts.find(p=>topology(p))||n.parts[0];
+        seeds.set(n,seed(part));
+      }
+      return seeds.get(n);
+    }
+    const box=dockArea();
+    const before=new Map(apiPanels().map(p=>[p.id,groupOf(p)]));
+    const groups=[];
+    function move(id,ref,direction){
+      const p=panelOf(id),head=panelOf(ref);
+      if(!p||!head||id===ref)return;
+      const g=groupOf(head);
+      if(direction==='center'&&groupOf(p)===g)return;
+      p.api.moveTo({group:g,position:direction});
+    }
+    function split(n,width,height){
+      if(n.ids){
+        const head=seed(n);
+        n.ids.forEach(id=>move(id,head,'center'));
+        const g=groupOf(panelOf(head));
+        if(!g)return;
+        groups.push({g,n,width,height});
+        return;
+      }
+      const sum=n.weights.reduce((a,b)=>a+b,0);
+      const initial=Math.max(0,n.parts.findIndex(p=>topology(p)));
+      for(let i=initial-1;i>=0;i--)move(seed(n.parts[i]),seed(n.parts[i+1]),n.axis==='x'?'left':'top');
+      for(let i=initial+1;i<n.parts.length;i++){
+        if(!topology(n.parts[i]))move(seed(n.parts[i]),seed(n.parts[i-1]),n.axis==='x'?'right':'bottom');
+      }
+      n.parts.forEach((p,i)=>split(p,n.axis==='x'?width*n.weights[i]/sum:width,n.axis==='y'?height*n.weights[i]/sum:height));
+    }
+    state.building=state.rebuilding=true;
+    state.contentReturn={stock:true};state.preset='custom';state.custom='';pinnedTool=null;
+    try{
+      if(state.maximized){api.exitMaximizedGroup();state.maximized=null;}
+      if(!panelOf(anchor))addPanelById(anchor);
+      if(!panelOf(anchor))throw Error('工作区锚点不可用');
+      delete state.hidden[anchor];
+      for(const n of [...targets,...floats]){
+        const ref=seeds.get(n)||anchor;
+        for(const id of n.ids){
+          if(external(id))continue;
+          if(!panelOf(id))addPanelById(id,{referencePanel:panelOf(ref),direction:'within'});
+          else if(id!==ref&&!kept.has(id)&&!isFloating(panelOf(id)))move(id,ref,'center');
+          else if(isFloating(panelOf(id))&&!floats.includes(n)&&id!==ref)move(id,ref,'center');
+          delete state.hidden[id];
+        }
+      }
+      // Always keep the destination alive while retiring unused tabs.
+      for(const p of apiPanels().slice())if(!desired.has(p.id)){
+        state.hidden[p.id]=true;p.api.close();
+      }
+      split(tree,box.width,box.height);
+      applyConstraints();
+      for(const {g,n,width,height} of groups){
+        if(g.api.isVisible===false)g.api.setVisible(true);
+        n.ids.forEach((id,index)=>{if(g.panels[index]?.id!==id)panelOf(id)?.api.moveTo({group:g,position:'center',index})});
+        if(g.activePanel?.id!==n.active)panelOf(n.active)?.api.setActive();
+        const target={};
+        if(width>0&&Math.abs(width-g.api.width)>1)target.width=Math.round(width);
+        if(height>0&&Math.abs(height-g.api.height)>1)target.height=Math.round(height);
+        if(Object.keys(target).length)g.api.setSize(target);
+      }
+      for(const f of floats){
+        const p=panelOf(f.ids[0]);if(!p)continue;
+        if(!isFloating(p))api.addFloatingGroup(p,f.position);
+        for(const id of f.ids.slice(1))move(id,p.id,'center');
+        panelOf(f.active)?.api.setActive();
+      }
+      if(layout.maximized&&panelOf(layout.maximized)){
+        api.maximizeGroup(panelOf(layout.maximized));state.maximized=layout.maximized;
+      }
+      state.stats.lastMoved=apiPanels().filter(p=>before.has(p.id)&&before.get(p.id)!==groupOf(p)).length;
+    }finally{
+      state.building=state.rebuilding=false;finishAttach();syncEditorHeader();announceVisible();updateToolbar();scheduleSave(0);
+      if(previousFocus?.isConnected&&previousFocus.getClientRects().length&&!previousFocus.closest('.mb-pop'))previousFocus.focus({preventScroll:true});
+    }
+    return true;
+  }
+
   function firstPresent(id) {
     var def = defOf(id);
     if (!def) return null;
@@ -863,6 +995,7 @@ window.SF.dock = (function () {
     if (!rec) return false;
     try {
       bootstrap().write(rec);
+      SF.layoutStudio?.saveGeometry(rec);
 
       state.stats.saves += 1;
       if (window.SF) SF.sessions?.layout(SF.deskState.pack(rec));
@@ -884,6 +1017,7 @@ window.SF.dock = (function () {
     return panel && (panel.group || panel.api?.group);
   }
   function isPanelVisible(id) {
+    if(id==='agent'&&SF.orb)return SF.orb.visible();
     if(isRail(id))return SF.terminalRail.shown()&&isPanelVisible('terminal');
     if(external(id))return true;
     var panel = panelOf(id);
@@ -898,6 +1032,7 @@ window.SF.dock = (function () {
   }
   // 定位保留浮窗，用户显式选了另一个分组时才退出最大化。
   function revealPanel(id) {
+    if(id==='agent'&&SF.orb)return SF.orb.open();
     if(isRail(id))return SF.terminalRail.open();
     if(external(id)){SF.screens.focus(id);return true;}
     if (!state.active || !defOf(id)) return false;
@@ -1023,6 +1158,7 @@ window.SF.dock = (function () {
     return true;
   }
   function openPanel(id, placement) {
+    if(id==='agent'&&SF.orb)return SF.orb.open();
     if(isRail(id))return SF.terminalRail.open();
     if(external(id)){SF.screens.focus(id);return true;}
     if (!state.active || !state.api) return false;
@@ -1037,7 +1173,7 @@ window.SF.dock = (function () {
       activatePanel(id);
       return true;
     }
-    if(state.contentReturn)placement=deskPlacement(id,placement);
+    if(state.contentReturn&&(!SF.layoutStudio||!placement?.referencePanel))placement=deskPlacement(id,placement);
     var pos=placement?.referencePanel?{referencePanel:panelOf(placement.referencePanel),direction:placement.direction}:null;
     const destination=pos?.direction==='within'&&groupOf(pos.referencePanel);
     if(state.contentReturn&&destination?.api?.isVisible===false)destination.api.setVisible(true);
@@ -1055,6 +1191,7 @@ window.SF.dock = (function () {
     return true;
   }
   function closePanel(id) {
+    if(id==='agent'&&SF.orb)return SF.orb.close();
     if(isRail(id))return SF.terminalRail.hide();
     if(external(id)){SF.screens.collect(id);return true;}
     var def = defOf(id);
@@ -1091,7 +1228,7 @@ window.SF.dock = (function () {
     if(!state.contentReturn||!state.api)return [];
     return state.api.groups.filter(g=>g.panels.some(inlinePage)).map(g=>({
       header:g.element?.querySelector('.dv-tabs-and-actions-container'),
-      ids:g.panels.filter(inlinePage).map(p=>p.id),active:g.activePanel?.id
+      ids:g.panels.filter(p=>inlinePage(p)||p.id==='files').map(p=>p.id),active:g.activePanel?.id
     }));
   }
   function moveDeskPage(id,position='right',target){
@@ -1138,7 +1275,7 @@ window.SF.dock = (function () {
     SF.workbench.open(id);SF.contentDesk.sync();
   }
   function deskPlacement(id,original){
-    if(state.contentReturn?.verification){
+    if(state.contentReturn?.verification||SF.layoutStudio){
       const anchor=panelOf('editor')||panelOf('hdl');
       const tray=panelOf('lab-verification');
       if(anchor&&id==='lab-verification')return {referencePanel:anchor.id,direction:'below',initialHeight:198};
@@ -1158,6 +1295,7 @@ window.SF.dock = (function () {
   function useContentDesk() {return selectDesk(state.contentReturn?'panels':'content');}
   function selectDesk(mode) {
     if(!state.active||!state.api)return false;
+    if(SF.layoutStudio)return SF.layoutStudio.apply(mode==='panels'?'studio':mode);
     const current=collectRecord();
     if(!current)return false;
     return SF.deskState.change(current,target=>{
@@ -1166,6 +1304,7 @@ window.SF.dock = (function () {
     },mode);
   }
   function startContentDesk(){
+    if(SF.layoutStudio){if(!SF.deskState.selected()&&preferredDesk())SF.contentDesk?.welcome();return}
     if(!state.active||!preferredDesk())return;
     // Migrate stock six-group workspaces once. Hand-arranged layouts,
     // detached windows and explicit preset choices retain their positions.
@@ -1230,6 +1369,7 @@ window.SF.dock = (function () {
   }
   function resetLayout(opts) {
     if (!state.active || !state.api) return false;
+    if(SF.layoutStudio)return SF.layoutStudio.reset();
     var silent = opts && opts.silent;
     saveUndo();
     if(state.contentReturn)rebuild('custom',{stock:true,verification:!!state.contentReturn.verification});else rebuild('writing');
@@ -1238,6 +1378,7 @@ window.SF.dock = (function () {
     return true;
   }
   function applyPreset(name) {
+    if(SF.layoutStudio)return SF.layoutStudio.apply(name);
     if(state.contentReturn?.verification&&['verify','trace','regress'].includes(name)){
       resetLayout({silent:true});
       if(name==='trace'){SF.hdl.show('wave');arrangeContent('center');revealPanel('hdl');}
@@ -2044,7 +2185,7 @@ window.SF.dock = (function () {
     if (!state.active || !state.api) return editorHeader.hidden;
     state.hosts.editor?.classList.toggle('desk-tabbed-editor',!!state.contentReturn&&!!inlinePage(panelOf('editor')));
     if(window.document?.body){
-      const enabled=!!state.contentReturn;
+      const enabled=!!state.contentReturn||!!SF.layoutStudio;
       if(document.body.classList.toggle)document.body.classList.toggle('verification-desk',!!state.contentReturn?.verification);
       if(document.body.classList.contains('content-desk')!==enabled)
         document.body.classList.toggle('content-desk',enabled);
@@ -2261,8 +2402,8 @@ window.SF.dock = (function () {
         if (state.pending[id] && state.attachFns[id]) {
           try { state.attachFns[id](); } catch (err) { warn('attach ' + id, err); }
         }
-        updateToolbar();
         if (!state.building && !state.rebuilding) {
+          updateToolbar();
           notifyShown(id);
         }
       });
@@ -2474,7 +2615,7 @@ window.SF.dock = (function () {
       state.hidden = {};
       state.preset = preset || 'writing';
       state.contentReturn=null;
-      if(!preset&&!rec&&preferredDesk()){
+      if(SF.layoutStudio||!preset&&!rec&&preferredDesk()){
         state.contentReturn={stock:true};
         state.preset='custom';
       }
@@ -2569,6 +2710,10 @@ window.SF.dock = (function () {
     var ok = false;
     try {
       api.fromJSON(grid);
+      if(SF.layoutStudio){
+        state.contentReturn={stock:true};
+        const ai=panelOf('agent');if(ai){ai.api.close();hidden.agent=true;}
+      }
       // Fold a saved v3.2 Remote tab into Terminal on content desks only.
       const legacyRemote=panelOf('remote');
       if(legacyRemote&&isRail('remote')){
@@ -2949,11 +3094,13 @@ window.SF.dock = (function () {
   document.addEventListener('DOMContentLoaded', init);
 
   return {
-    registerView, unregisterView,
+    registerView, unregisterView,arrangePreset,
+    capturePreset:()=>SF.layoutModel.capture(collectRecord()),
+    layoutRecord:collectRecord,
     useContentDesk,selectDesk,verificationMode:()=>!!state.contentReturn?.verification,arrangeContent,toggleDeskTool,toggleDeskNavigation,startContentDesk,
     deskGroups,moveDeskPage,pinTool,toolForDesk,pinnedTool:()=>pinnedTool,
     rebuilding:()=>state.building||state.rebuilding,
-    contentMode:()=>!!state.contentReturn,
+    contentMode:()=>!!state.contentReturn||!!SF.layoutStudio,
     contentSplit:()=>!!(panelOf('editor')&&panelOf('hdl')&&groupOf(panelOf('editor'))!==groupOf(panelOf('hdl'))),
     revealPanel: revealPanel,
     isPanelVisible: isPanelVisible,
@@ -2987,6 +3134,7 @@ window.SF.dock = (function () {
     beginWorkspace(rec){
       undoLayouts={};SF.deskState.begin(rec);
       if(rec)return restoreWorkspaceLayout(rec);
+      if(SF.layoutStudio)return SF.layoutStudio.start(true);
       if(!state.active)return;
       if(preferredDesk())return rebuild('custom',{stock:true});
       return rebuild('writing');

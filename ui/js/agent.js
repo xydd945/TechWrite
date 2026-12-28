@@ -279,6 +279,14 @@
     el.sendButton.addEventListener('click', send);
 
     el.input.addEventListener('input', updateSendState);
+    el.input.addEventListener('keydown',event=>{
+      if(!SF.orb||event.isComposing||state.busy)return;
+      if(event.key==='@'&&!el.input.value.trim()&&attachments){event.preventDefault();attachments.show(false)}
+      if(event.key==='/'&&!el.input.value.trim()&&event.shiftKey===false&&state.mode==='chat'){event.preventDefault();openSkills()}
+    });
+    el.target.title='模型与连接设置';el.target.tabIndex=0;
+    el.target.addEventListener('click',openSettings);
+    el.target.addEventListener('keydown',e=>{if(e.key==='Enter')openSettings()});
     el.input.addEventListener('keydown', function (event) {
       if (event.key !== 'Enter' || event.isComposing) return;
       if (event.shiftKey) return;
@@ -595,7 +603,7 @@
   }
 
   function open() {
-    if (!SF.dock?.revealPanel?.('agent')) return false;
+    if (SF.orb?!SF.orb.open():!SF.dock?.revealPanel?.('agent')) return false;
     if (!state.loaded) loadConfig();
     updateStats();
     updateSendState();
@@ -605,6 +613,7 @@
   }
 
   function close() {
+    if(SF.orb)return SF.orb.close();
     return SF.dock?.closePanel?.('agent');
   }
 
@@ -1036,6 +1045,7 @@
     updateHint();updateHeader();updateSendState();updateStats();
   }
   function notify(text) {
+    SF.orb?.state('error');
     if (SF.toast) SF.toast(errorText(text));
     else appendSystem(errorText(text));
   }
@@ -1484,6 +1494,7 @@
     if(el.sendButton.disabled)return;
     var typed=el.input.value.trim();
     if(!typed)return;
+    if(attachments?.count&&SF.orb&&!attachments.confirmSend())return;
     try {
       if(state.mode==='chat')return await chat.send(typed);
       if(!await authorize())return;
@@ -1787,7 +1798,9 @@
   }
 
   function setBusy(value) {
+    const wasBusy=state.busy;
     state.busy = !!value;
+    if(value||wasBusy)SF.orb?.state(value?(state.mode==='tools'?'task':'thinking'):'complete');
     el.dot.className = 'agent-status' + (state.busy ? ' busy' : '');
     updateHint();
     updateHeader();
@@ -2384,6 +2397,7 @@
   }
 
   function showApproval(payload) {
+    SF.orb?.state('waiting');
     setBusy(true);
     removeEmpty();
     var card = node('div', 'agent-card');
@@ -2428,6 +2442,7 @@
   }
 
   function showQuestion(payload) {
+    SF.orb?.state('waiting');
     var questions = Array.isArray(payload.questions) ? payload.questions : [];
     if (!questions.length) return;
     setBusy(true);
@@ -2580,6 +2595,13 @@
       activate: open,
       deactivate: close,
       newSession: newSession,
+      stage(data){
+        if(state.busy)throw Error('请在本轮完成后再添加引用');
+        if(!attachments)throw Error('引用组件尚未就绪');
+        attachments.stage(data);
+      },
+      fill(text){el.input.value+=(el.input.value?'\n':'')+text;updateSendState();},
+      review:()=>attachments?.show(true),
       resetWorkspace: resetWorkspace,
       parseCitations: parseCitations,
       renderCitations: renderCitations

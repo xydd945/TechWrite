@@ -129,7 +129,7 @@
   }
   function choose(row) {
     if (row.diag) {jump(row.diag);return;}
-    if (row.id!=null) inspect(row.id,row.signal?.name);
+    if (row.id!=null&&!SF.workbench?.locked('lab-objects')) inspect(row.id,row.signal?.name);
   }
 
   function treeRow(row,i) {
@@ -285,6 +285,7 @@
     el.dataset.chosen=String(match);
     el.dataset.type=s.dir||kindOf(s);
     el.dataset.signal=s.name;
+    SF.hdlPanels?.decorate(el,s);
     const name=button(s.name,'定位 '+s.name+' · '+location(s),()=>jump(s,s.name),'rtl-name');
     const copy=tag('div','rtl-title');
     const value=s.value!=null?' = '+s.value:'';
@@ -305,7 +306,7 @@
     const node=read(selected),crumbs=$('rtl-crumbs'),title=$('rtl-module');
     crumbs.replaceChildren();title.replaceChildren();
     inspector.hidden=!node;
-    if (!node) {signalList.set([]);pinList.set([]);return;}
+    if (!node) {SF.hdlPanels?.instance('',null);signalList.set([]);pinList.set([]);return;}
     connectivity(node);
     const route=[];
     for (let id=selected;id!=null;id=read(id).parent) route.unshift(id);
@@ -333,6 +334,7 @@
         SF.hdl.show('project');
       },'hdl-btn'));
     }
+    SF.hdlPanels?.instance(paths[selected],node);
     const signals=node.signals.map(signal=>({signal,match:signal.name===highlight}));
     signalList.set(signals,true);
     signalList.ensure(signals.findIndex(s=>s.match));
@@ -373,6 +375,33 @@
   issues.onclick=()=>{field.value='';scope.value=scope.value==='error'?'all':'error';resetSearch();tree.focus();};
   $('rtl-analyze').onclick=()=>design.status().phase==='running'?design.cancel():design.open(true);
   design.jump=jump;
+  // Match hierarchy before the short name. A repeated module is never
+  // resolved by file order, even if two instances share one definition.
+  design.matchSignal=function(raw,locate=false){
+    if(!model||!raw)return [];
+    const full=raw.replace(/\s*\[[\d:]+\]$/,''),parts=full.split('.'),name=parts.pop(),scope=parts.join('.');
+    let best=0,hits=[];
+    model.nodes.forEach((node,i)=>{
+      const match=node.signals.find(s=>s.name===name);if(!match)return;
+      const p=paths[i],components=p.split('.');
+      let common=0;
+      while(common<Math.min(parts.length,components.length)&&parts[parts.length-common-1]===components[components.length-common-1])common++;
+      const score=scope===p?1e6:common;
+      if(score>best){best=score;hits=[]}
+      if(score===best)hits.push({path:p,name,signal:match,id:i});
+    });
+    const select=hit=>{
+      if(!SF.workbench.locked('lab-design')&&!SF.workbench.locked('lab-objects'))inspect(hit.id,hit.name,true);
+      if(locate&&!SF.workbench.locked('editor'))jump(hit.signal,hit.name);
+    };
+    if(hits.length===1&&(!scope||best>0))select(hits[0]);
+    else if(locate&&hits.length){
+      const dlg=SF.lab.modal('选择信号实例',{text:full});
+      for(const hit of hits)dlg.body.append(SF.lab.btn(hit.path+'.'+name,null,()=>{dlg.close();select(hit)}));
+      dlg.show();
+    }
+    return hits;
+  };
   design.listen((status,result)=>{
     SF.deskNav?.changed();
     const phase=status.phase,state=$('rtl-state');

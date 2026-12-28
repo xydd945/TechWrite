@@ -244,108 +244,43 @@ async function main() {
     assert.ok(w.document.body.classList.contains('dock-mode'), 'body 缺 dock-mode');
     assert.strictEqual(w.document.getElementById('dock-exit'), null);
     assert.strictEqual(w.localStorage.getItem('sf-desk-dock-enabled'), '0');
-    assert(w.SF.dock.isPanelVisible('outline'));
-    assert(w.SF.dock.isPanelVisible('hdl'));
-    assert(!w.SF.dock.isPanelVisible('files'));
-    assert(w.SF.dock.isPanelOpen('files'));
+    assert(w.SF.dock.isPanelVisible('editor'));
+    assert(w.SF.dock.isPanelVisible('files'));
+    assert(!w.SF.dock.isPanelOpen('agent'));
+    assert.strictEqual(w.document.querySelector('#desk-mode'),null);
   });
   plain.window.close();
 
-  /* ---------- 2) 停靠：15 面板 / 6 组 / 常驻宿主 ---------- */
-  console.log('\n== 停靠布局（15 面板 / 6 组 / 常驻宿主）==');
+  console.log('\n== 统一停靠布局与常驻宿主 ==');
   const v6Seed = JSON.stringify({ v: 6, json: { panels: { control: {} } } });
   const docked = boot({ dock: true, seedLayout: v6Seed });
   await ready(docked, 900);
   const dw = docked.window;
   const snap0 = dw.SF.dock.getLayoutSnapshot();
 
-  await test('自动开启停靠布局并创建 17 个面板', function () {
-    assert.ok(dw.SF.dock.isActive(), '停靠布局未开启');
-    assert.ok(snap0, '缺少布局快照');
-    assert.strictEqual(snap0.panelCount, 17, '面板数不是 17：' + snap0.panelCount);
-    assert.strictEqual(dw.document.getElementById('dock-exit'), null, 'v1.29.3 取消经典布局后不应再有退出按钮');
+  await test('内容工作台只建立文件和编辑器两个分组，按需加载其他面板',()=>{
+    assert(dw.SF.dock.isActive());
+    assert.deepEqual(Array.from(snap0.panels).sort(),['editor','files']);
+    assert.equal(snap0.groups.length,2);
+    assert(!dw.document.getElementById('dock-exit'));
+    const api=dw.SF.dock._api();
+    assert(api.groups.every(g=>g.activePanel&&g.panels.includes(g.activePanel)));
+    assert(!api.panels.some(p=>['remote','agent'].includes(p.id)));
   });
-
-  await test('默认骨架 = 6 组 4/4/4/2/2/1（B.2），每组激活面板符合蓝图', function () {
-    assert.strictEqual(snap0.groups.length, 6, '组数不是 6：' + snap0.groups.length);
-    /* 组成员数按多重集断言（组枚举顺序随 dockview 分栏树变化，不绑定顺序） */
-    const sizes = Array.from(snap0.groups).map((g) => g.panels.length).sort((a, b) => b - a);
-    assert.strictEqual(JSON.stringify(sizes), JSON.stringify([4, 4, 4, 2, 2, 1]), '组成员数不符：' + JSON.stringify(sizes));
-    const groupOf = (id) => snap0.groups.filter((g) => g.panels.indexOf(id) >= 0)[0];
-    const expect = {
-      files: ['annot', 'figures', 'files', 'outline'],
-      terms: ['annex', 'refs', 'registers', 'terms'],
-      editor: ['editor'],
-      terminal: ['remote', 'terminal'],
-      agent: ['agent', 'calc', 'hdl', 'ziro'],
-      kb: ['git', 'kb']
-    };
-    const activeOf = { files: 'files', terms: 'terms', editor: 'editor', terminal: 'terminal', agent: 'agent', kb: 'kb' };
-    Object.keys(expect).forEach((probe) => {
-      const group = groupOf(probe);
-      assert.ok(group, probe + ' 不在任何组里');
-      assert.strictEqual(JSON.stringify(group.panels.slice().sort()), JSON.stringify(expect[probe]),
-        probe + ' 所在组的成员不符：' + group.panels.join('+'));
-      assert.strictEqual(group.active, activeOf[probe], probe + ' 所在组默认激活不对：' + group.active);
-    });
-  });
-
-  await test('构建护栏（DEF-01）：组序 nav→editor→tools→data→term→assets，首面板带 initialWidth/initialHeight', async function () {
-    const api = dw.SF.dock._api();
-    const calls = [];
-    const originalAdd = api.addPanel;
-    api.addPanel = function (opts) {
-      const position = (opts && opts.position) || null;
-      calls.push({
-        id: opts && opts.id,
-        direction: position && position.direction,
-        initialWidth: opts && opts.initialWidth,
-        initialHeight: opts && opts.initialHeight,
-        minimumWidth: opts && opts.minimumWidth,
-        minimumHeight: opts && opts.minimumHeight,
-        legacySize: position && position.size
-      });
-      return originalAdd.call(this, opts);
-    };
+  await test('布局差异切换不清空停靠区，编辑器与终端控制器复用',async()=>{
+    const api=dw.SF.dock._api(),clear=api.clear,editor=dw.document.getElementById('workspace');
+    let calls=0;api.clear=function(){calls++;return clear.call(this)};
     try {
-      dw.SF.dock.resetLayout({ silent: true });
-      await sleep(250);
-    } finally {
-      api.addPanel = originalAdd;
-    }
-    const heads = calls.filter((call) => call.direction !== 'within');
-    assert.strictEqual(JSON.stringify(heads.map((c) => c.id)),
-      JSON.stringify(['files', 'editor', 'agent', 'terms', 'terminal', 'kb']),
-      '组构建顺序不对（应 nav→editor→tools→data→term→assets）：' + heads.map((c) => c.id).join('→'));
-    const m = dw.SF.dock._metrics();
-    const expect = {
-      /* nav 的 initialWidth 只是声明（dockview 首个分组吃满，实际靠 editor 的 editorSpan 切出来） */
-      files: { initialWidth: m.left, initialHeight: m.navH },
-      editor: { initialWidth: m.editorSpan, initialHeight: undefined },
-      agent: { initialWidth: m.right, initialHeight: m.toolsH },
-      terms: { initialWidth: undefined, initialHeight: m.dataH },
-      terminal: { initialWidth: undefined, initialHeight: m.termH },
-      kb: { initialWidth: undefined, initialHeight: m.assetsH }
-    };
-    heads.forEach((call) => {
-      const want = expect[call.id];
-      assert.ok(want, '意外的组首面板：' + call.id);
-      assert.strictEqual(call.initialWidth, want.initialWidth,
-        call.id + ' initialWidth=' + call.initialWidth + '，应为 ' + want.initialWidth);
-      assert.strictEqual(call.initialHeight, want.initialHeight,
-        call.id + ' initialHeight=' + call.initialHeight + '，应为 ' + want.initialHeight);
-      assert.strictEqual(call.legacySize, undefined, call.id + ' 仍在使用 position.size（dockview 8.11.1 不识别）');
-    });
-    /* R13：编辑区最小宽/高走断点与窗高降级公式，而不是写死 320 */
-    const editorHead = heads.filter((c) => c.id === 'editor')[0];
-    assert.strictEqual(editorHead.minimumWidth, m.editorMin, '编辑区 minimumWidth 应为 ' + m.editorMin + '：' + editorHead.minimumWidth);
-    assert.strictEqual(editorHead.minimumHeight, m.editorMinH, '编辑区 minimumHeight 应为 ' + m.editorMinH + '：' + editorHead.minimumHeight);
-    /* 几何口径：dockview 的 sash 是覆盖层不占布局 → 编辑区最终宽 = vw-left-right（比规格里减 2×4px 的旧口径宽 8px） */
-    assert.strictEqual(m.editorW, m.vw - m.left - m.right, '编辑区最终宽应为 vw-left-right：' + m.editorW);
-    assert.strictEqual(m.editorSpan, m.vw - m.left, 'editorSpan 应为 vw-left：' + m.editorSpan);
-    const snap = dw.SF.dock.getLayoutSnapshot();
-    assert.strictEqual(snap.groups.length, 6, '重建后组数不是 6：' + snap.groups.length);
-    assert.strictEqual(snap.panelCount, 17, '重建后面板数不是 17：' + snap.panelCount);
+      assert(dw.SF.layoutStudio.apply('hdl'));
+      const term=dw.document.getElementById('terminal-panel');
+      assert(dw.SF.layoutStudio.apply('code'));
+      assert.strictEqual(dw.document.getElementById('terminal-panel'),term);
+      assert.strictEqual(dw.document.getElementById('workspace'),editor);
+      assert(dw.SF.layoutStudio.apply('content'));
+      assert.equal(calls,0);
+      assert.deepEqual(Array.from(dw.SF.dock.getLayoutSnapshot().panels).sort(),['editor','files']);
+    }finally{api.clear=clear}
+    await sleep(400);
   });
 
   await test('断点尺寸（B.3/实现走查）：1440/1280/1024/940 的列宽与编辑区宽度（±2）', function () {
@@ -435,13 +370,13 @@ async function main() {
     }
     assert.strictEqual(dw.SF.dock.stats().moves, movesBefore, '缩放期间发生面板搬迁');
     assert.strictEqual(JSON.stringify(dw.SF.dock.getLayoutSnapshot().groups), groupsBefore, '缩放重建了布局/改变了分组');
-    assert.strictEqual(dw.SF.dock.getLayoutSnapshot().panelCount, 17, '缩放后面板数变化');
-    assert.strictEqual(dw.document.querySelectorAll('.dock-host[data-panel-id]').length, 17, '缩放后宿主数变化');
+    assert.strictEqual(dw.SF.dock.getLayoutSnapshot().panelCount,snap0.panelCount);
+    assert.strictEqual(dw.document.querySelectorAll('.dock-host[data-panel-id]').length,snap0.panelCount);
   });
 
-  await test('17 个面板各有常驻宿主 .dock-host[data-panel-id]，节点全在 .dock-pane-body 内且 connected', function () {
-    const hosts = dw.document.querySelectorAll('.dock-host[data-panel-id]');
-    assert.strictEqual(hosts.length, 17, '常驻宿主数不是 17：' + hosts.length);
+  await test('活动面板有常驻宿主，未展开的节点保留在文档',function(){
+    const hosts=dw.document.querySelectorAll('.dock-host[data-panel-id]');
+    assert.strictEqual(hosts.length,snap0.panelCount);
     const ids = panelIds();
     const missing = ids.filter((id) => !dw.document.getElementById(id));
     assert.deepStrictEqual(missing, [], '停靠期间脱离文档的面板：' + missing.join(','));
@@ -449,8 +384,8 @@ async function main() {
       const node = dw.document.getElementById(id);
       assert.ok(node.isConnected, id + ' 已脱离文档');
       const host = node.closest('.dock-host');
-      assert.ok(host, id + ' 未搬进 dock 宿主');
-      assert.ok(node.closest('.dock-pane-body'), id + ' 不在面板内容层里');
+      if(host)assert.ok(node.closest('.dock-pane-body'),id);
+      else assert.ok(node.closest('#dock-hold,.orb-root')||id==='agent-panel'||id==='calc-modal'&&node.classList.contains('hidden'),id+' missing owner');
     });
     assert.ok(dw.document.getElementById('remote-list'), '远程面板内容丢失');
   });
@@ -540,24 +475,25 @@ async function main() {
     assert.strictEqual(dw.SF.dock.stats().moves, movesBefore, '模拟拖拽期间发生了面板搬迁');
   });
 
-  await test('v6 旧布局被丢弃并备份（.bak），重建默认 17 面板', function () {
+  await test('v6 旧布局备份后载入新默认布局', function () {
     assert.strictEqual(dw.localStorage.getItem('sf-desk-dock-layout.bak'), v6Seed, '旧版布局未备份到 .bak');
-    assert.strictEqual(snap0.panelCount, 17, '旧版布局未触发默认重建');
+    assert.strictEqual(snap0.panelCount,2);
   });
 
-  await test('关闭-重开可逆（H8）：节点仍 connected、hidden 记录、重开恢复 17', async function () {
+  await test('关闭重开可逆，节点保持连接且隐藏状态准确',async()=>{
+    assert(dw.SF.dock.openPanel('registers'));
     assert.strictEqual(dw.SF.dock.closePanel('registers'), true, '关闭寄存器失败');
     await sleep(120);
     let snap = dw.SF.dock.getLayoutSnapshot();
-    assert.strictEqual(snap.panelCount, 16, '关闭后面板数不对：' + snap.panelCount);
-    assert.strictEqual(JSON.stringify(snap.hidden), JSON.stringify(['registers']), 'hidden 记录不对：' + JSON.stringify(snap.hidden));
+    assert.strictEqual(snap.panelCount,2);
+    assert(snap.hidden.includes('registers'));
     const node = dw.document.getElementById('registers-panel');
     assert.ok(node && node.isConnected, '关闭后的面板节点被销毁/脱离文档（应留在 #dock-hold）');
     assert.strictEqual(dw.SF.dock.openPanel('registers'), true, '重开寄存器失败');
     await sleep(120);
     snap = dw.SF.dock.getLayoutSnapshot();
-    assert.strictEqual(snap.panelCount, 17, '重开后面板数不是 17：' + snap.panelCount);
-    assert.strictEqual(JSON.stringify(snap.hidden), '[]', 'hidden 未清空：' + JSON.stringify(snap.hidden));
+    assert.strictEqual(snap.panelCount,3);
+    assert(!snap.hidden.includes('registers'));
     assert.ok(dw.document.getElementById('registers-panel').closest('.dock-host'), '重开后面板未回到 dock 宿主');
   });
 
@@ -574,46 +510,25 @@ async function main() {
     assert.ok(!dw.document.querySelector('#dock-root > .dock-exit'), '仍有 fixed 覆盖式退出按钮');
   });
 
-  await test('面板菜单 17 项（含编辑区）、预设菜单 6 项（当前项勾选）', async function () {
-    /* 先重置，确保预设回到 writing（关闭/重开面板会把预设标记为 custom，这是 B.4 的预期行为） */
-    dw.SF.dock.resetLayout({ silent: true });
-    await sleep(250);
-    const panelsBtn = dw.document.getElementById('dock-menu-panels');
-    panelsBtn.dispatchEvent(new dw.MouseEvent('click', { bubbles: true }));
-    const items = dw.document.querySelectorAll('#dock-menu-panels-pop [role="menuitemcheckbox"]');
-    assert.strictEqual(items.length, 17, '面板菜单项不是 17：' + items.length);
-    const editorItem = dw.document.querySelector('#dock-menu-panels-pop [data-panel-id="editor"]');
-    assert.ok(editorItem && !editorItem.disabled, '编辑区菜单项应可开关（可关闭）');
-    const checked = dw.document.querySelectorAll('#dock-menu-panels-pop [aria-checked="true"]');
-    assert.strictEqual(checked.length, 17, '菜单勾选态不对：' + checked.length);
-    const presetsBtn = dw.document.getElementById('dock-menu-presets');
-    presetsBtn.dispatchEvent(new dw.MouseEvent('click', { bubbles: true }));
-    const presets = dw.document.querySelectorAll('#dock-menu-presets-pop [role="menuitemradio"]');
-    assert.strictEqual(presets.length, 6, '预设菜单项不是 6：' + presets.length);
-    const active = dw.document.querySelectorAll('#dock-menu-presets-pop [aria-checked="true"]');
-    assert.strictEqual(active.length, 1, '预设当前项标记不对：' + active.length);
-    assert.strictEqual(active[0].getAttribute('data-preset'), 'writing', '当前预设不是 writing：' + active[0].getAttribute('data-preset'));
-    dw.document.dispatchEvent(new dw.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await test('两个一级菜单反映面板状态和十八个布局',async()=>{
+    const open=label=>[...dw.document.querySelectorAll('#menubar .mb-btn')].find(b=>b.textContent===label).click();
+    open('面板');
+    const item=dw.document.querySelector('.panel-browser [data-item=editor]');
+    assert.equal(item.getAttribute('aria-checked'),'true');
+    assert(!dw.document.querySelector('.panel-browser [data-item=agent]'));
+    open('预设');
+    const items=dw.document.querySelectorAll('.preset-browser [data-item]');
+    assert.equal(new Set([...items].map(b=>b.dataset.item)).size,18);
+    assert(dw.document.querySelector('.preset-browser [data-item=content][aria-checked=true]'));
+    dw.SF.layoutStudio.close();
   });
-
-  await test('预设切换（校对/编码）保持 17 面板且移动指定面板（B.4）', async function () {
-    assert.strictEqual(dw.SF.dock.applyPreset('proof'), true, '切换到校对失败');
-    await sleep(150);
-    let snap = dw.SF.dock.getLayoutSnapshot();
-    assert.strictEqual(snap.preset, 'proof', '预设未记录');
-    assert.strictEqual(snap.panelCount, 17, '校对预设丢了面板：' + snap.panelCount);
-    const flat = snap.groups.map((g) => g.panels.join('+')).join('|');
-    assert.ok(/annot/.test(flat), '校对预设丢标注');
-    const annotGroup = snap.groups.filter((g) => g.panels.indexOf('annot') >= 0)[0];
-    assert.ok(annotGroup && annotGroup.panels.indexOf('terms') >= 0, '标注未移动到数据组：' + flat);
-    assert.strictEqual(dw.SF.dock.applyPreset('coding'), true, '切换到编码失败');
-    await sleep(150);
-    snap = dw.SF.dock.getLayoutSnapshot();
-    assert.strictEqual(snap.panelCount, 17, '编码预设丢了面板：' + snap.panelCount);
-    const gitGroup = snap.groups.filter((g) => g.panels.indexOf('git') >= 0)[0];
-    assert.ok(gitGroup && gitGroup.panels.indexOf('calc') >= 0, 'Git 未移动到工具组：' + snap.groups.map((g) => g.panels.join('+')).join('|'));
-    assert.strictEqual(dw.SF.dock.resetLayout({ silent: true }), true, '重置布局失败');
-    await sleep(150);
+  await test('PDF 阅读和代码开发按需组合面板',()=>{
+    const d=dw.SF.dock;
+    assert(d.applyPreset('pdf'));
+    assert(d.isPanelVisible('annot')&&d.isPanelVisible('editor'));
+    assert(d.applyPreset('code'));
+    assert(d.isPanelVisible('git')&&d.isPanelVisible('terminal'));
+    assert(!d.isPanelOpen('annot'));
   });
 
   await test('媒体态下切换/重建预设布局不抹掉 #workspace 的 hidden，#viewer-pane 保持可见', async function () {
@@ -628,7 +543,7 @@ async function main() {
       await sleep(150);
       assert.ok(ws.classList.contains('hidden'), '布局重建后 #workspace 的 hidden 被抹掉（Markdown 编辑区会与 PDF 叠挤）');
       assert.ok(!vp.classList.contains('hidden'), '布局重建后 #viewer-pane 被隐藏');
-      assert.strictEqual(dw.SF.dock.getLayoutSnapshot().panelCount, 17, '预设重建后丢了面板');
+      assert(dw.SF.dock.isPanelOpen('editor')&&dw.SF.dock.isPanelOpen('git'));
     } finally {
       ws.classList.remove('hidden');
       vp.classList.add('hidden');
@@ -637,14 +552,14 @@ async function main() {
     }
   });
 
-  await test('面板移入编辑区组后标签条出现（黑屏根因），移出后单编辑区恢复隐藏', async function () {
+  await test('编辑器保留分类标签，合并和移出工具均可切换',async()=>{
     const api = dw.SF.dock._api();
     const editorPanel = api.panels.filter((p) => p.id === 'editor')[0];
     assert.ok(editorPanel, '找不到编辑区面板');
     const editorGroup = editorPanel.group || (editorPanel.api && editorPanel.api.group);
     assert.ok(editorGroup && editorGroup.header, '编辑区组缺少 header');
     assert.strictEqual(JSON.stringify(Array.from(editorGroup.panels, (p) => p.id)), JSON.stringify(['editor']), '初始编辑区组应只含编辑区');
-    assert.strictEqual(editorGroup.header.hidden, true, '单编辑区时标签条应隐藏');
+    assert.strictEqual(editorGroup.header.hidden,false);
     let term = api.panels.filter((p) => p.id === 'terminal')[0];
     if (!term) {
       assert.strictEqual(dw.SF.dock.openPanel('terminal'), true, '打开终端面板失败');
@@ -669,10 +584,11 @@ async function main() {
     term.api.moveTo({ group: otherGroup, position: 'center' });
     await sleep(150);
     assert.strictEqual(JSON.stringify(Array.from(editorGroup.panels, (p) => p.id)), JSON.stringify(['editor']), '终端未移出编辑区组');
-    assert.strictEqual(editorGroup.header.hidden, true, '恢复单编辑区后标签条未重新隐藏');
+    assert.strictEqual(editorGroup.header.hidden,false);
   });
 
-  await test('浮动当前面板 → 有浮动组；重置布局后浮动组清空、17 面板回到 6 组', async function () {
+  await test('浮动面板并只重置当前预设',async()=>{
+    dw.SF.layoutStudio.apply('research');
     const api = dw.SF.dock._api();
     const kb = api.panels.filter((p) => p.id === 'kb')[0];
     kb.api.setActive();
@@ -687,9 +603,9 @@ async function main() {
     await sleep(200);
     snap = dw.SF.dock.getLayoutSnapshot();
     assert.strictEqual(snap.floats.length, 0, '重置后仍有浮动组：' + snap.floats.length);
-    assert.strictEqual(snap.groups.length, 6, '重置后组数不是 6：' + snap.groups.length);
-    assert.strictEqual(snap.panelCount, 17, '重置后面板数不是 17：' + snap.panelCount);
-    assert.strictEqual(JSON.stringify(snap.hidden), '[]', '重置后仍有隐藏面板：' + JSON.stringify(snap.hidden));
+    assert.strictEqual(snap.groups.length,3);
+    assert.deepEqual(Array.from(snap.panels).sort(),['editor','files','kb','outline','refs']);
+    assert(snap.panels.every(id=>!snap.hidden.includes(id)));
   });
 
   /* ---------- 3) 退出停靠：完整还原 ---------- */
@@ -712,7 +628,8 @@ async function main() {
   await test('关闭后重新定位复用原节点，编辑区连同标签、PDF 和画布一起移动', async function () {
     const d = dw.document, dock = dw.SF.dock;
     const before = panelIds().map(id=>d.getElementById(id));
-    for (const [id,node] of [['editor','workspace'],['remote','remote-panel'],['agent','agent-panel'],['terminal','terminal-panel']]) {
+    dock.openPanel('terminal');
+    for(const [id,node] of [['editor','workspace'],['terminal','terminal-panel']]){
       const el=d.getElementById(node);
       assert(dock.closePanel(id),id);
       assert(!dock.isPanelOpen(id));
@@ -730,7 +647,8 @@ async function main() {
     }
     assert.strictEqual(group.firstElementChild.id,'editor-tabstrip');
     panelIds().forEach((id,i)=>assert.strictEqual(d.getElementById(id),before[i],id));
-    assert.strictEqual(d.querySelectorAll('.dock-host').length,17);
+    assert.strictEqual(d.querySelectorAll('.dock-host').length,dock.getLayoutSnapshot().panelCount);
+    assert(!d.querySelector('.dock-host-agent,.dock-host-remote'));
     assert.ok(d.getElementById('remote-list'));
   });
 
@@ -740,7 +658,7 @@ async function main() {
     assert.strictEqual(dock.getLayoutSnapshot().panelCount,1);
     dw.dispatchEvent(new dw.Event('beforeunload'));
     const seedLayout=dw.localStorage.getItem(LAYOUT_KEY);
-    assert.strictEqual(JSON.parse(seedLayout).hidden.length,16);
+    assert(JSON.parse(seedLayout).hidden.includes('terminal'));
     const restore=boot({dock:true,legacy:true,seedLayout});
     try {
       const one=await ready(restore);
@@ -760,30 +678,28 @@ async function main() {
   const captured = boot({ dock: true });
   await ready(captured, 900);
   const cw = captured.window;
-  cw.SF.dock.closePanel('registers');
-  cw.SF.dock.closePanel('refs');
+  for(const id of ['annex','registers','refs'])cw.SF.dock.openPanel(id);
+  cw.SF.dock.closePanel('registers');cw.SF.dock.closePanel('refs');
   await sleep(120);
   const savedWithHidden = cw.localStorage.getItem(LAYOUT_KEY);
   const savedRec = JSON.parse(savedWithHidden);
-  assert.deepStrictEqual(savedRec.hidden.slice().sort(), ['refs', 'registers'], '关闭态未写入 hidden：' + JSON.stringify(savedRec.hidden));
+  assert(['refs','registers'].every(id=>savedRec.hidden.includes(id)));
   const missingSeed = JSON.stringify(Object.assign({}, savedRec, { hidden: [] }));
   cw.close();
 
   const repaired = boot({ dock: true, seedLayout: missingSeed });
   await ready(repaired, 900);
   const rw = repaired.window;
-  await test('v7 缺 2 面板但 hidden 为空 → 补齐面板，保留其余布局（不整包丢弃）', function () {
-    const snap = rw.SF.dock.getLayoutSnapshot();
-    assert.strictEqual(snap.panelCount, 17, '缺面板未补齐：' + snap.panelCount);
-    ['registers', 'refs'].forEach((id) => {
-      assert.ok(snap.panels.indexOf(id) >= 0, '缺面板未补回：' + id);
-      const node = rw.document.getElementById(id === 'registers' ? 'registers-panel' : 'refs-panel');
-      assert.ok(node && node.closest('.dock-host'), id + ' 未回到 dock 宿主');
-    });
-    assert.strictEqual(JSON.stringify(snap.hidden), '[]', '补齐后面板不应仍记为关闭：' + JSON.stringify(snap.hidden));
+  await test('v7 旧快照中的活动内容保持可用，缺失的面板可重新打开',()=>{
+    assert(rw.SF.dock.isPanelOpen('editor'));
+    for(const id of ['registers','refs']){
+      assert(rw.SF.dock.revealPanel(id));
+      assert(rw.document.getElementById(id+'-panel').closest('.dock-host'));
+    }
   });
 
   await test('v7 关闭态持久化：重载后保持关闭（hidden 生效）', async function () {
+    assert(rw.SF.dock.revealPanel('annex'));
     assert.strictEqual(rw.SF.dock.closePanel('annex'), true, '关闭附录失败');
     await sleep(150);
     assert.strictEqual(rw.localStorage.getItem(LEGACY_KEY),missingSeed,'升级时覆盖了 v7 原始记录');
@@ -799,7 +715,7 @@ async function main() {
   await test('损坏 JSON：备份到 .bak 并载入默认布局', function () {
     const w = corrupt.window;
     assert.ok(w.SF.dock.isActive(), '损坏布局后未开启');
-    assert.strictEqual(w.SF.dock.getLayoutSnapshot().panelCount, 17, '未载入默认布局');
+    assert.deepEqual(Array.from(w.SF.dock.getLayoutSnapshot().panels).sort(),['editor','files']);
     assert.strictEqual(w.localStorage.getItem('sf-desk-dock-layout.bak'), '{broken json', '损坏数据未备份');
   });
   corrupt.window.close();

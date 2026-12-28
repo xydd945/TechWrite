@@ -23,7 +23,7 @@
   const notifyTabs=()=>SF.contentDesk?.sync();
   function park(checkpoint,swap=false){
     const s=checkpoint?.native;
-    if(!s?.localPath || s.closed || !s.indexed || !checkpoint.view ||
+    if(!s || (!s.localPath&&!SF.layoutStudio) || s.closed || !s.indexed || !checkpoint.view ||
         s.root!==project())return false;
     s.viewQueue++;s.latest=null;
     parked.set(s.id,checkpoint);notifyTabs();return true;

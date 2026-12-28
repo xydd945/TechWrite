@@ -45,27 +45,25 @@ window.SF = window.SF || {};
         { id: 'view-split', label: '并排视图', title: '源码 + 预览', enabled: editorOpen, run: function () { setView('split'); } },
         { sep: true },
         { id: 'theme', label: '主题', sub: themeItems },
-        { id: 'panels', label: '面板', sub: panelItems },
-        { id: 'presets', label: '预设', sub: presetItems }
+        {id:'zoom-more',label:'放大界面',title:'Ctrl++',run:()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'=',ctrlKey:true,bubbles:true}))},
+        {id:'zoom-less',label:'缩小界面',title:'Ctrl+-',run:()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'-',ctrlKey:true,bubbles:true}))},
+        {id:'fullscreen',label:'全屏专注',run:()=>clickId('desk-focus')},
+        {id:'show-ai',label:'显示 AI 悬浮球',run:()=>SF.orb?.toggleVisible()},
+        {id:'ai-options',label:'助手外观和快捷键…',run:()=>SF.orb?.settings()}
       ]
     },
     {
       label: '窗口', accel: 'W', legacy:'布局',
       items: [
-        {id:'content-desk',label:'内容工作台 / 返回原布局',enabled:dockActive,run:()=>SF.dock.useContentDesk()},
-        {sep:true},
         { id: 'reveal-panel', label: '转到面板', sub: revealItems },
         { id: 'panel-options', label: '自定义面板…', enabled:dockActive, run: function () { SF.panelOptions.open(SF.dock.currentPanel?.()); } },
-        { id: 'reset', label: '重置布局', enabled: dockActive, title: 'Ctrl+Alt+R', run: function () { clickId('dock-tools-reset'); } },
         { id: 'maximize', enabled: dockActive, label: '最大化 / 还原', title: 'Ctrl+Alt+M', run: function () { clickId('dock-tools-max'); } },
         { id: 'screen-popout', label:'独立窗口 / 停靠回来', title:'Ctrl+Alt+O', enabled:()=>!!SF.screens?.can(), run:()=>SF.screens.toggle(SF.dock.currentPanel()) },
         { id: 'screen-manager', label:'多屏与窗口…', enabled:()=>!!SF.screens?.can(), run:()=>SF.screens.manage() },
         { id: 'screen-recover', label:'找回全部独立窗口', enabled:()=>!!SF.screens?.list().length, run:()=>SF.screens.rescue() },
         { id: 'screen-collect', label:'全部停靠回来', title:'Ctrl+Alt+Shift+O', enabled:()=>!!SF.screens?.list().length, run:()=>SF.screens.collectAll() },
         { id: 'float', enabled: dockActive, label: '浮动 / 收回', title: 'Ctrl+Alt+F', run: function () { clickId('dock-float'); } },
-        { sep: true },
-        { id: 'save-layout', enabled: dockActive, label: '保存当前布局…', title: '把当前面板分布存成命名方案', run: function () { askSaveLayout(); } },
-        { id: 'my-layouts', label: '我的布局', sub: customLayoutItems }
+
       ]
     },
     {
@@ -207,6 +205,18 @@ window.SF = window.SF || {};
   MENUS.splice(3,0,{label:'工程',accel:'P',items:[],dynamic:()=>projectItems(false)},
     {label:'运行',accel:'R',items:[],dynamic:()=>projectItems(true)});
   MENUS.splice(6,0,windows);
+  const studio=SF.layoutStudio;
+  if(studio){
+    const [files,edit,view]=MENUS;
+    const source=MENUS.slice();
+    const get=label=>source.find(m=>m.label===label);
+    const workspace=get('工程'),tasks=get('运行');
+    const original=workspace.dynamic;
+    workspace.dynamic=()=>[...original(),{sep:true},...(SF.workbench?.topItems()||[]).filter(x=>!x.id?.startsWith('open-'))];
+    MENUS.splice(0,MENUS.length,files,edit,view,
+      {label:'面板',accel:'B',items:[],custom:'panels'},
+      {label:'预设',accel:'L',items:[],custom:'presets'},workspace,tasks,get('窗口'),get('帮助'));
+  }
   function actionGroups(items){
     const groups=[];
     let group=[];
@@ -222,6 +232,7 @@ window.SF = window.SF || {};
         count:it.count,checked:it.check,action:it.run,del:it.del,
         disabled:(typeof it.enabled==='function'?it.enabled():it.enabled)===false};
       if(id.startsWith('theme-'))button.checked=it.id==='theme-'+document.documentElement.dataset.theme;
+      if(id==='show-ai')button.checked=SF.orb?.enabled();
       if(id.startsWith('view-'))button.checked=it.id==='view-'+SF.appActions?.getView?.();
       if(id.startsWith('reveal-'))button.glyph=it.id.slice(7);
       if(it.sub)button.getGroups=()=>actionGroups(typeof it.sub==='function'?it.sub():it.sub);
@@ -247,6 +258,7 @@ window.SF = window.SF || {};
     }
   }
   function close() {
+    SF.layoutStudio?.close();
     if(openIndex>=0)SF.actionMenu.hide();
   }
 
@@ -419,7 +431,11 @@ window.SF = window.SF || {};
   function commandList() {
     var out = [];
     paletteSkipped = [];
-    MENUS.forEach(function (menu) { flattenItems(menu.items,menu.legacy||menu.label,[],out,paletteSkipped); });
+    MENUS.forEach(function (menu) {
+      if(menu.custom==='panels')return flattenItems([...studio.panels()].map(([id,name])=>({id:'panel-'+id,label:name,run:()=>SF.workbench.open(id)})),menu.label,[],out,paletteSkipped);
+      if(menu.custom==='presets')return flattenItems(studio.commands(),menu.label,[],out,paletteSkipped);
+      flattenItems(menu.items,menu.legacy||menu.label,[],out,paletteSkipped);
+    });
     if(SF.workbench&&SF.dock)out.push(...SF.workbench.palette());
     appendPluginCommands(out);
     return out;
@@ -768,6 +784,10 @@ window.SF = window.SF || {};
     if(!pop||!button)return;
     close();
     SF.dock?.closeMenus?.();
+    if(MENUS[i].custom){
+      button.setAttribute('aria-expanded','true');openIndex=i;
+      studio.popup(MENUS[i].custom,button,()=>{button.setAttribute('aria-expanded','false');openIndex=-1},keyboard);return;
+    }
     const rect=button.getBoundingClientRect();
     document.body.appendChild(pop);
     pop.classList.add('open');
@@ -786,36 +806,6 @@ window.SF = window.SF || {};
     });
   }
 
-  function installModeButton(bar){
-    const button=document.createElement('button');
-    button.type='button';button.id='desk-mode';button.setAttribute('aria-haspopup','menu');
-    const sync=()=>{
-      const text=SF.dock.verificationMode?.()?'HDL IDE':SF.dock.contentMode()?'内容工作台':'多面板工作台';
-      if(button.dataset.mode!==text){button.dataset.mode=text;button.textContent=text;}
-      button.title=text+' · 切换工作台与布局';
-    };
-    button.onmousedown=e=>e.preventDefault();
-    button.onclick=e=>{
-      close();const box=button.getBoundingClientRect(),d=SF.dock;
-      const modes=[['content','内容工作台'],['panels','多面板工作台']];
-      const current=SF.deskState.mode();
-      const items=[...modes,['hdl','HDL IDE']].map(([id,label])=>({id:'desk-'+id,label,check:id===current,run:()=>{if(current!==id)d.selectDesk(id);sync();}}));
-      items.push({sep:true},{id:'presets',label:'内置布局',sub:presetItems},
-        {id:'universal',label:'通用布局',sub:customLayoutItems},
-        ...(SF.deskPresets?.items()||[]),
-        {id:'save-layout',label:'保存通用布局…',run:askSaveLayout},
-        {id:'undo-layout',label:'撤销上次布局变更',enabled:d.canUndoLayout,run:d.undoLayout},
-        {id:'reset',label:'重置当前布局',run:()=>d.resetLayout()},
-        {sep:true},{id:'mode-default',label:'新工程默认模式',sub:()=>modes.map(([id,label])=>({
-          id:'default-'+id,label,check:d.defaultMode()===id,run:()=>d.setDefaultMode(id)}))});
-      const pop=document.createElement('div');pop.className='mb-pop open';pop.id='desk-mode-list';
-      document.body.append(pop);
-      SF.actionMenu.show({root:pop,onClose:()=>pop.remove(),zone:'menubar',trigger:button,keyboard:e.detail===0,x:box.left,y:box.bottom+4,groups:actionGroups(items)});
-    };
-    bar.after(button);
-    for(const name of ['sf:desk-changed','sf:panels-changed','sf:workspace-changed'])document.addEventListener(name,sync);
-    requestAnimationFrame(sync);
-  }
   function build() {
     var bar = document.createElement('div');
     bar.id = 'menubar';
@@ -865,7 +855,7 @@ window.SF = window.SF || {};
     var tabbar = $('tabbar');
     if (tabbar) {
       tabbar.insertBefore(bar, $('doc-meta') || tabbar.firstChild);
-      installModeButton(bar);
+      bar.dataset.model='presets';
     } else {
       document.body.appendChild(bar);
     }

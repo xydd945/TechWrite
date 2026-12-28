@@ -285,7 +285,8 @@ pub async fn panel_window_action(
                 panel.show()?;
                 panel.set_focus()?;
             }
-            "maximize" => panel.maximize()?,
+            "maximize" => if panel.is_maximized()? {panel.unmaximize()?} else {panel.maximize()?},
+            "minimize" => panel.minimize()?,
             "pin" => panel.set_always_on_top(pin.unwrap_or(false))?,
             "close" => panel.close()?,
             "destroy" => panel.destroy()?,

@@ -306,7 +306,7 @@
         if(!bar.isConnected || !id || !SF.dock?.isActive())return;
         const size=width||bar.parentElement?.clientWidth||300;
         const inDesk=!editor&&SF.dock.contentMode?.()&&group?.api?.location?.type!=='floating';
-        const cap=inDesk?(size<620?0:size<860?1:3):editor?(size<520?1:size<770?2:4):(size<210?1:size<255?2:size<370?3:size<505?4:5);
+        const cap=inDesk?(id.startsWith('ext-')&&size>=245?2:size<620?0:size<860?1:3):editor?(size<520?1:size<770?2:4):(size<210?1:size<255?2:size<370?3:size<505?4:5);
         const items=actions(id);
         const ids=inDesk&&id==='hdl'?[]:id==='hdl'&&SF.waveDeck?.active()?['wb.lock']:id==='hdl'&&SF.projectDeck?.active()?profileItems(SF.projectDeck.profile(),items).slice(0,cap):preferred(id,items).slice(0,cap);
         const signature=id+'|'+inDesk+'|'+JSON.stringify(ids.map(k=>{const a=items.get(k);return [k,a.label,a.hint,a.reason,a.checked,!!a.disabled,a.glyph];}))+'|'+locks.has(id);
@@ -465,7 +465,7 @@
   }
   SF.workbench={commandTarget,define,retitle,materialize,open,closed,provide,extra,context,actions,invoke,preferred,profileItems,configure,menuItems,topItems,palette,
     header,refresh,status,inspect,follow,lock,locked:id=>locks.has(id),selection:()=>selection,
-    views:()=>Array.from(views.values(),v=>({id:v.id,title:v.title,mounted:!!v.mounted})),
+    views:()=>Array.from(views.values(),v=>({id:v.id,title:v.title,glyph:v.glyph,mounted:!!v.mounted})),
     el,btn};
   for(const ev of ['sf:dock-panel-shown','sf:panel-options','sf:panels-changed','sf:workspace-changed',
       'sf:remote-session','sf:terminal-active','sf:view-lock','sf:plugins-changed','sf:workbench-tools']){

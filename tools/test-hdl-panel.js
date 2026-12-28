@@ -84,10 +84,11 @@ function test(name, fn) {
     assert.ok(/hdl: '[^']+'/.test(APP_SRC), 'app.js SIDE_LABEL 缺 hdl');
   });
 
-  await test('结构：一个面板 / 四个标签 project+design+graph+wave / 编辑器已换成工程列表', function () {
+  await test('结构：四个独立内容区沿用控制器，不再渲染内部标签栏', function () {
     assert.ok(PANEL_HTML, '缺少 #hdl-panel');
     const tabs = (PANEL_HTML.match(/data-hdl-tab="([^"]+)"/g) || []).map((t) => t.replace(/.*="|"/g, ''));
-    assert.deepStrictEqual(tabs.sort(), ['design','graph', 'project', 'wave'], '标签不是 project/design/graph/wave：' + tabs.join(','));
+    assert.deepStrictEqual(tabs,[]);
+    for (const id of ['design','graph','project','wave'])assert.ok(PANEL_HTML.includes('hdl-pane-'+id));
     assert.ok(PANEL_HTML.indexOf('<iframe') < 0, '面板里还有 iframe：本地化后不该再内嵌站点');
     ['hdl-proj-files', 'hdl-proj-empty', 'hdl-filelist', 'hdl-paper', 'hdl-status', 'hdl-log', 'hdl-run',
       'hdl-example', 'hdl-top', 'hdl-synth', 'hdl-wave', 'hdl-wave-clear', 'hdl-wave-hint', 'hdl-settings',
@@ -156,6 +157,9 @@ function test(name, fn) {
   const app = boot({ dock: false });
   const w = app.window;
   const doc = w.document;
+  // The geometric assertions below cover the compact renderer. The
+  // workbench renderer is exercised by the content desk and native suites.
+  w.localStorage.setItem('sf-hdl-compact-wave','1');
 
   /* Worker 打桩：拦住 postMessage，记录请求，供测试手动回包 */
   const workers = [],posts=[];
@@ -656,7 +660,7 @@ function test(name, fn) {
       '4 位输出没顺着总线壳读回来（应为第 20 拍的 0,0,1,0）：' + JSON.stringify(st.last[1]));
     hdl.show('wave');
     assert.ok($('hdl-pane-wave').classList.contains('hidden') === false, '波形面板没显示');
-    assert.ok($('hdl-pane-graph').classList.contains('hidden'), '切到波形后电路图没藏起来');
+    assert.ok($('hdl-pane-graph').isConnected&&w.SF.dock.isPanelVisible('hdl'));
     /* 总线壳自己报 xxxx（真库就是这样：电平只落在门／触发器上）——
        必须顺着 in0..in3 找回 dj 的那几位，不能交回四条空线。 */
     hdl.clearWave();
@@ -1032,14 +1036,12 @@ function test(name, fn) {
     assert.strictEqual(out.count, 2, '返回值不对：' + JSON.stringify(out));
   });
 
-  await test('标签切换：面板与 aria 同步，状态写进 localStorage', function () {
+  await test('独立面板路由：旧调用映射到停靠面板，保留最后访问位置', function () {
     hdl.show('graph');
     assert.ok($('hdl-pane-graph').classList.contains('hidden') === false, '电路图面板没显示');
-    assert.ok($('hdl-pane-project').classList.contains('hidden'), '工程面板没藏起来');
-    const btn = doc.querySelector('[data-hdl-tab="graph"]');
-    assert.ok(btn.classList.contains('is-active'), 'graph 按钮未激活');
-    assert.strictEqual(btn.getAttribute('aria-selected'), 'true');
-    assert.strictEqual(doc.querySelector('[data-hdl-tab="project"]').getAttribute('aria-selected'), 'false');
+    assert.ok(w.SF.dock.isPanelVisible('lab-schematic'));
+    assert.strictEqual(doc.querySelector('.hdl-tabs'),null);
+    assert.ok($('hdl-pane-project').isConnected);
     assert.strictEqual(w.localStorage.getItem('sf-hdl-tab'), 'graph', '标签没落盘');
     hdl.show('wave');
     assert.strictEqual(w.localStorage.getItem('sf-hdl-tab'), 'wave', '波形标签没落盘');

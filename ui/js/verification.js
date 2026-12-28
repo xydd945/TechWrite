@@ -6,7 +6,7 @@
   const wb=SF.workbench,flow=SF.hdlWorkflow,data=SF.verificationData;
   const get=id=>document.getElementById(id);
   const resultsId='lab-verification',matrixId='lab-regression';
-  const active=()=>SF.dock.verificationMode?.();
+  const active=()=>!!SF.layoutStudio||SF.dock.verificationMode?.();
   const owner=()=>SF.appActions?.getWorkspaceRoot?.()||'';
   const local=(dir,name)=>SF.hdlFiles.native(dir.replace(/[\\/]+$/,'')+'/'+name);
   const join=(dir,name)=>dir.replace(/\/+$/,'')+'/'+name;
@@ -22,13 +22,13 @@
     return button;
   };
   const tabNames=['运行记录','消息','输出','仿真产物'];
-  let rail,results,body,buttons,matrix,mountKey,selected,comparison,tab=0,caseIndex=0;
+  let lastTarget,rail,results,body,buttons,matrix,mountKey,selected,comparison,tab=2,caseIndex=0;
   let pending=0,outputFrame=0,gridList,gridKey,gridTop,failedOnly=false,follow=true;
   const history=()=>flow.tasks().filter(j=>j.owner===owner()).reverse();
   const current=()=>{const all=history();return all.find(j=>j.id===selected)||all[0]};
   const view=(id,which)=>{wb.open(id);if(which)SF.hdl.show(which)};
   const split=()=>{view('hdl','wave');SF.dock.arrangeContent('right');};
-  function showResults(index=0){
+  function showResults(index=2){
     tab=index;wb.open(resultsId);paintResults();
   }
   function toggle(){
@@ -41,6 +41,7 @@
   }
   function select(job,index=tab){
     if(job.id!==selected){caseIndex=0;gridKey=null}
+    if(index===2)SF.runLog?.filter(job.id);
     selected=job.id;tab=index;follow=true;paintResults();paintMatrix();renderRail();
   }
   function targetCommand(key){
@@ -198,6 +199,7 @@
     const records=history(),job=current(),oldTop=body.scrollTop;
     buttons.forEach((b,i)=>{b.setAttribute('aria-pressed',String(tab===i));b.textContent=tabNames[i]+(i===0&&records.length?' '+records.length:'')});
     body.replaceChildren();
+    if(tab===2&&SF.runLog?.has(owner())){SF.runLog.render(body,owner(),follow);return}
     if(!job){
       const hint=el('div','vf-empty');
       hint.append(el('strong','','暂无运行记录'),note('从 Makefile 选择目标，确认后运行。已有波形可直接打开。'),
@@ -230,7 +232,8 @@
             [j.live?'停止':'原参数重跑',()=>j.live?flow.stop(j.id):repeat(j)]];
           const popup=el('div','mb-pop open');document.body.append(popup);
           SF.actionMenu.show({root:popup,onClose:()=>popup.remove(),trigger:line,x:e.clientX,y:e.clientY,
-            groups:[{items:actions.map(([label,run])=>({label,action:handle(run),run:handle(run)}))}]});
+            groups:[{items:actions.map(([label,run])=>({label,action:handle(run),run:handle(run)}))},
+              {title:'AI 助手',items:SF.orb?.suggestions('log',()=>({title:'Log · '+j.target,text:j.text,temporary:true}))||[]}]});
         };
         body.append(line);
       }
@@ -326,14 +329,15 @@
       pending=0;
       const latest=history()[0];
       if(mountKey!==latest?.id){selected=mountKey=latest?.id;caseIndex=0;comparison=null;follow=true;}
-      renderRail();paintResults();paintMatrix(true);
+      renderRail();paintResults();paintMatrix(true);renderProducts();
     });
   }
   function update(job){
-    if(job.owner!==owner()||outputFrame||!results&&!matrix)return;
+    if(outputFrame||!results&&!matrix)return;
     outputFrame=requestAnimationFrame(()=>{
       outputFrame=0;
       const j=current();
+      if(tab===2&&body&&SF.runLog?.has(owner())&&SF.dock.isPanelVisible(resultsId))SF.runLog.render(body,owner(),follow);
       if(tab===2&&j&&body?.firstChild?.matches?.('.vf-output')){
         const pre=body.firstChild;
         pre.textContent=j.text;if(follow)body.scrollTop=body.scrollHeight;
@@ -352,9 +356,11 @@
     const target=el('div','vf-targets');
     const jobs=history();
     for(const rule of s.rules){
-      const b=icon(rule.name,null,()=>{
-        flow.pickTarget(rule.name);
-        SF.toast('已选择 make '+rule.name);
+      const b=icon(rule.name,null,e=>{
+        if(e.detail>1||lastTarget?.id===rule.name&&performance.now()-lastTarget.at<360){
+          lastTarget=null;return flow.run(rule.name);
+        }
+        lastTarget={id:rule.name,at:performance.now()};flow.pickTarget(rule.name);
       });
       b.dataset.goal=rule.name;b.setAttribute('aria-pressed',String(rule.name===s.target));
       b.title=[rule.source||s.file,rule.help,rule.deps?'依赖 '+rule.deps:''].filter(Boolean).join(' · ');
@@ -362,6 +368,20 @@
       if(last)b.append(el('small','vf-stage',stateText(last)));
       b.dataset.status=last?.status||'';
       b.disabled=!!s.busy||!s.ready;
+      b.dataset.role='make-target';
+      b.oncontextmenu=e=>{
+        e.preventDefault();
+        const commands=[
+          ['查看配方',()=>targetCommand('preview')],
+          ['依赖 · '+(rule.deps||'无显式依赖'),()=>SF.toast(rule.deps||'没有静态依赖')],
+          ['运行参数…',()=>{flow.pickTarget(rule.name);configure()}],
+          ['历史记录',()=>{showResults(0);if(last)select(last,0)}],
+          ['确认运行…',()=>flow.run(rule.name)]];
+        const popup=el('div','mb-pop open');document.body.append(popup);
+        SF.actionMenu.show({root:popup,trigger:b,onClose:()=>popup.remove(),zone:'flow',x:e.clientX,y:e.clientY,
+          groups:[{items:commands.map(([label,run])=>({label,action:handle(run)}))}]});
+      };
+      if(last?.duration)b.append(el('small','',last.duration+'s'));
       target.append(b);
     }
     if(!s.rules.length)target.append(note(s.error||'未发现显式目标。可通过运行配置手动填写。'));
@@ -377,7 +397,7 @@
     if(s.error||s.stale||s.warnings?.length)rail.append(note(s.error||(s.stale?'流程已更改，请先刷新':'有包含文件未能读取'),true));
   }
   function attach(){
-    const files=get('files-panel');
+    const files=SF.layoutStudio?get('wb-view-lab-flow'):get('files-panel');
     if(!files||!active())return;
     if(!rail){rail=el('section','verify-rail');files.append(rail)}
     renderRail();
@@ -387,7 +407,7 @@
       if(active()&&owner()===session)changed();
     })();
   }
-  wb.define({id:resultsId,title:'验证结果',glyph:'terminal',mount(node){
+  wb.define({id:resultsId,title:'Log',glyph:'terminal',mount(node){
     results=node;node.classList.add('vf-results');
     const head=el('div','vf-tabs');
     buttons=tabNames.map((title,i)=>icon(title,null,()=>{tab=i;follow=true;paintResults()}));
@@ -416,9 +436,26 @@
     }
   });
   document.addEventListener('sf:workspace-changed',()=>{
-    selected=comparison=mountKey=null;caseIndex=0;tab=0;changed();attach();
-    if(active())SF.deskState.restoreNavigation();
+    selected=comparison=mountKey=null;caseIndex=0;tab=2;changed();attach();
+    if(!SF.layoutStudio&&active())SF.deskState.restoreNavigation();
   });
   document.addEventListener('DOMContentLoaded',()=>requestAnimationFrame(attach));
-  SF.verification={attach,snapshot,products,openSource,changed,update,showJob:id=>{selected=id;mountKey=history()[0]?.id;showResults(2)},showResults,openMatrix,toggle,configure,remoteFlow,commands};
+  let artifacts;
+  function renderProducts(){
+    if(!artifacts)return;
+    const list=history().filter(j=>j.artifacts.length);
+    const fragment=document.createDocumentFragment();
+    for(const j of list){
+      const section=el('details','log-products');
+      section.open=j===list[0];section.append(el('summary','',j.target+' · '+new Date(j.started).toLocaleTimeString()));
+      for(const a of j.artifacts)section.append(icon(a.name,a.kind==='wave'?'deskWave':'files',()=>openProduct(j,a),'vf-product'));
+      fragment.append(section);
+    }
+    if(!list.length)fragment.append(note('任务产物将在这里按运行分组。'));
+    artifacts.replaceChildren(fragment);
+  }
+  wb.define({id:'lab-artifacts',title:'仿真产物',glyph:'files',mount(n){artifacts=n;renderProducts()}});
+  SF.verification={attachFlow(node){
+    rail=el('section','verify-rail');node.append(rail);attach();
+  },attach,snapshot,products,openSource,changed,update,showJob:id=>{selected=id;mountKey=history()[0]?.id;showResults(2)},showResults,openMatrix,toggle,configure,remoteFlow,commands};
 })(window.SF);

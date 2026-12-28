@@ -5,7 +5,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const label=process.argv[2];assert(/^[a-z][a-z0-9-]{0,35}$/.test(label));
  const base=process.env.DW_UI_TEST_PROFILE, bins=path.resolve('.tmp-build/dual-'+label+'/bin'), root=path.join(base,'Atlas');
  const env={...process.env};
- if(['verification','verification-live','integration'].includes(process.env.DW_DUAL_CHECK)||process.env.DW_DUAL_SOAK_MINUTES){
+ if(['studio','verification','verification-live','integration'].includes(process.env.DW_DUAL_CHECK)||process.env.DW_DUAL_SOAK_MINUTES){
    env.DIGWRITER_HDL_ROOT=path.resolve(process.env.LOCALAPPDATA,'DigWriterTools/msys64');
    assert(fs.existsSync(path.join(env.DIGWRITER_HDL_ROOT,'usr/bin/make.exe')));
  }
@@ -36,8 +36,13 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  fs.mkdirSync(other);fs.writeFileSync(path.join(other,'Atlas.md'),'# Orion');
  fs.writeFileSync(path.join(other,'Makefile'),'build:\n\t@echo Orion\n');
  const large=path.join(root,'board1g.vcd');
- if(['verification','verification-live'].includes(process.env.DW_DUAL_CHECK)){
+ if(['verification','verification-live','studio'].includes(process.env.DW_DUAL_CHECK)){
    require('./verification-check.cjs').fixtures(root);
+   if(process.env.DW_DUAL_CHECK==='studio'&&process.env.DW_STUDIO_STRESS==='1'){
+     fs.linkSync(path.resolve('.tmp-workbench/wave-fixtures-v1/board1g.vcd'),large);
+     fs.copyFileSync(path.resolve('.tmp-workbench/fixtures/Routing.pdf'),path.join(root,'Routing.pdf'));
+     fs.appendFileSync(path.join(root,'Makefile'),'\nmeasure:\n\t@echo stdout_marker\n\t@echo stderr_marker >&2\n\t@sleep 9\n\t@echo output_done\n');
+   }
  }else if(process.env.DW_DUAL_CHECK==='concept'){
    fs.copyFileSync('docs/prototypes/hdl-ide.html',path.join(root,'Atlas-IDE.html'));
  }else if(process.env.DW_DUAL_CHECK==='report'){
@@ -78,6 +83,10 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const info=await ev('({viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,ua:navigator.userAgent})');
  const report={label,pid:run.pid,info,startedMs:Math.round(performance.now()-start),errors};
  const switchTo=folder=>page.evaluate(p=>SF.appActions.switchWorkspace(p),folder);
+ if(process.env.DW_DUAL_CHECK==='studio'){
+   const shot=async name=>{await pause(250);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
+   await require('./studio-native.cjs')({page,root,ev,wait:pause,shot});assert.deepEqual(errors,[]);return;
+ }
  if(process.env.DW_DUAL_CHECK==='verification-live'){
    await require('./verification-live.cjs')({page,ev,pause});assert.deepEqual(errors,[]);return;
  }

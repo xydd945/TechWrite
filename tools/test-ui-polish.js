@@ -290,11 +290,9 @@ ck('⑥.5', 'sash 拖动中不得有 transition（.dv-sash transition:none + 只
     appTabs: !!doc.querySelector('#editor-tabstrip #tabs'),
     appSaveStatus: !!doc.querySelector('#tabbar #save-status')
   };
-  ck('⑥.10', 'jsdom：编辑区组标签条已隐藏（header.hidden=true / display:none），正文容器仍可见；其余 ≥4 组标签条保留',
-    dynamic.editorHeader.hasGroup && dynamic.editorHeader.headerHidden === true && dynamic.editorHeader.tabsDisplay === 'none' &&
-    dynamic.editorHeader.contentDisplay !== 'none' && dynamic.editorHeader.others.length >= 4 &&
-    dynamic.editorHeader.others.every((r) => r.headerHidden === false && r.tabsDisplay !== 'none') &&
-    !!dynamic.editorHeader.api && dynamic.editorHeader.api.hidden === true, JSON.stringify(dynamic.editorHeader));
+  ck('⑥.10','编辑器组保留统一标签，文件组内置导航，正文可见',
+    dynamic.editorHeader.hasGroup&&!dynamic.editorHeader.headerHidden&&dynamic.editorHeader.tabsDisplay!=='none'&&dynamic.editorHeader.contentDisplay!=='none'&&
+    dynamic.editorHeader.others.some(r=>r.panels==='files'&&r.headerHidden),JSON.stringify(dynamic.editorHeader));
 ck('⑥.11', 'jsdom：文档标签仍在编辑区标签条 #tabs，#save-status 仍在标题栏（编辑区组标签条隐藏不波及它们）',
     dynamic.editorHeader.appTabs && dynamic.editorHeader.appSaveStatus,
     JSON.stringify({ tabs: dynamic.editorHeader.appTabs, saveStatus: dynamic.editorHeader.appSaveStatus }));
@@ -370,9 +368,8 @@ ck('⑥.11', 'jsdom：文档标签仍在编辑区标签条 #tabs，#save-status 
     })),
     editorHidden: editorGroupAfterFloat ? !!editorGroupAfterFloat.header.hidden : null
   };
-  ck('⑥.13', 'jsdom：浮动态组标题条保留（header.hidden=false），编辑区组仍隐藏（只在非浮动态隐藏）',
-    floatGroupsNow.length > 0 && dynamic.floatHeaders.floats.every((r) => r.headerHidden === false) &&
-    dynamic.floatHeaders.editorHidden === true, JSON.stringify(dynamic.floatHeaders));
+  ck('⑥.13','浮动组与编辑器均保留可操作的标签条',
+    floatGroupsNow.length>0&&dynamic.floatHeaders.floats.every(r=>!r.headerHidden)&&!dynamic.floatHeaders.editorHidden,JSON.stringify(dynamic.floatHeaders));
 
   /* 关闭按钮可关闭（点击后 floats 减少） + toast 文案 */
   const snapBefore = (function () { try { return win.SF.dock.getLayoutSnapshot(); } catch (e) { return null; } })();
@@ -413,6 +410,7 @@ ck('⑥.11', 'jsdom：文档标签仍在编辑区标签条 #tabs，#save-status 
       return (snap.panels || []).length;
     } catch (e) { return -1; }
   };
+  win.SF.dock.revealPanel('figures');await app.sleep(120);
   let recovery = { before: countPanels() };
   try {
     win.SF.dock.closePanel('figures');

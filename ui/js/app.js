@@ -340,7 +340,7 @@
         if(paths.has(t.path))owners(t).add(name);
       }
     }
-    for(const t of tabs)if(!owners(t).size)owners(t).add(deskMode());
+    for(const t of tabs){if(SF.layoutStudio)owners(t).clear();if(!owners(t).size)owners(t).add(deskMode());}
   }
   var docLoaded = false;
   var view = 'wysiwyg';
@@ -6164,7 +6164,7 @@
     regMapData = null;
     if (!host) return;
     if (SF.registerSpace) {
-      if (regView!=='map') SF.registerSpace.dispose();
+      if (regView!=='map'&&!SF.dock?.isPanelOpen?.('lab-address')) SF.registerSpace.dispose();
       else SF.registerSpace.mount(host,{source:isEditable()?regParsedMd||'':'',path:current.path||'',locate:locateRegister});
       return;
     }
@@ -16046,6 +16046,8 @@
     }
     var built = ctxBuildGroups(target,event);
     if (!built || !built.groups || !built.groups.length) { closeContextMenu(); return; }
+    const questions=SF.orb?.group(target);
+    if(questions?.length)built.groups.unshift(ctxGroup('AI 助手',questions.map(a=>ctxItem(a.label,a.action,{id:a.id,glyph:'agent',rank:2}))));
     openContextMenu(built, event.clientX, event.clientY);
   }
   function bindContextMenu() {
@@ -17743,6 +17745,7 @@
     /* PKG-3/3B：停靠工具条的分段视图按钮走这里（appActions 原本没有 setView 出口） */
     setView: function (mode) { return setView(mode); },
     getView: function () { return view; },
+    refreshAddress(){document.getElementById('reg-map')?.classList.remove('hidden');renderRegMap();},
     /* PKG-2/2.9：面板初次挂载后绑定滚动监听 */
     rebindDocScroll: function () { rebindDocScroll(); },
     /* 拖拽/resize 热路径降载：deferrer 工厂 + 收尾计数（tools/test-resize-perf.js 用注入的
@@ -17765,6 +17768,7 @@
     closeRemoteSession: closeRemoteSession,
     remoteOffline, restoreRemoteSession,
     getWorkspaceRoot: function () { return workspace.getRoot(); },
+    revealLocalDirectory:path=>workspace.reveal(path),
     /* 文件树等模块要自己弹右键菜单、按路径打开文件 */
     openContextMenu: function (groups, x, y) { openContextMenu(groups, x, y); },
     ctxItem: ctxItem,

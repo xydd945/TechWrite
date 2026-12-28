@@ -13,8 +13,10 @@ async function main(){
   try {
     assert.ok(await app.waitFor(()=>w.SF?.dock?.isActive() && host('files'),10000));
     const {panelOptions,actionMenu,dock}=w.SF;
+    dock.openPanel('outline');
     const names=dock.abilityList();
-    assert.equal(names.length,17);
+    assert.equal(names.length,dock.panelList().length);
+    assert(!names.some(p=>p.id==='agent'||p.id==='remote'));
     assert.equal(panelOptions.open('files'),true);
     const choice=$('#po-panel');
     for(const {id} of names){
@@ -69,7 +71,7 @@ async function main(){
     assert.deepEqual(called,['leaf']);
     assert.equal(actionMenu.isOpen(),false);
     assert.equal($('.ctx-child'),null);
-    console.log('PASS 17 panel configurations, preview, save, cancel, reset, priority and nested keyboard menus');
+    console.log('PASS docked panel configurations, preview, save, cancel, reset, priority and nested keyboard menus');
   } finally {w.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

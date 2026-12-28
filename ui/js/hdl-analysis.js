@@ -126,6 +126,7 @@
     }
   }
   function open(force=false) {
+    if(typeof Worker==='undefined'){set('error','此环境不支持后台解析');return;}
     if (!force&&status.phase==='running') return;
     analyze('',undefined,force).catch(()=>{});
   }

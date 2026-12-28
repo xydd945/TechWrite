@@ -396,6 +396,7 @@
     const parsed=SF.verificationData?.stream();
     const job={owner,id,target,directory,file,command,variables,remote,background,plan:active,started:Date.now(),cases:parsed?.cases||[],artifacts:[],live:true,stage:'正在执行',text:command+'\n',issues:[],listeners:new Set()};
     records.set(id,job);currentLog=id;
+    SF.runLog?.write(job,'command',command+'\n');
     const begin=performance.now();
     $('issues').replaceChildren();
     paint(job);report('正在执行 '+target,'running');
@@ -403,6 +404,9 @@
       cancel:()=>stop(id),locate:()=>inspect(job)});
     log.onmessage=msg=>{
       if(!job.live)return;
+      const channel=typeof msg==='string'?'combined':msg.stream;
+      msg=typeof msg==='string'?msg:msg.text;
+      SF.runLog?.write(job,channel,msg);
       parsed?.push(msg);
       job.text=(job.text+msg).slice(-160000);
       if(!job.frame)job.frame=requestAnimationFrame(()=>paint(job));
@@ -445,6 +449,7 @@
       job.live=false;if(background&&!job.detached)SF.remoteRuns?.completed(job);job.duration=((performance.now()-begin)/1000).toFixed(2);
       if(job.frame)cancelAnimationFrame(job.frame);
       if(buildId===id)buildId=[...records.values()].reverse().find(j=>j.owner===workspace()&&j.live)?.id||'';
+      SF.runLog?.write(job,'status',job.stage+' · '+job.duration+' s\n');
       paint(job);
       if(currentLog===id&&owner===workspace()){
         report(target+' · '+job.stage+' · '+job.duration+' s',job.status);

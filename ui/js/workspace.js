@@ -143,7 +143,7 @@ window.SF.createWorkspace = function (options) {
     row.id=id;
     row.dataset.path=item.path;
     row.title=item.title||item.path;
-    row.draggable=!!(provider?.owns(item.path)&&!item.mount);
+    row.draggable=!!(provider?.owns(item.path)&&!item.mount)||!!SF.orb&&!item.is_dir;
     row.classList.toggle('ssh-root',!!item.mount);
     if(item.mount)row.dataset.mount='1';else delete row.dataset.mount;
     row.dataset.dir=isDir?'1':'0';

@@ -21,7 +21,7 @@
     return entry?.kind==='remote'?entry.sessionId||'':'';
   }
   function follow(force=false){
-    if(!attached||locked||!expanded)return;
+    if(SF.layoutStudio||!attached||locked||!expanded)return;
     const next=activeSession();
     if(next===lastTerm&&!force)return;
     lastTerm=next;
@@ -34,6 +34,74 @@
     lock.title=locked?'取消锁定，跟随活动终端':'锁定当前主机';
     lock.setAttribute('aria-label',lock.title);
   }
+
+  const prefs='studio.hosts.v1';
+  let library=[],list,treeFrame=0;
+  const treePrefs=SF.lab.read(prefs,{});
+  const refreshTree=()=>{if(!treeFrame)treeFrame=requestAnimationFrame(()=>{treeFrame=0;renderTree()})};
+  function section(title,id){
+    const item=el('details','shell-group');
+    item.open=treePrefs[id]!==false;
+    item.append(el('summary','',title));
+    item.ontoggle=()=>{treePrefs[id]=item.open;SF.lab.save(prefs,treePrefs)};
+    return item;
+  }
+  function preferences(profile){
+    const value=treePrefs['host-'+profile.id]||{};
+    const group=SF.lab.field('分组',value.group||'');
+    const fav=SF.lab.field('收藏主机',value.fav||false,null,{type:'checkbox'});
+    const dialog=SF.lab.modal(profile.name||profile.host,{submit(){
+      treePrefs['host-'+profile.id]={group:group.value.trim(),fav:fav.checked};SF.lab.save(prefs,treePrefs);refreshTree();
+    }});
+    dialog.body.append(SF.lab.label(group),SF.lab.label(fav));dialog.show(group);
+  }
+  function renderTree(){
+    if(!list)return;
+    const fragment=document.createDocumentFragment(),term=SF.terminal,entries=term?.sessions?.()||[];
+    const tool=(name,icon,fn)=>btn(name,icon,SF.lab.handle(fn),'shell-tool');
+    function shell(item){
+      const main=btn(item.label,null,()=>term.select(item.uid),'shell-label');
+      const follow=tool('跟随此终端报告的目录（OSC 7）','files',()=>{term.directoryFollow(item.uid,!item.follow);refreshTree()});
+      follow.setAttribute('aria-pressed',String(!!item.follow));
+      const line=SF.lab.row(main,follow,tool('与活动 Shell 分屏','split',()=>term.toggleSplit(item.uid)));
+      line.dataset.shell=item.uid;line.classList.toggle('current',item.uid===term.activeTerm()?.uid);return line;
+    }
+    const local=section('本地 Shell','local');
+    local.append(SF.lab.row(btn('新建本地终端',null,()=>term.openLocal(term.shellKind()),'shell-label')));
+    for(const t of entries.filter(x=>x.kind==='local'))local.append(shell(t));
+    fragment.append(local);
+    for(const c of SF.remote.listSessions()){
+      const host=section(c.label+'  ·  '+(c.connected?'已连接':'离线'),'connection-'+c.sessionId);
+      host.append(SF.lab.row(btn('新建 Shell',null,()=>term.openRemote(c.sessionId),'shell-label'),
+        tool('打开工程目录','files',()=>SF.remoteWorkspace.browse(c)),
+        tool('主机、X11 和端口转发','settings',()=>SF.remote.selectSession(c.sessionId))));
+      for(const item of entries.filter(t=>t.session===c.sessionId))host.append(shell(item));
+      fragment.append(host);
+    }
+    const groups=new Map();
+    for(const p of library){
+      const item=treePrefs['host-'+p.id]||{};
+      for(const name of [item.group||'已保存主机',...(item.fav?['★ 收藏']:[])]){
+        if(!groups.has(name))groups.set(name,section(name,'group-'+name));
+        groups.get(name).append(SF.lab.row(btn(p.name||p.host,null,()=>SF.remote.connectProfile(p),'shell-label'),
+          tool('收藏与分组','settings',()=>preferences(p))));
+      }
+    }
+    for(const group of [...groups.values()].sort((a,b)=>Number(b.textContent.startsWith('★'))-Number(a.textContent.startsWith('★'))))fragment.append(group);
+    list.replaceChildren(fragment);
+  }
+  function hosts(){
+    list=el('section','shell-tree');rail.append(list);
+    function read(){if(SF.api.available)SF.api.sshProfileList().then(data=>{library=Array.isArray(data)?data:[];refreshTree()}).catch(()=>{})}
+    read();refreshTree();
+    document.addEventListener('sf:profiles-changed',read);
+    for(const ev of ['sf:terminal-active','sf:remote-session','sf:shell-list'])document.addEventListener(ev,refreshTree);
+    const files=get('remote-files'),stub=el('div','shell-workspace');
+    const button=btn('在全局文件树中打开…',null,()=>SF.remoteWorkspace.browse(SF.remote.sessionInfo()),'wb-accent');
+    stub.append(button);files.prepend(stub);
+    get('remote-files-tab').textContent='工作区';
+  }
+
   function build(){
     term=get('terminal-panel');remote=get('remote-panel');
     rail=el('aside','terminal-rail');
@@ -68,7 +136,7 @@
       };
     };
     divider.ondblclick=()=>{resize(304);save();};
-    term.prepend(rail,divider);
+    hosts();term.prepend(rail,divider);
     resize(width);
     document.addEventListener('sf:terminal-active',()=>follow());
     document.addEventListener('sf:remote-session',refreshLock);
@@ -92,7 +160,7 @@
     toggle.setAttribute('aria-expanded',String(expanded));
     toggle.title=expanded?'收起远程侧栏':'展开远程侧栏';
     toggle.setAttribute('aria-label',toggle.title);
-    lock.hidden=!enabled;
+    lock.hidden=!!SF.layoutStudio||!enabled;
     rail.hidden=divider.hidden=!enabled||!expanded;
     const shown=enabled&&expanded&&d.isPanelVisible('terminal');
     if(shown&&!visible){

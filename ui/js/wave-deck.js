@@ -245,6 +245,10 @@
         sub('decode','协议解码','scopeDecode'),sub('source','追踪 RTL','code'),sub('control','仿真控制','run'),parts.other),
       group(byId('wave.overview'),byId('wave.copy'),sub('colors','波形配色','tune',choose('scheme')))
     ];
+    if(sig)groups.push({items:[{id:'wave.definition',label:'按实例定位到 RTL',glyph:'code',action:()=>{
+      if(!SF.hdlDesign.matchSignal(sig.name,true).length)SF.deskWave?.rtl(sig.name);
+    }}]});
+    if(SF.orb)groups.push({title:'AI 助手',items:SF.orb.suggestions('wave',()=>SF.orb.waveData(sig))});
     const node=openedContext=el('div','dw-menu wave-context');
     w.host.ownerDocument.body.append(node);
     SF.actionMenu.show({root:node,groups,panel:'hdl',zone:'wave-lane',trigger:w.host,

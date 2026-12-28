@@ -95,6 +95,29 @@
       }
     });
     if(!entry)return;
+    connectWave(entry,recording,()=>entry===current);
+  }
+  const independent=new Map();
+  function detached(id,external=false){
+    const record=SF.traceNative.compare(id);
+    if(!record)return SF.toast('请先选中另一份已完成索引的波形');
+    const panel='lab-record-'+id.toLowerCase().replace(/[^a-z0-9-]/g,'');
+    if(!independent.has(id)){
+      const release=SF.workbench.define({id:panel,title:record.name,glyph:'deskWave',mount(node){
+        node.classList.add('wave-independent');
+        const head=el('div','pair-head');
+        head.append(el('strong','',record.name),el('small','','独立测量'));
+        node.append(head);
+        const entry={surface:node};
+        connectWave(entry,record,()=>independent.has(id));
+        return ()=>entry.dispose?.();
+      }});
+      independent.set(id,{panel,release});
+    }
+    SF.workbench.open(panel,{referencePanel:'hdl',direction:'right'});
+    if(external)handle(()=>SF.screens.detach(panel))();
+  }
+  function connectWave(entry,recording,currentView){
     const canvas=el('canvas','pair-canvas'),status=entry.surface.querySelector('small');
     entry.surface.append(canvas);
     canvas.title='左键拖框放大，Esc 取消，双击全览。Shift 拖动平移，Shift 滚轮平移或调高选中信号。单击放置 A，Shift 单击放置 B。';
@@ -102,7 +125,7 @@
     const {signals,opts,extent,seconds,base,book}=recording;
     const lines=signals.filter(s=>!opts[s.name]?.hidden&&Number.isInteger(s.id));
     const format=t=>SF.traceData.scaled(t,seconds);
-    const alive=()=>entry===current&&recording.valid();
+    const alive=()=>currentView()&&recording.valid();
     let scroll=0,scheduled=0,reading=false,queued=false,cache,geometry,selected=null;
     const rowHeight=s=>opts[s.name]?.height||32;
     canvas.onkeydown=e=>{if(e.key==='Escape'){selected=null;schedule();}};
@@ -244,6 +267,9 @@
     entry.dispose=()=>{cancelZoom?.();ro.disconnect();cancelAnimationFrame(scheduled);};schedule();
   }
   function sync(){
+    for(const [id,item] of independent)if(!SF.traceNative.compare(id)){
+      independent.delete(id);item.release();
+    }
     if(!current)return;
     const {kind,key,host}=current;
     if(!dock.contentMode()||!host.isConnected||dock.contentSplit()||
@@ -251,7 +277,7 @@
       (kind==='doc'?app.activeDocument()===key||!canCompare(key):!SF.traceNative.compare(key)))close();
   }
   document.addEventListener('sf:workspace-changed',close);
-  SF.deskPair={snapshot:()=>current&&({kind:current.kind,key:current.key,side:current.side}),
+  SF.deskPair={detached,snapshot:()=>current&&({kind:current.kind,key:current.key,side:current.side}),
     resume(item){
       if(!item||current||!dock.contentMode()||dock.contentSplit())return;
       if(item.kind==='wave'&&dock.isPanelVisible('hdl'))waveform(item.key,item.side);

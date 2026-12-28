@@ -43,7 +43,7 @@
         case 'context': turn.phase='已附 '+data.history+' 轮历史，等待响应';break;
         case 'thinking': turn.phase='正在推理';break;
         case 'retry': turn.phase='服务繁忙，'+data.ms/1000+' 秒后重试一次';break;
-        case 'delta': turn.phase='正在回答';turn.pending+=data.text||'';break;
+        case 'delta': SF.orb?.state('stream');turn.phase='正在回答';turn.pending+=data.text||'';break;
         default:return;
       }
       if(!turn.frame)turn.frame=requestAnimationFrame(()=>paint(turn));

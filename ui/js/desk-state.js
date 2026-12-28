@@ -7,7 +7,7 @@
   const names=['content','panels','hdl'];
   let views={},stored={},layouts={},focus={},revision=0,selected=false;
   const displays=new WeakMap();
-  let pair=null,recordings={},navigation={};
+  let legacy=null,pair=null,recordings={},navigation={};
   const captureNav=()=>({hdl:SF.hdl?.currentTab?.(),files:SF.deskNav?.current?.()});
   function remember(layout){
     const id=mode();
@@ -39,6 +39,7 @@
     return {...flat(layout),dual:{version:1,navigation:{...navigation,[id]:captureNav()},alternate:layouts[other(id)]||null,extra:Object.fromEntries(names.filter(name=>name!==id&&name!==other(id)&&layouts[name]).map(name=>[name,layouts[name]])),documents:{...stored,[id]:docs}}};
   }
   function begin(layout){
+    legacy=layout;
     revision++;pair=null;recordings={};navigation={};views={};stored={};layouts={};focus={};selected=!!layout;
     if(!layout)return;
     const id=layout.verification?'hdl':layout.contentReturn?'content':'panels';
@@ -90,6 +91,7 @@
     return ok;
   }
   function restoreNavigation(id=mode()){
+    if(SF.layoutStudio)return;
     const nav=navigation[id],files=nav?.files;
     if(id!=='panels'&&document.getElementById('files-panel')?.dataset.deskNav){
       SF.deskNav?.select(['files','hierarchy','find'].includes(files)?files:'files');
@@ -97,5 +99,5 @@
     const tab=['project','design','graph','wave'].includes(nav?.hdl)?nav.hdl:id==='hdl'?'wave':'';
     if(tab&&SF.dock.isPanelOpen('hdl'))SF.hdl?.show(tab,{transient:true});
   }
-  SF.deskState={restoreNavigation,switching:()=>moving,mode,pack,begin,change,flat,selected:()=>selected,documents:()=>stored};
+  SF.deskState={legacy:()=>legacy,restoreNavigation,switching:()=>moving,mode,pack,begin,change,flat,selected:()=>selected,documents:()=>stored};
 })(window.SF);

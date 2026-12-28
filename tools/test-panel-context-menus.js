@@ -172,7 +172,7 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
   const remote = win.SF.remote;
   Object.assign(win.SF.api, {
     sshProfileList:async()=>[ssh],sshCredentialStatus:async()=>({ready:true}),
-    sshConnect:async()=>({sessionId:'session-one',home:'/test'}),
+    sshConnect:async()=>({sessionId:'session-one',home:'/test',hostFingerprint:'test-fingerprint'}),
     sshListDir:async()=>[{name:'timing.sv',path:'/test/timing.sv'}],
     sshDisconnect:async()=>{}
   });
@@ -187,9 +187,12 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
   });
   closeMenu();
   await remote.connectProfile(ssh);
-  test('远端文件菜单保留会话操作和文件目标',function(){
-    const labels=openPanelMenu(doc.querySelector('#remote-tree .remote-row')).join('|');
-    for(const item of ['新建连接','刷新目录','编辑远程路径','打开远程文件','复制远程路径','下载到本地','断开连接'])assert.ok(labels.includes(item),item+' '+labels);
+  test('远端文件由全局文件树提供上下文操作',function(){
+    const entry=doc.querySelector('#file-tree .tree-row[data-path^="remote://"]');
+    assert(entry,'未自动挂载远程文件');
+    const labels=openPanelMenu(entry).join('|');
+    for(const item of ['打开','复制远端路径','下载到本地'])assert.ok(labels.includes(item),item+' '+labels);
+    assert(!labels.includes('断开连接'));
   });
   closeMenu();
   doc.getElementById('remote-browse').click();

@@ -66,6 +66,8 @@
   <link rel="stylesheet" href="css/tasks.css">
   <link rel="stylesheet" href="css/content-desk.css">
     <link rel="stylesheet" href="css/html-reader.css">
+<link rel="stylesheet" href="css/layout-studio.css">
+<link rel="stylesheet" href="css/assistant-orb.css">
 <link rel="stylesheet" href="css/vscode-themes.css">
 </head>
 <body>
@@ -614,12 +616,7 @@
       </section>
       <section id="hdl-panel" class="side-panel hdl-panel hidden" aria-label="HDL IDE">
         <div class="hdl-head">
-          <div class="hdl-tabs" role="tablist" aria-label="HDL IDE">
-            <button type="button" class="hdl-tab is-active" data-hdl-tab="project" role="tab" aria-selected="true" title="源文件、Makefile 与工程流程">工程</button>
-            <button type="button" class="hdl-tab" data-hdl-tab="design" role="tab" aria-selected="false" title="展开模块和实例，追踪端口与信号，跳转到诊断">结构</button>
-            <button type="button" class="hdl-tab" data-hdl-tab="graph" role="tab" aria-selected="false" title="DigitalJS 把综合后的网表画成可点开的电路图">电路图</button>
-            <button type="button" class="hdl-tab" data-hdl-tab="wave" role="tab" aria-selected="false" title="仿真跑起来后，把顶层输入／输出的电平按拍画成波形">波形图</button>
-          </div>
+
           <div class="hdl-menu-wrap">
             <button type="button" id="hdl-settings" class="hdl-btn" title="设置：自动综合、波形点数、波形是否含输入引脚" aria-haspopup="true" aria-expanded="false">⚙</button>
             <div id="hdl-settings-menu" class="hdl-pop hdl-pop-settings hidden" role="dialog" aria-label="HDL IDE 设置">
@@ -636,6 +633,7 @@
               <label class="hdl-field">复位端口<select class="hdl-select" id="hdl-reset-port"><option value="">自动识别</option></select></label>
               <label class="hdl-field">复位电平<select class="hdl-select" id="hdl-reset-polarity"><option value="auto">按命名识别</option><option value="low">低电平有效</option><option value="high">高电平有效</option></select></label>
               <label class="hdl-check"><input type="checkbox" id="hdl-set-inputs" checked> 显示输入引脚<span class="hdl-check-hint">隐藏时仍参与仿真</span></label>
+              <label class="hdl-check"><input type="checkbox" id="hdl-compact-wave"> 紧凑波形视图</label>
               <label class="hdl-check"><input type="checkbox" id="hdl-set-trace"> 视图事件记录<span class="hdl-check-hint">记录电路图视图变更</span></label>
               <label class="hdl-field">波形点数<input type="number" id="hdl-set-samples" min="20" max="600" step="20" value="120"></label>
               <label class="hdl-field">每步间隔<input type="number" id="hdl-set-period" min="20" max="2000" step="10" value="120" title="毫秒。窗口失焦时浏览器会放慢定时器，波形跟着变慢，数据不会错">毫秒</label>
@@ -2912,6 +2910,7 @@
 <script src="js/terminal.js"></script>
 <script src="js/slang.js"></script>
 <script src="js/workbench.js"></script>
+<script src="js/layout-model.js"></script>
 <script src="js/desk-state.js"></script>
 <script src="js/dock.js"></script>
 <script src="js/panel-package.js"></script>
@@ -2961,6 +2960,7 @@
   <script src="js/wave-formula.js"></script>
   <script src="js/wave-deck.js"></script>
   <script src="js/project-deck.js"></script>
+  <script src="js/run-log.js"></script>
   <script src="js/verification.js"></script>
   <script src="js/remote-workspace.js"></script>
   <script src="js/remote-runs.js"></script>
@@ -2980,6 +2980,8 @@
   <script src="js/device-inspector.js"></script>
   <script src="js/device-panels.js"></script>
   <script src="js/device-service.js"></script>
+  <script src="js/hdl-panels.js"></script>
+  <script src="js/layout-studio.js"></script>
   <script src="js/menubar.js"></script>
 <script src="js/window-chrome.js"></script>
 <script src="js/font-size.js"></script>
@@ -2990,6 +2992,7 @@
 <script src="js/ai-context.js"></script>
 <script src="js/ai-chat.js"></script>
 <script src="js/agent.js"></script>
+<script src="js/assistant-orb.js"></script>
 <script>
 (function () {
   var s = document.getElementById('boot-splash');

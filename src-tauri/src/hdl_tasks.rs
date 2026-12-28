@@ -90,7 +90,16 @@ fn valid_target(s: &str) -> bool {
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"_.+-/@".contains(&b))
 }
-async fn output(mut stream: impl AsyncRead + Unpin, log: Channel<String>) {
+#[derive(Clone, Serialize)]
+pub struct MakeOutput {
+    stream: &'static str,
+    text: String,
+}
+async fn output(
+    mut stream: impl AsyncRead + Unpin,
+    log: Channel<MakeOutput>,
+    source: &'static str,
+) {
     let mut buffer = [0u8; 8192];
     let mut carry = Vec::new();
     while let Ok(n) = stream.read(&mut buffer).await {
@@ -103,7 +112,10 @@ async fn output(mut stream: impl AsyncRead + Unpin, log: Channel<String>) {
             _ => carry.len(),
         };
         if log
-            .send(String::from_utf8_lossy(&carry[..len]).into_owned())
+            .send(MakeOutput {
+                stream: source,
+                text: String::from_utf8_lossy(&carry[..len]).into_owned(),
+            })
             .is_err()
         {
             break;
@@ -111,7 +123,10 @@ async fn output(mut stream: impl AsyncRead + Unpin, log: Channel<String>) {
         carry.drain(..len);
     }
     if !carry.is_empty() {
-        let _ = log.send(String::from_utf8_lossy(&carry).into_owned());
+        let _ = log.send(MakeOutput {
+            stream: source,
+            text: String::from_utf8_lossy(&carry).into_owned(),
+        });
     }
 }
 const DEFAULT_FLOW: &str = include_str!("../../sdk/hdl/Makefile");
@@ -294,7 +309,7 @@ pub async fn hdl_remote_run(
     variables: Option<BTreeMap<String, String>>,
     expected: BTreeMap<String, String>,
     background: Option<bool>,
-    log: Channel<String>,
+    log: Channel<MakeOutput>,
     status: Channel<String>,
     ssh: State<'_, crate::ssh::SshState>,
     state: State<'_, AppState>,
@@ -350,7 +365,10 @@ pub async fn hdl_remote_run(
                 .map_err(|_| "DW_RUN_DETACHED".to_string())?;
             offset = data.next;
             if !data.data.is_empty() {
-                let _ = log.send(data.data);
+                let _ = log.send(MakeOutput {
+                    stream: "combined",
+                    text: data.data,
+                });
             }
             if let Some(code) = data.code {
                 return Ok(code);
@@ -370,7 +388,7 @@ pub async fn hdl_remote_run(
     let cmd = crate::ssh::workspace::foreground(&cmd);
     let (mut channel, _) = conn.open_exec_channel_x11(&cmd, false).await?;
     let mut result = None;
-    let mut bytes = Vec::new();
+    let mut buffers = [Vec::new(), Vec::new()];
     loop {
         tokio::select! {
           _=&mut cancel=>{
@@ -379,10 +397,12 @@ pub async fn hdl_remote_run(
              return Err("已请求远端停止，请在主机核对衍生进程".into())
           },
           msg=channel.wait()=>match msg{
-            Some(ChannelMsg::Data{data})|Some(ChannelMsg::ExtendedData{data,..})=>{
+            Some(message @ (ChannelMsg::Data{..}|ChannelMsg::ExtendedData{..}))=>{
+                let (data,index)=match message{ChannelMsg::Data{data}=>(data,0),ChannelMsg::ExtendedData{data,..}=>(data,1),_=>unreachable!()};
+                let bytes=&mut buffers[index];
                 bytes.extend_from_slice(&data);
                 let n=match std::str::from_utf8(&bytes){Err(e) if e.error_len().is_none()=>e.valid_up_to(),_=>bytes.len()};
-                if n!=0{let _=log.send(String::from_utf8_lossy(&bytes[..n]).into_owned());bytes.drain(..n);}
+                if n!=0{let _=log.send(MakeOutput{stream:if index==0{"stdout"}else{"stderr"},text:String::from_utf8_lossy(&bytes[..n]).into_owned()});bytes.drain(..n);}
             },
             Some(ChannelMsg::ExitStatus{exit_status})=>result=Some(exit_status as i32),
             Some(ChannelMsg::ExitSignal{..})=>result=Some(-1),
@@ -391,8 +411,13 @@ pub async fn hdl_remote_run(
           }
         }
     }
-    if !bytes.is_empty() {
-        let _ = log.send(String::from_utf8_lossy(&bytes).into_owned());
+    for (bytes, stream) in buffers.into_iter().zip(["stdout", "stderr"]) {
+        if !bytes.is_empty() {
+            let _ = log.send(MakeOutput {
+                stream,
+                text: String::from_utf8_lossy(&bytes).into_owned(),
+            });
+        }
     }
     result.ok_or_else(|| "SSH 未返回退出码，无法确认任务结果".into())
 }
@@ -444,7 +469,7 @@ pub async fn hdl_run(
     preset: Option<ProjectFlow>,
     target: String,
     id: String,
-    log: Channel<String>,
+    log: Channel<MakeOutput>,
     variables: Option<BTreeMap<String, String>>,
     policy: Policy,
     status: Channel<String>,
@@ -499,8 +524,8 @@ pub async fn hdl_run(
         #[cfg(windows)]
         let job =
             crate::process_group::attach(&child).map_err(|e| format!("建立构建进程组失败 {e}"))?;
-        let stdout = tokio::spawn(output(child.stdout.take().unwrap(), log.clone()));
-        let stderr = tokio::spawn(output(child.stderr.take().unwrap(), log));
+        let stdout = tokio::spawn(output(child.stdout.take().unwrap(), log.clone(), "stdout"));
+        let stderr = tokio::spawn(output(child.stderr.take().unwrap(), log, "stderr"));
         if let Some(makefile) = content {
             let mut input = child.stdin.take().ok_or("Make 标准输入未就绪")?;
             input

@@ -124,7 +124,7 @@ window.SF.hdl = (function () {
   var djLoading = null;
   var styledDj = null;        /* 已做过可读性调整的 digitaljs 全局对象 */
   var state = { status: 'idle', text: '就绪', meta: '', error: '', log: '', stats: null };
-  var cur = 'code';
+  var cur = 'code',compactWave=false;
   /* 波形：每拍一行采样，signals 决定画哪些道（顶层输入／输出）。 */
   var wave = {
     signals: [], samples: [], lastTick: -1, full: false, netlist: null, view: null,
@@ -279,7 +279,7 @@ window.SF.hdl = (function () {
     renderProject();
     setStatus('idle','就绪');
     setLog('',false);
-    if (cur==='design'&&panelIsVisible()) SF.hdlDesign?.open();
+    if (cur==='design'&&panelIsVisible()||SF.hdlPanels?.ready()&&SF.dock.isPanelVisible('lab-design')) SF.hdlDesign?.open();
   }
   function interruptDrawing() {
     state.rendering=false;
@@ -569,7 +569,7 @@ window.SF.hdl = (function () {
     return {id:traceSerial,signals:wave.signals,from:wave.trace?.from??0,to:wave.trace?.to??wave.samples.at(-1)?.t??0,
       count:wave.trace?.available??wave.samples.length,native:wave.trace?.native,base:wave.trace?.base||0n,
       seconds:wave.trace?.seconds||0,unit:wave.trace?.unit||'tick',name:wave.trace?.name||'内置仿真',
-      origin:wave.trace?.origin||'simulation',stream:wave.trace?.stream,offline:!!wave.trace&&!wave.trace.stream,running:wave.trace?.stream?!!wave.trace.running:!!simOn,active:cur==='wave',circuit:!!circuit};
+      origin:wave.trace?.origin||'simulation',stream:wave.trace?.stream,offline:!!wave.trace&&!wave.trace.stream,running:wave.trace?.stream?!!wave.trace.running:!!simOn,active:SF.hdlPanels?.ready()?SF.dock.isPanelVisible('hdl'):cur==='wave',circuit:!!circuit};
   }
   function traceSnapshot(names){
     const pick=names?new Set(names):null;
@@ -618,7 +618,7 @@ window.SF.hdl = (function () {
     if(settings.waveLabelW===WAVE_LABEL_W){
       const label=waveLabelFont(el.wave);
       data.autoLabelWidth=Math.ceil((label?.measureText(longest).width??longest.length*7)+18);
-      if(SF.dock?.contentMode?.())data.autoLabelWidth=Math.max(data.autoLabelWidth,Math.min(300,longest.length*8+22));
+      if(!compactWave&&SF.dock?.contentMode?.())data.autoLabelWidth=Math.max(data.autoLabelWidth,Math.min(300,longest.length*8+22));
     }
     Object.assign(wave,{signals:data.stream?data.signals.slice():data.signals,trace:data,opts,view:data.initial??(data.from>0?{a:data.from,b:data.to}:null),full:false,order:[],
       samples:new SF.vcd.Timeline(data.times)});
@@ -1017,7 +1017,7 @@ window.SF.hdl = (function () {
     lab?.calculate(row);
     wave.samples.push({ t: wave.samples.length, v: row });
     SF.scope?.sample(wave.samples.at(-1).t);
-    if (cur === 'wave') {
+    if (cur === 'wave'||SF.hdlPanels?.ready()&&SF.dock.isPanelVisible('hdl')) {
       renderWave();
       if (probePointer) readAtPointer({clientX:probePointer.x,clientY:probePointer.y});
     }
@@ -1075,7 +1075,7 @@ window.SF.hdl = (function () {
     return Math.max(WAVE_LABEL_MIN, Math.min(WAVE_LABEL_MAX, n));
   }
   function waveLabelWidth(available) {
-    if(SF.dock?.contentMode?.()){
+    if(!compactWave&&SF.dock?.contentMode?.()){
       const w=available||el.wave?.clientWidth||640;
       const preferred=settings.waveLabelW===WAVE_LABEL_W?246:settings.waveLabelW;
       return Math.min(preferred,Math.max(80,Math.floor(w*.44)));
@@ -1274,7 +1274,7 @@ window.SF.hdl = (function () {
     const model=wavePorts.layout(wave.signals,wave.opts,settings.withInputs,el.waveFilter?.value);
     model.filtering=!!el.waveFilter?.value.trim();
     model.top=wavePorts.TOP;
-    if(SF.dock?.contentMode?.())SF.deskWave?.size(model,wave.opts,el.wave.clientHeight);
+    if(!compactWave&&SF.dock?.contentMode?.())SF.deskWave?.size(model,wave.opts,el.wave.clientHeight);
     SF.scope?.measure(model,model.top);
     return model;
   }
@@ -1435,7 +1435,7 @@ window.SF.hdl = (function () {
     /* 配色：挂在宿主上，SVG 里只写 var(--wv-*) —— 换方案不用重建节点 */
     var pal = WAVE_PALETTES[wavePalette()];
     host.style.setProperty('--wv-bit', pal.bit);
-    host.style.setProperty('--wv-bus', SF.dock?.contentMode?.() && wavePalette()==='classic'
+    host.style.setProperty('--wv-bus', !compactWave&&SF.dock?.contentMode?.() && wavePalette()==='classic'
       ? 'var(--desk-wave-bus, var(--accent))' : pal.bus);
     host.style.setProperty('--wv-analog', pal.analog);
 
@@ -1483,7 +1483,7 @@ window.SF.hdl = (function () {
     unitTag.setAttribute('class', 'hdl-wave-unit-tag');
     unitTag.setAttribute('x', '4');
     unitTag.setAttribute('y', String(padTop - 6));
-    const desk=SF.dock?.contentMode?.()&&SF.deskWave;
+    const desk=!compactWave&&SF.dock?.contentMode?.()&&SF.deskWave;
     unitTag.textContent = desk?'信号名称':wave.trace?.unit || WAVE_UNITS[unit] || WAVE_UNITS.cycle;
     if(desk){unitTag.setAttribute('x','13');unitTag.setAttribute('y','24');}
     svg.appendChild(unitTag);
@@ -1740,7 +1740,7 @@ window.SF.hdl = (function () {
     if (!measureWave) measureWave=document.createElement('canvas').getContext('2d');
     if (!measureWave) return null;
     var family=getComputedStyle(host).getPropertyValue('--font-mono').trim() || 'monospace';
-    measureWave.font=(SF.dock?.contentMode?.()?'12px ':'10.5px ')+family;
+    measureWave.font=(!compactWave&&SF.dock?.contentMode?.()?'12px ':'10.5px ')+family;
     return measureWave;
   }
   function fitLabelText(node,ctx,maxWidth) {
@@ -1865,7 +1865,7 @@ window.SF.hdl = (function () {
         }
       }
     }
-    const desk=SF.dock?.contentMode?.();
+    const desk=!compactWave&&SF.dock?.contentMode?.();
     if (!sideways && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey &&
         (desk ? e.clientX<plotRect().left : el.wave.scrollHeight>el.wave.clientHeight+1)) return;
     e.preventDefault();
@@ -1918,7 +1918,7 @@ window.SF.hdl = (function () {
     }
     if(e.clientX<plotArea.left||e.clientX>plotArea.left+plotArea.width)return;
     const view=waveWindow(),top=wave.model?.top??wavePorts.TOP;
-    const desk=SF.dock?.contentMode?.()&&e.clientY-hostRect.top>=top;
+    const desk=!compactWave&&SF.dock?.contentMode?.()&&e.clientY-hostRect.top>=top;
     const seconds=wave.trace?.seconds;
     cancelWaveZoom=wavePorts.boxZoom(e,{
       host:el.wave,left:plotArea.left,width:plotArea.width,top,
@@ -2022,6 +2022,7 @@ window.SF.hdl = (function () {
       if (e && e.pointerId != null) {
         try { el.wave.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       }
+      if(drag.moved&&e&&SF.orb?.dropSignal(e,wave.signals[drag.from]))return;
       if (drag.moved && drag.to != null) applyVisibleMove(drag.from, drag.to);
       else if(!drag.moved)SF.scope?.pick(wave.signals[drag.from]?.name);
       return;
@@ -2044,10 +2045,10 @@ window.SF.hdl = (function () {
     });
     var frame=0;
     function redrawWave(){
-      if (frame || cur!=='wave') return;
+      if (frame || cur!=='wave'&&!SF.hdlPanels?.ready()) return;
       frame=requestAnimationFrame(function(){
         frame=0;
-        if (cur==='wave' && !host.closest('[inert]')) renderWave();
+        if ((cur==='wave'||SF.hdlPanels?.ready()&&SF.dock.isPanelVisible('hdl')) && !host.closest('[inert]')) renderWave();
       });
     }
     host.addEventListener('scroll',function(){
@@ -2067,7 +2068,7 @@ window.SF.hdl = (function () {
     host.addEventListener('pointercancel', onWaveUp);
     host.addEventListener('dblclick', function (e) {
       if(e.target?.closest?.('[data-track-hit],[data-scope-command],[data-cursor],[data-collection]'))return;
-      if(SF.dock?.contentMode?.()&&!isSplitTarget(e.target)&&e.clientX<plotRect().left){
+      if(!compactWave&&SF.dock?.contentMode?.()&&!isSplitTarget(e.target)&&e.clientX<plotRect().left){
         const lane=laneAt(e.clientY);
         if(lane)SF.lab.handle(()=>SF.deskWave.rtl(wave.signals[lane.sig].name))();
         return;
@@ -2654,6 +2655,7 @@ window.SF.hdl = (function () {
   function show(tab,options) {
     if (tab !== 'design' && tab !== 'project' && tab !== 'graph' && tab !== 'wave') tab = 'project';
     cur = tab;
+    if(SF.hdlPanels?.ready()&&!options?.fromPanel)SF.hdlPanels.focus(tab);
     SF.contentDesk?.sync();
     SF.projectDeck?.tab(tab);
     SF.workbench?.refresh?.();
@@ -2664,10 +2666,12 @@ window.SF.hdl = (function () {
       buttons[i].classList.toggle('is-active', name === tab);
       buttons[i].setAttribute('aria-selected', name === tab ? 'true' : 'false');
     }
+    if(!SF.hdlPanels?.ready()){
     $('hdl-pane-design')?.classList.toggle('hidden',tab!=='design');
     if (el.paneProject) el.paneProject.classList.toggle('hidden', tab !== 'project');
     if (el.paneGraph) el.paneGraph.classList.toggle('hidden', tab !== 'graph');
     if (el.paneWave) el.paneWave.classList.toggle('hidden', tab !== 'wave');
+    }
     if (tab === 'wave') {
       /* 波形是按拍记的，切过去只要把已有的画出来；采样在后台照常进行。 */
       renderWave();
@@ -3724,6 +3728,9 @@ window.SF.hdl = (function () {
       exSelect.addEventListener('change', function () { loadExample(exSelect.value);exSelect.value=''; });
     }
 
+    var density=$('hdl-compact-wave');
+    compactWave=readStore('sf-hdl-compact-wave','0')==='1';
+    if(density){density.checked=compactWave;density.onchange=()=>{compactWave=density.checked;writeStore('sf-hdl-compact-wave',compactWave?'1':'0');renderWave()}}
     var savedTab = readStore(STORE_TAB, 'project');
     cur = (savedTab === 'graph' || savedTab === 'wave') ? savedTab : 'project';
     /* 工程空的时候预置一个示例：新用户第一眼要有东西可点。
