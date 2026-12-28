@@ -36,7 +36,9 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  fs.mkdirSync(other);fs.writeFileSync(path.join(other,'Atlas.md'),'# Orion');
  fs.writeFileSync(path.join(other,'Makefile'),'build:\n\t@echo Orion\n');
  const large=path.join(root,'board1g.vcd');
- if(process.env.DW_DUAL_CHECK==='report'){
+ if(process.env.DW_DUAL_CHECK==='concept'){
+   fs.copyFileSync('docs/prototypes/hdl-ide.html',path.join(root,'Atlas-IDE.html'));
+ }else if(process.env.DW_DUAL_CHECK==='report'){
    require('./report-check.cjs').write(root);
  }else if(process.env.DW_DUAL_CHECK==='tiers'){
    for(const name of ['Power.pdf','Interfaces.pdf'])fs.copyFileSync(path.join(root,'Board.pdf'),path.join(root,name));
@@ -74,6 +76,21 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const info=await ev('({viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,ua:navigator.userAgent})');
  const report={label,pid:run.pid,info,startedMs:Math.round(performance.now()-start),errors};
  const switchTo=folder=>page.evaluate(p=>SF.appActions.switchWorkspace(p),folder);
+ if(process.env.DW_DUAL_CHECK==='concept'){
+   await click('.tree-row[data-path$="Atlas-IDE.html"]');
+   const reader=page.locator('.html-reader:visible');
+   await reader.locator('[data-report=scripts]').click({timeout:6000});
+   await click('dialog[open] .wb-accent');
+   await pause(850);
+   await page.screenshot({path:path.join(output,'hdl-concept.png'),scale:'css'});
+   await reader.locator('[data-report=find]').click({timeout:6000});
+   await reader.locator('input').fill('u_capture');
+   await pause(500);
+   assert.match(await reader.locator('output').textContent(),/^1 \/ [1-9]/);
+   assert.deepEqual(errors,[]);
+   console.log('PASS: Atlas prototype rendered inside the Windows report reader');
+   return;
+ }
  if(process.env.DW_DUAL_CHECK==='report'){
    const shot=async name=>{await pause(300);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
    await require('./report-check.cjs').check({page,ev,shot,wait:(ms=380)=>pause(ms),native:true});
