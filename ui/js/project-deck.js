@@ -47,6 +47,7 @@
     dlg.body.append(msg,code,actions);dlg.show(code);
   }
   function editFile(s){
+    if(s.remote)return SF.verification.openSource(s,{path:s.file,row:1,column:1});
     const file=join(s.directory,s.file);
     return SF.appActions.withVisibleEditor(()=>SF.appActions.openDocByPath(file));
   }

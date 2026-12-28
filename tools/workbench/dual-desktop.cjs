@@ -5,7 +5,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const label=process.argv[2];assert(/^[a-z][a-z0-9-]{0,35}$/.test(label));
  const base=process.env.DW_UI_TEST_PROFILE, bins=path.resolve('.tmp-build/dual-'+label+'/bin'), root=path.join(base,'Atlas');
  const env={...process.env};
- if(process.env.DW_DUAL_CHECK==='integration'||process.env.DW_DUAL_SOAK_MINUTES){
+ if(['verification','verification-live','integration'].includes(process.env.DW_DUAL_CHECK)||process.env.DW_DUAL_SOAK_MINUTES){
    env.DIGWRITER_HDL_ROOT=path.resolve(process.env.LOCALAPPDATA,'DigWriterTools/msys64');
    assert(fs.existsSync(path.join(env.DIGWRITER_HDL_ROOT,'usr/bin/make.exe')));
  }
@@ -36,7 +36,9 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  fs.mkdirSync(other);fs.writeFileSync(path.join(other,'Atlas.md'),'# Orion');
  fs.writeFileSync(path.join(other,'Makefile'),'build:\n\t@echo Orion\n');
  const large=path.join(root,'board1g.vcd');
- if(process.env.DW_DUAL_CHECK==='concept'){
+ if(['verification','verification-live'].includes(process.env.DW_DUAL_CHECK)){
+   require('./verification-check.cjs').fixtures(root);
+ }else if(process.env.DW_DUAL_CHECK==='concept'){
    fs.copyFileSync('docs/prototypes/hdl-ide.html',path.join(root,'Atlas-IDE.html'));
  }else if(process.env.DW_DUAL_CHECK==='report'){
    require('./report-check.cjs').write(root);
@@ -76,6 +78,14 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const info=await ev('({viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,ua:navigator.userAgent})');
  const report={label,pid:run.pid,info,startedMs:Math.round(performance.now()-start),errors};
  const switchTo=folder=>page.evaluate(p=>SF.appActions.switchWorkspace(p),folder);
+ if(process.env.DW_DUAL_CHECK==='verification-live'){
+   await require('./verification-live.cjs')({page,ev,pause});assert.deepEqual(errors,[]);return;
+ }
+ if(process.env.DW_DUAL_CHECK==='verification'){
+   const shot=async name=>{await pause(300);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
+   await require('./verification-check.cjs')({page,ev,shot,wait:pause,native:true,root});
+   assert.deepEqual(errors,[]);return;
+ }
  if(process.env.DW_DUAL_CHECK==='concept'){
    await click('.tree-row[data-path$="Atlas-IDE.html"]');
    const reader=page.locator('.html-reader:visible');
@@ -160,7 +170,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  assert.equal(report.invalidSwitch,false);
  fs.appendFileSync(path.join(output,'runs.jsonl'),JSON.stringify(report)+'\n');
  console.log(JSON.stringify(report));assert.deepEqual(errors,[]);
- }catch(e){if(page)await page.screenshot({path:path.join(output,'debug.png')}).catch(()=>{});throw e}
+ }catch(e){if(page&&process.env.DW_DUAL_CHECK!=='verification-live')await page.screenshot({path:path.join(output,'debug.png')}).catch(()=>{});throw e}
  finally{
    clearInterval(monitor);
    if(page)await page.locator('#wc-close').click({timeout:700}).catch(()=>{});

@@ -39,7 +39,7 @@ window.SF.createWorkspace = function (options) {
 
 
   var supported = {
-    vcd:1, fst:1, mk: 1, mak: 1, editorconfig: 1,
+    vcd:1, fst:1, fsdb:1, mk: 1, mak: 1, editorconfig: 1,
     md: 1, markdown: 1, mdown: 1, txt: 1, html: 1, htm: 1, csv: 1, tsv: 1,
     v: 1, sv: 1, vh: 1, svh: 1,
     c: 1, h: 1, cpp: 1, cc: 1, cxx: 1, hpp: 1, hh: 1,
@@ -95,7 +95,7 @@ window.SF.createWorkspace = function (options) {
   function iconFor(entry) {
     var ext = (entry.ext || '').toLowerCase();
     var kind = entry.is_dir ? 'folder' : /^(md|markdown|mdown)$/.test(ext) ? 'md' : ext === 'pdf' ? 'pdf' :
-      /^(v|sv|svh|vh|vhdl?|xdc|sdc|vcd|fst)$/.test(ext) ? 'hdl' :
+      /^(v|sv|svh|vh|vhdl?|xdc|sdc|vcd|fst|fsdb)$/.test(ext) ? 'hdl' :
       /^(c|cpp|h|hpp|js|ts|py|rs|tcl|json)$/.test(ext) ? 'code' :
       /^(cir|drawio|dio)$/.test(ext) ? 'diagram' : /^(png|svg|jpe?g|gif|webp|bmp)$/.test(ext) ? 'image' : 'file';
     return '<svg class="file-glyph glyph-' + kind + '" viewBox="0 0 24 24" aria-hidden="true"><path d="' + treeIcons[kind] + '"/></svg>';

@@ -19,6 +19,7 @@ use tauri_plugin_dialog::DialogExt;
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 mod cache_ledger;
+pub mod fsdb;
 pub mod memory;
 pub mod spectrum;
 const MIB: u64 = 1 << 20;
@@ -34,6 +35,7 @@ struct Slot {
     analyses: Mutex<HashMap<Uuid, Arc<AtomicBool>>>,
     images: Mutex<HashMap<Uuid, Arc<dw_wave::memory::MemoryImage>>>,
     idle: tokio::sync::Notify,
+    converted: OnceLock<fsdb::Temp>,
 }
 impl Slot {
     fn new() -> Self {
@@ -49,6 +51,7 @@ impl Slot {
             analyses: Mutex::new(HashMap::new()),
             images: Mutex::new(HashMap::new()),
             idle: tokio::sync::Notify::new(),
+            converted: OnceLock::new(),
         }
     }
     fn source(&self, version: &str) -> Result<&Arc<Trace>, String> {
@@ -260,7 +263,7 @@ pub fn trace_pick(
         .app_handle()
         .dialog()
         .file()
-        .add_filter("波形记录", &["vcd", "fst"])
+        .add_filter("波形记录", &["vcd", "fst", "fsdb"])
         .blocking_pick_file()
         .and_then(|p| p.into_path().ok())
     else {
@@ -291,13 +294,16 @@ pub async fn trace_open(
     session: String,
     path: Option<String>,
     ticket: Option<String>,
+    fsdb: Option<fsdb::Import>,
     settings: Preferences,
     events: Channel<Value>,
 ) -> Result<(), String> {
     owner(&window)?;
     Uuid::parse_str(&session).map_err(|_| "波形标识无效")?;
     let root = canonical_workspace(&state)?;
+    let app = window.app_handle().clone();
     let path = match (path, ticket) {
+        (Some(p), None) if fsdb.as_ref().is_some_and(|s|s.session_id.is_some()) => PathBuf::from(p),
         (Some(p), None) => ensure_inside(Path::new(&p), &state)?,
         (None, Some(t)) => waves
             .grants
@@ -331,12 +337,24 @@ pub async fn trace_open(
         };
         let job = slot.clone();
         let channel = events.clone();
+        let name=path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let mut settings=settings;
+        let converted=if let Some(import)=fsdb {
+            let ssh=app.state::<crate::ssh::SshState>();
+            fsdb::convert(import,&path,ssh.inner(),&settings,&job).await.map(|temp|{
+                let file=temp.path();
+                let _=job.converted.set(temp);
+                settings.mode=CacheMode::Memory;
+                file
+            })
+        }else{Ok(path)};
         let result=tauri::async_runtime::spawn_blocking(move ||->Result<(),String>{
+            let path=converted?;
             let _permit=permit;
             if job.stop.load(Ordering::Acquire){return Err(dw_wave::CANCELLED.into());}
             let trace=Trace::open(&path,settings,job.stop.clone())?;
             let catalog=trace.catalog();
-            let meta=json!({"kind":"catalog","unit":catalog.unit,"seconds":catalog.seconds,"name":path.file_name().unwrap_or_default().to_string_lossy(),
+            let meta=json!({"kind":"catalog","unit":catalog.unit,"seconds":catalog.seconds,"name":name,
                 "count":catalog.signals.len(),"version":trace.version()});
             let _=job.trace.set(trace.clone());
             channel.send(meta).map_err(|_|"界面已关闭")?;

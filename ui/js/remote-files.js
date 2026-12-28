@@ -532,6 +532,9 @@
     async function openRemote(entry) {
       const conn=current();
       if(!active(conn) || conn.opening===entry.path)return;
+      if(/\.fsdb$/i.test(entry.name)&&SF.traceAdapter){
+        SF.traceAdapter.convert(entry.path,SF.remote.sessionInfo(conn.sessionId));return;
+      }
       if(/\.(vcd|fst)$/i.test(entry.name)&&conn.mode==='agent'&&SF.traceRemote){
         conn.opening=entry.path;conn.reading='正在打开远端波形…';renderTransfer(conn);
         try{await SF.traceRemote.open(conn,entry.path);}

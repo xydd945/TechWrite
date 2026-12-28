@@ -660,6 +660,16 @@ window.SF.dock = (function () {
         {initialWidth:Math.max(320,m.vw-(m.compact?206:230))});
       if(files)delete state.hidden.files;
       if(editor)delete state.hidden.editor;
+      if(state.contentReturn.verification){
+        SF.workbench?.materialize('lab-verification');
+        const below=editor&&addPanelById('lab-verification',{referencePanel:editor,direction:'below'},
+          {initialHeight:Math.max(158,Math.round(m.vh*.25)||200)});
+        if(below)delete state.hidden['lab-verification'];
+        if(editor&&!external('hdl')&&addPanelById('hdl',{referencePanel:editor,direction:m.vw<1060?'within':'right'},
+          {initialWidth:Math.round((m.vw-230)*.55)}))delete state.hidden.hdl;
+        editor?.api.setActive();
+        return {nav:files,editor};
+      }
       const keepHDL=!external('hdl')&&previouslyUsingHDL(state.contentReturn);
       if(keepHDL && editor && addPanelById('hdl',{referencePanel:editor,direction:'within'})){
         delete state.hidden.hdl;
@@ -834,7 +844,7 @@ window.SF.dock = (function () {
     return {
       v: SCHEMA,
       preset: state.preset,
-      ...(state.contentReturn?{contentReturn:{stock:true},pinnedTool,deskTabs:1}:{}),
+      ...(state.contentReturn?{contentReturn:{stock:true},...(state.contentReturn.verification?{verification:true}:{}),pinnedTool,deskTabs:1}:{}),
       savedAt: Date.now(),
       grid: json,
       floats: floats,
@@ -1128,6 +1138,13 @@ window.SF.dock = (function () {
     SF.workbench.open(id);SF.contentDesk.sync();
   }
   function deskPlacement(id,original){
+    if(state.contentReturn?.verification){
+      const anchor=panelOf('editor')||panelOf('hdl');
+      const tray=panelOf('lab-verification');
+      if(anchor&&id==='lab-verification')return {referencePanel:anchor.id,direction:'below',initialHeight:198};
+      if(tray&&bottomTools.includes(id))return {referencePanel:tray.id,direction:'within'};
+      if(id==='lab-regression'&&panelOf('hdl'))return {referencePanel:'hdl',direction:'within'};
+    }
     const candidates=apiPanels().filter(inlinePage);
     const middle=candidates.find(p=>p.id==='editor')||candidates.find(p=>p.id==='hdl')||candidates[0];
     if(id==='files')return middle?{referencePanel:middle.id,direction:'left',initialWidth:244}:original;
@@ -1138,14 +1155,15 @@ window.SF.dock = (function () {
     if(panelOf('files')&&!external('files'))return {referencePanel:'files',direction:'right'};
     return original;
   }
-  function useContentDesk() {
+  function useContentDesk() {return selectDesk(state.contentReturn?'panels':'content');}
+  function selectDesk(mode) {
     if(!state.active||!state.api)return false;
     const current=collectRecord();
     if(!current)return false;
     return SF.deskState.change(current,target=>{
       if(target)return restoreWorkspaceLayout(target);
-      return state.contentReturn?rebuild('writing'):rebuild('custom',current);
-    });
+      return mode==='panels'?rebuild('writing'):rebuild('custom',mode==='hdl'?{stock:true,verification:true}:current.verification?{stock:true}:current);
+    },mode);
   }
   function startContentDesk(){
     if(!state.active||!preferredDesk())return;
@@ -1214,12 +1232,18 @@ window.SF.dock = (function () {
     if (!state.active || !state.api) return false;
     var silent = opts && opts.silent;
     saveUndo();
-    if(state.contentReturn)rebuild('custom',{stock:true});else rebuild('writing');
+    if(state.contentReturn)rebuild('custom',{stock:true,verification:!!state.contentReturn.verification});else rebuild('writing');
     if (!silent) toast('已重置停靠布局');
     focusEditor();
     return true;
   }
   function applyPreset(name) {
+    if(state.contentReturn?.verification&&['verify','trace','regress'].includes(name)){
+      resetLayout({silent:true});
+      if(name==='trace'){SF.hdl.show('wave');arrangeContent('center');revealPanel('hdl');}
+      if(name==='regress')SF.verification?.openMatrix();
+      return true;
+    }
     if(state.contentReturn&&['read','wave','debug'].includes(name)){
       saveUndo();rebuild('custom',{stock:true});
       revealPanel(name==='read'?'editor':'hdl');
@@ -2021,6 +2045,7 @@ window.SF.dock = (function () {
     state.hosts.editor?.classList.toggle('desk-tabbed-editor',!!state.contentReturn&&!!inlinePage(panelOf('editor')));
     if(window.document?.body){
       const enabled=!!state.contentReturn;
+      if(document.body.classList.toggle)document.body.classList.toggle('verification-desk',!!state.contentReturn?.verification);
       if(document.body.classList.contains('content-desk')!==enabled)
         document.body.classList.toggle('content-desk',enabled);
       SF.contentDesk?.sync();
@@ -2538,7 +2563,7 @@ window.SF.dock = (function () {
     state.preset = rec && PRESETS[rec.preset] ? rec.preset : 'custom';
     pinnedTool=bottomTools.includes(rec.pinnedTool)?rec.pinnedTool:null;
     const prior=rec?.contentReturn;
-    state.contentReturn=prior?.stock===true?{stock:true}:prior?.v===SCHEMA&&prior.grid?.grid?.root&&Array.isArray(prior.hidden)
+    state.contentReturn=prior?.stock===true?{stock:true,verification:!!rec.verification}:prior?.v===SCHEMA&&prior.grid?.grid?.root&&Array.isArray(prior.hidden)
       && !prior.contentReturn?prior:null;
     state.rebuilding = true;
     var ok = false;
@@ -2600,7 +2625,7 @@ window.SF.dock = (function () {
       return true;
     }
     const current=collectRecord();
-    if (current && !!current.contentReturn===!!rec.contentReturn && current.maximized===rec.maximized && current.preset===rec.preset &&
+    if (current && !!current.verification===!!rec.verification && !!current.contentReturn===!!rec.contentReturn && current.maximized===rec.maximized && current.preset===rec.preset &&
         JSON.stringify(current.grid)===JSON.stringify(rec.grid)) return true;
     if (state.saveTimer) {clearTimeout(state.saveTimer);state.saveTimer=0;}
     state.lastFloatClosed=null;
@@ -2640,7 +2665,7 @@ window.SF.dock = (function () {
       var obj = customStore().read();
       if (!obj || !Array.isArray(obj.items)) return [];
       return obj.items.filter(function (it) {
-        return it && typeof it.name === 'string' && it.name && it.rec?.grid && !!it.rec.contentReturn===!!state.contentReturn;
+        return it && typeof it.name === 'string' && it.name && it.rec?.grid && !!it.rec.contentReturn===!!state.contentReturn&&!!it.rec.verification===!!state.contentReturn?.verification;
       });
     } catch (err) { return []; }
   }
@@ -2925,7 +2950,7 @@ window.SF.dock = (function () {
 
   return {
     registerView, unregisterView,
-    useContentDesk,arrangeContent,toggleDeskTool,toggleDeskNavigation,startContentDesk,
+    useContentDesk,selectDesk,verificationMode:()=>!!state.contentReturn?.verification,arrangeContent,toggleDeskTool,toggleDeskNavigation,startContentDesk,
     deskGroups,moveDeskPage,pinTool,toolForDesk,pinnedTool:()=>pinnedTool,
     rebuilding:()=>state.building||state.rebuilding,
     contentMode:()=>!!state.contentReturn,
@@ -2941,7 +2966,7 @@ window.SF.dock = (function () {
     resetLayout: resetLayout,
     applyPreset,undoLayout,saveUndo,canUndoLayout:()=>!!undoLayouts[SF.deskState.mode()],
     defaultMode:()=>preferredDesk()?'content':'panels',setDefaultMode:rememberMode,
-    modePresets:()=>state.contentReturn?[{id:'read',label:'文档阅读'},{id:'wave',label:'波形分析'},{id:'debug',label:'源码与事务'}]:SF.dock.presetList(),
+    modePresets:()=>state.contentReturn?.verification?[{id:'verify',label:'源码与波形'},{id:'trace',label:'波形调试'},{id:'regress',label:'回归矩阵'}]:state.contentReturn?[{id:'read',label:'文档阅读'},{id:'wave',label:'波形分析'},{id:'debug',label:'源码与事务'}]:SF.dock.presetList(),
     presetList: function () {
       return PRESET_ORDER.map(function (id) { return { id: id, label: PRESETS[id].label }; });
     },

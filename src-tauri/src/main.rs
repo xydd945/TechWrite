@@ -2882,6 +2882,7 @@ fn main() {
             skill_git::skill_git_scan,
             hdl_tasks::hdl_limit,
             hdl_tasks::hdl_run,
+            hdl_tasks::hdl_remote_run,
             hdl_tasks::hdl_stop,
             hdl_tasks::hdl_info,
             hdl_tasks::hdl_simulation_example,

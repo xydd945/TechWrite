@@ -127,6 +127,43 @@
       }
       return SF.traceNative.open(path,{adapter:attach});
     }
+    // Conversion is an explicit operation. Never upload local files or pass
+    // remote paths to a local tool without a user-selected reader.
+    function convert(source,remote=null,ticket=null,tick=null){
+      const sessionId=remote?.sessionId||null;
+      const scope=field('信号或层级 · 可留空','',null,{placeholder:'/tb/dut/data'});
+      const begin=field('起始时间','',null,{placeholder:'例如 100ns'});
+      const end=field('结束时间','',null,{placeholder:'例如 250ns'});
+      const program=field('授权的 fsdb2vcd 程序','',null,{placeholder:'本机可执行文件的完整路径'});
+      const origin=project();
+      const dlg=modal('读取 FSDB · '+SF.basename(source),{wide:true,apply:'提取并打开',text:
+        (remote?'远端 '+remote.label+' · 在原主机调用 fsdb2vcd。只传回提取的 VCD。':'本地 · 请选择已安装并信任的厂商工具。')+
+        '留空会转换全部信号和时间。转换使用临时磁盘空间，关闭波形后清理。',submit:async()=>{
+          if(project()!==origin)throw Error('工程已切换，请重新选择文件');
+          if(remote&&!SF.remote.sessionInfo(sessionId).connected)throw Error('远程会话已断开');
+          if(!SF.traceNative.settings().disk)throw Error('仅内存模式请使用外部读取器');
+          if(!remote&&!program.value.trim())throw Error('请选择本机 fsdb2vcd 程序');
+          const fsdb={sessionId,program:sessionId?null:program.value.trim(),begin:begin.value.trim(),end:end.value.trim(),scope:scope.value.trim()};
+          const record=await SF.traceNative.open(ticket?null:source,{ticket,fsdb,name:SF.basename(source)});
+          if(tick!=null&&record){
+            await SF.traceNative.waitComplete(record);
+            if(SF.traceNative.active()!==record)return;
+            const t=BigInt(tick),a=BigInt(record.first),b=BigInt(record.progress.last);
+            if(t>=a&&t<=b)SF.traceNative.absoluteWindow(String(t-50n<a?a:t-50n),String(t+50n>b?b:t+50n));
+          }
+        }});
+      if(!remote){
+        const browse=SF.lab.btn('选择程序…','files',SF.lab.handle(async()=>{
+          const file=await SF.api.invoke('plugin:dialog|open',{options:{directory:false,multiple:false,title:'选择已授权的 fsdb2vcd'}});
+          if(typeof file==='string')program.value=file;
+        }));
+        dlg.body.append(row(label(program),browse));
+      }
+      dlg.body.append(note(source),row(label(begin),label(end)),label(scope),
+        note('只读提取。需要相应授权。远端临时分区保留至少 2 GiB，本机受波形缓存设置约束。'));
+      if(!remote&&!ticket)dlg.body.append(SF.lab.btn('改用 digwriter.trace/1 外部读取器…',null,()=>{dlg.close();choose(source)}));
+      dlg.show(remote?begin:program);
+    }
     function choose(source=''){
       const mode=field('连接方式','launch',[['launch','启动本地程序'],['attach','连接本机端口']]);
       const program=field('已信任的读取器程序','',null,{placeholder:'本地可执行文件的完整路径'});
@@ -149,7 +186,7 @@
       dlg.body.append(label(mode),local,remote,label(path),note('商业 FSDB 解码由你提供的授权读取器完成。浏览、读值和分段原始事件可用，修改、原生采样和在线控制不由这个接口提供。'));
       mode.onchange();dlg.show(source?program:path);
     }
-    SF.traceAdapter={open,choose,readonly:()=>!!SF.traceNative?.active()?.link?.adapter?.readonly};
+    SF.traceAdapter={open,choose,convert,readonly:()=>!!SF.traceNative?.active()?.link?.adapter?.readonly};
     wb.provide('hdl',()=>[{id:'trace.adapter',label:'外部读取器 · FSDB 等…',glyph:'link',action:()=>choose(),disabled:!project(),reason:'请先打开本地工作区'}]);
   }
   return {header,catalog,pack,mount};

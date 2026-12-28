@@ -275,7 +275,7 @@
     if(!can()||!root||root!==project()||!switching&&!read('screen-restore',true))return;
     const token=++task,items=saved();
     for(const [id,home] of Object.entries(read(sharedKey(),{}))){
-      if(home===key('content')||home===key('panels'))items[id]=read(home,{})[id]||items[id];
+      if(home===key('content')||home===key('panels')||home===key('hdl'))items[id]=read(home,{})[id]||items[id];
     }
     if(!dock.isActive())await new Promise(r=>requestAnimationFrame(r));
     for(const [id,config] of Object.entries(items)){

@@ -278,8 +278,8 @@
   var tabs = [];
   // Buffer objects own text, undo, viewers and pending writes. The two strips
   // only own presentation, order and membership.
-  const deskMode=()=>SF.dock?.contentMode()?'content':'panels';
-  const otherMode=()=>deskMode()==='content'?'panels':'content';
+  const deskMode=()=>SF.dock?.verificationMode?.()?'hdl':SF.dock?.contentMode()?'content':'panels';
+  const sharedElsewhere=tab=>[...owners(tab)].some(id=>id!==deskMode());
   const tabModes=new WeakMap();
   function owners(t){
     if(!tabModes.has(t))tabModes.set(t,new Set([deskMode()]));
@@ -332,7 +332,7 @@
   }
   function initDeskFiles(record){
     const root=workspace.getRoot();
-    for(const name of ['content','panels']){
+    for(const name of ['content','panels','hdl']){
       const state=record?.[name];if(!state)continue;
       const paths=new Set(state.items.map(item=>SF.sessionStore.resolve(root,item.file)));
       for(const t of tabs){
@@ -2884,7 +2884,7 @@
     if (workspaceChanging) return false;
     if (!api.available) { SF.toast('请通过桌面端打开文件'); return; }
     if (!path) return;
-    if(/\.fsdb$/i.test(path)&&SF.traceAdapter){SF.traceAdapter.choose(path);return true;}
+    if(/\.fsdb$/i.test(path)&&SF.traceAdapter){SF.traceAdapter.convert(path);return true;}
     if(/\.(vcd|fst)$/i.test(path)&&SF.traceNative){
       try{await SF.traceNative.open(path);workspace.setActive(path);return true;}
       catch(e){if(e?.name!=='AbortError')SF.toast(String(e?.message||e));return false;}
@@ -3084,7 +3084,7 @@
     if(tab.path!==current.path&&tab.dirty&&!tab.temp&&owners(tab).size===1){
       SF.toast('请先打开并保存“'+SF.basename(tab.path)+'”的未保存修改');return false;
     }
-    if(owners(tab).has(otherMode())){
+    if(sharedElsewhere(tab)){
       const selected=tab.path===current.path;
       if(selected&&(current.pendingSave||['drawio','circuit'].includes(tab.kind))){
         SF.toast('当前编辑器仍在使用，请先完成保存');return false;
@@ -3207,7 +3207,7 @@
   }
   async function closeAllTabs() {
     if(workspaceChanging)return false;
-    if(tabs.some(t=>owners(t).has(otherMode()))){
+    if(tabs.some(sharedElsewhere)){
       const targets=visibleTabs().sort((a,b)=>Number(a.path===current.path)-Number(b.path===current.path));
       for(const t of targets){
         if(await closeTab(t.path)===false||visibleTabs().includes(t))return false;

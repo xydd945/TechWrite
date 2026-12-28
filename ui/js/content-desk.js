@@ -119,7 +119,7 @@
       }
       if(event.defaultPrevented)return;
       if(!event.ctrlKey||event.altKey||event.shiftKey||event.target.closest('textarea,input,[contenteditable=true],.cm-editor,.xterm,dialog'))return;
-      if(event.key.toLowerCase()==='j'){event.preventDefault();openTool(d.toolForDesk()||lastTool);}
+      if(event.key.toLowerCase()==='j'){event.preventDefault();if(d.verificationMode?.())SF.verification?.toggle();else openTool(d.toolForDesk()||lastTool);}
       if(event.key.toLowerCase()==='b'){event.preventDefault();d.toggleDeskNavigation();}
     },true);
     title.querySelector('.tb-logo').append(el('strong','desk-brand','DigWriter'));

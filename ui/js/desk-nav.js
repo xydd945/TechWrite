@@ -109,5 +109,5 @@
     SF.scope.when('bind',()=>{if(mode==='hierarchy')hierarchy();});
   }
   const changed=()=>{if(mode==='hierarchy')requestAnimationFrame(()=>hierarchy(false));};
-  SF.deskNav={mount,select,changed,refresh(){if(mode==='hierarchy'&&model!==SF.hdlDesign.result())changed();}};
+  SF.deskNav={mount,select,current:()=>mode,changed,refresh(){if(mode==='hierarchy'&&model!==SF.hdlDesign.result())changed();}};
 })(window.SF);

@@ -1,4 +1,4 @@
-//! HDL jobs are local, user-initiated builds. Discovery never evaluates Makefiles.
+//! HDL jobs are user-initiated Make invocations. Discovery never evaluates Makefiles.
 use crate::{display_path, ensure_inside, AppState};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -219,6 +219,147 @@ fn default_flow(
         )
         .replace("$(TOP))\n", &format!("$(TOP)) {}\n", includes.join(" "))))
 }
+use std::collections::BTreeMap;
+
+// Keep each override a single Make assignment. Recipes can interpolate these
+// values into shell commands, so accept only plain tokens, never expansions.
+fn assignments(vars: Option<BTreeMap<String, String>>) -> Result<Vec<String>, String> {
+    vars.unwrap_or_default()
+        .into_iter()
+        .map(|(key, value)| {
+            let name = key.to_ascii_uppercase();
+            if !key.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                || name.starts_with("MAKE")
+                || name.starts_with("LD_")
+                || matches!(
+                    name.as_str(),
+                    "GNUMAKEFLAGS"
+                        | "MFLAGS"
+                        | "SHELL"
+                        | "COMSPEC"
+                        | "PATH"
+                        | "PATHEXT"
+                        | "BASH_ENV"
+                        | "ENV"
+                        | "IFS"
+                        | "CDPATH"
+                )
+                || !value
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_.+,/@:-".contains(&b))
+            {
+                return Err(
+                    "Make 参数只接受简单名称及字母、数字和 _ . + , / @ : -，不允许环境控制变量"
+                        .into(),
+                );
+            }
+            Ok(format!("{key}={value}"))
+        })
+        .collect()
+}
+
+fn remote_recipe(dir: &str, file: &str, target: &str, args: &[String]) -> Result<String, String> {
+    if !dir.starts_with('/')
+        || dir.contains(['\0', '\r', '\n'])
+        || dir.split('/').any(|p| p == "..")
+        || !make_name(file)
+        || file.contains(['/', '\\', '\0', '\n', '\r'])
+        || file.starts_with('-')
+        || !valid_target(target)
+    {
+        return Err("请指定远端绝对目录及单个 Makefile 和目标".into());
+    }
+    let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
+    let mut cmd = format!(
+        "cd -- {} && exec make -f {} -- {}",
+        quote(dir),
+        quote(file),
+        quote(target)
+    );
+    for arg in args {
+        cmd.push(' ');
+        cmd.push_str(&quote(arg));
+    }
+    Ok(format!("exec bash -lc {}", quote(&cmd)))
+}
+
+#[tauri::command]
+pub async fn hdl_remote_run(
+    directory: String,
+    file: String,
+    target: String,
+    id: String,
+    session_id: String,
+    variables: Option<BTreeMap<String, String>>,
+    expected: BTreeMap<String, String>,
+    log: Channel<String>,
+    status: Channel<String>,
+    ssh: State<'_, crate::ssh::SshState>,
+    state: State<'_, AppState>,
+    runs: State<'_, Runs>,
+) -> Result<i32, String> {
+    use russh::ChannelMsg;
+    let cmd = remote_recipe(&directory, &file, &target, &assignments(variables)?)?;
+    let root = crate::canonical_workspace(&state)?;
+    let policy = Policy {
+        owner: display_path(&root),
+        parallel: false,
+        resources: vec![],
+        files: vec![],
+    };
+    let conn = crate::ssh::conn_for(&ssh, &session_id).await?;
+    let (_lease, mut cancel) = runs
+        .acquire(id, root.clone(), root, &policy, false, Some(status))
+        .await?;
+    if !expected.contains_key(&file) {
+        return Err("缺少远端流程快照".into());
+    }
+    for (name, revision) in expected {
+        if name
+            .split('/')
+            .any(|s| s.is_empty() || s == ".." || s == ".")
+        {
+            return Err("无效的远端流程路径".into());
+        }
+        let path = format!("{}/{}", directory.trim_end_matches('/'), name);
+        let doc = crate::ssh::ssh_read_file(ssh.clone(), session_id.clone(), path).await?;
+        if doc.revision != revision {
+            return Err("远端配方已变更，请重新加载并确认".into());
+        }
+    }
+    if cancel.try_recv().is_ok() {
+        return Err("已停止".into());
+    }
+    let (mut channel, _) = conn.open_exec_channel_x11(&cmd, false).await?;
+    let mut result = None;
+    let mut bytes = Vec::new();
+    loop {
+        tokio::select! {
+          _=&mut cancel=>{
+             let _=channel.signal(russh::Sig::TERM).await;
+             let _=channel.close().await;
+             return Err("已请求远端停止，请在主机核对衍生进程".into())
+          },
+          msg=channel.wait()=>match msg{
+            Some(ChannelMsg::Data{data})|Some(ChannelMsg::ExtendedData{data,..})=>{
+                bytes.extend_from_slice(&data);
+                let n=match std::str::from_utf8(&bytes){Err(e) if e.error_len().is_none()=>e.valid_up_to(),_=>bytes.len()};
+                if n!=0{let _=log.send(String::from_utf8_lossy(&bytes[..n]).into_owned());bytes.drain(..n);}
+            },
+            Some(ChannelMsg::ExitStatus{exit_status})=>result=Some(exit_status as i32),
+            Some(ChannelMsg::ExitSignal{..})=>result=Some(-1),
+            Some(ChannelMsg::Close)|None=>break,
+            _=>{}
+          }
+        }
+    }
+    if !bytes.is_empty() {
+        let _ = log.send(String::from_utf8_lossy(&bytes).into_owned());
+    }
+    result.ok_or_else(|| "SSH 未返回退出码，无法确认任务结果".into())
+}
+
 fn prepare(dir: &Path, file: &str, target: &str) -> Result<Command, String> {
     let preset = file.is_empty();
     if !valid_target(target)
@@ -267,6 +408,7 @@ pub async fn hdl_run(
     target: String,
     id: String,
     log: Channel<String>,
+    variables: Option<BTreeMap<String, String>>,
     policy: Policy,
     status: Channel<String>,
     state: State<'_, AppState>,
@@ -276,6 +418,7 @@ pub async fn hdl_run(
     let owner = crate::canonical_workspace(&state)?;
     policy.verify(&owner, &dir, &file)?;
     let mut cmd = prepare(&dir, &file, &target)?;
+    cmd.args(assignments(variables)?);
     let mut scratch = Scratch::default();
     // MSYS Make spools "-" into TMPDIR. Its global /tmp can be read-only.
     // Keep any temporary input and unsaved sources private to this job.
@@ -344,6 +487,32 @@ pub async fn hdl_run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn verification_arguments_and_remote_quoting() {
+        let var =
+            |k: &str, v: &str| assignments(Some(BTreeMap::from([(k.to_owned(), v.to_owned())])));
+        assert_eq!(var("SEED", "88321").unwrap(), ["SEED=88321"]);
+        for (k, v) in [
+            ("MAKEFLAGS", "n"),
+            ("SHELL", "bash"),
+            ("A=B", "x"),
+            ("TEST", "$(x)"),
+            ("TEST", "a b"),
+            ("A", "x;id"),
+        ] {
+            assert!(var(k, v).is_err());
+        }
+        let cmd = remote_recipe(
+            "/tmp/atlas a",
+            "Makefile",
+            "sim",
+            &var("TEST", "lane").unwrap(),
+        )
+        .unwrap();
+        assert!(cmd.contains("TEST=lane") && cmd.contains("bash -lc"));
+        assert!(remote_recipe("/tmp", "../Makefile", "sim", &[]).is_err());
+        assert!(remote_recipe("/tmp", "Makefile", "--eval", &[]).is_err());
+    }
     #[test]
     fn preset_paths_and_recipes() {
         for s in ["rtl/test.sv", "defs/a b.svh", "中文/demo.v"] {

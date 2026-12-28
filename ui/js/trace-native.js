@@ -300,7 +300,7 @@
   }
   async function open(path,options={}){
     if(!window.__TAURI__?.core?.Channel)throw Error('需要桌面波形服务');
-    const localPath=path&&!options.remote&&!options.adapter&&!options.ticket?path:null;
+    const localPath=path&&!options.remote&&!options.adapter&&!options.ticket&&!options.fsdb?path:null;
     const same=p=>p&&localPath&&SF.sessionStore.key(p)===SF.sessionStore.key(localPath);
     if(same(opening?.localPath)&&opening.root===project())return opening.ready.promise;
     if(localPath&&!opening){
@@ -330,7 +330,7 @@
     try{
       if(options.remote)await SF.traceRemote.begin(s,path,options.remote,{...settings(),...options.policy},msg=>receive(s,msg));
       else if(options.adapter)await options.adapter(s,msg=>receive(s,msg));
-      else await invoke('trace_open',{session:s.id,path:path||null,ticket:options.ticket||null,settings:{...settings(),...options.policy},events});
+      else await invoke('trace_open',{session:s.id,path:path||null,ticket:options.ticket||null,fsdb:options.fsdb||null,settings:{...settings(),...options.policy},events});
       if(s.closed)await invoke('trace_close',{session:s.id}).catch(()=>{});
     }catch(e){fail(s,e);}
     return s.ready.promise;
@@ -510,6 +510,7 @@
   }
   async function pick(){
     const input=await invoke('trace_pick');if(!input)return;
+    if(/\.fsdb$/i.test(input.name))return SF.traceAdapter.convert(input.name,null,input.ticket);
     return open(null,input);
   }
   function go(){

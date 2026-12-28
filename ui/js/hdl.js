@@ -3767,6 +3767,7 @@ window.SF.hdl = (function () {
     _traceClear: function () { traceBuf = []; return 0; },
     init: init,
     show: show,
+    currentTab:()=>cur,
     /* 工程接口：文件树右键、AI 助手、测试都走这几个 */
     addFile: addFile,
     addFiles: addFiles,

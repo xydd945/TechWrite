@@ -192,7 +192,10 @@ fn stamps(root: &Path, paths: &[String]) -> Vec<Option<String>> {
         .iter()
         .map(|name| {
             let file = Path::new(name).canonicalize().ok()?;
-            if !file.starts_with(root) || !supported(&file) {
+            // Stamping a generated waveform must not opt binary data into text indexing.
+            let artifact = file.extension().and_then(|s|s.to_str()).is_some_and(|s|
+                matches!(s.to_ascii_lowercase().as_str(), "vcd"|"fst"|"fsdb"|"log"|"rpt"|"csv"|"json"));
+            if !file.starts_with(root) || (!artifact && !supported(&file)) {
                 return None;
             }
             let meta = file.metadata().ok()?;

@@ -28,12 +28,20 @@ patch('src/main.rs','DigWriter.SingleInstance',reports?'DigWriter.ReportsDesk':t
 patch('src/main.rs','    migrate_legacy_app_dirs();','    // Preview uses a private profile. Do not migrate production data.');
 patch('src/main.rs','home.join("Documents").join("DigWriter");',reports?'home.join("Documents").join("DigWriter-ReportPreview");':tiers?'home.join("Documents").join("DigWriter-TiersPreview");':tabs?'home.join("Documents").join("DigWriter-TabsPreview");':'home.join("Documents").join("DigWriter-DualPreview");');
 console.log('Snapshot',label,cp.execFileSync('git',['rev-parse','--short','HEAD'],{cwd:root,encoding:'utf8'}).trim());
-const build=cp.spawnSync('cargo',['build','--offline','--locked','--release','--manifest-path',path.join(staging,'src-tauri','Cargo.toml')],{cwd:staging,stdio:'inherit'});
+// Reuse the local test dependencies for UI checks without overwriting
+// a development or release executable belonging to the project.
+const quick=process.env.DW_VERIFY_DEV==='1';
+if(quick){
+  const manifest=path.join(staging,'src-tauri','Cargo.toml');
+  fs.appendFileSync(manifest,'\n[[bin]]\nname = "digwriter-ui-test"\npath = "src/main.rs"\n');
+  process.env.CARGO_TARGET_DIR=path.join(root,'src-tauri','target');
+}
+const build=cp.spawnSync('cargo',['build','--offline','--locked',...(quick?['--bin','digwriter-ui-test']:['--release']),'--manifest-path',path.join(staging,'src-tauri','Cargo.toml')],{cwd:staging,stdio:'inherit'});
 if(build.status!==0)process.exit(build.status||1);
 const dest=path.join(staging,'bin');
 fs.mkdirSync(dest);
-const release=path.join(process.env.CARGO_TARGET_DIR,'release');
+const release=path.join(process.env.CARGO_TARGET_DIR,quick?'debug':'release');
 for(const name of ['dig-writer.exe','digwriter-server','xserver','xorg','ai-tools','billion-context']){
-  fs.cpSync(path.join(release,name),path.join(dest,name),{recursive:true});
+  fs.cpSync(path.join(release,quick&&name==='dig-writer.exe'?'digwriter-ui-test.exe':name),path.join(dest,name),{recursive:true});
 }
 console.log('Ready',dest);

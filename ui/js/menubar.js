@@ -194,8 +194,9 @@ window.SF = window.SF || {};
           run:()=>SF.workbench.actions('hdl').has(a.id)?SF.workbench.invoke('hdl',a.id):a.action?.()};
       })
     ]);
-    if(run)return [...convert(parts.run),...(SF.hdlWorkflow.taskItems?.()||[])];
-    return [{id:'open-project',label:'打开 HDL 工程',run:()=>{SF.workbench.open('hdl');SF.hdl.show('project');}},
+    const verify=SF.verification?.commands().map(a=>({id:a.id,label:a.label,glyph:a.glyph,run:a.action}))||[];
+    if(run)return [...convert(parts.run),{sep:true},...verify.slice(1),...(SF.hdlWorkflow.taskItems?.()||[])];
+    return [...verify.slice(0,1),{id:'open-project',label:'打开 HDL 工程',run:()=>{SF.workbench.open('hdl');SF.hdl.show('project');}},
       {id:'source',label:'源码与层级',sub:()=>convert(parts.source)},
       {id:'flow',label:'Makefile 流程',sub:()=>convert(parts.file)},
       {id:'project-view',label:'工程视图',sub:()=>convert(parts.view)}];
@@ -787,7 +788,7 @@ window.SF = window.SF || {};
     const button=document.createElement('button');
     button.type='button';button.id='desk-mode';button.setAttribute('aria-haspopup','menu');
     const sync=()=>{
-      const text=SF.dock.contentMode()?'内容工作台':'多面板工作台';
+      const text=SF.dock.verificationMode?.()?'HDL IDE':SF.dock.contentMode()?'内容工作台':'多面板工作台';
       if(button.dataset.mode!==text){button.dataset.mode=text;button.textContent=text;}
       button.title=text+' · 切换工作台与布局';
     };
@@ -796,7 +797,7 @@ window.SF = window.SF || {};
       close();const box=button.getBoundingClientRect(),d=SF.dock;
       const modes=[['content','内容工作台'],['panels','多面板工作台']];
       const current=SF.deskState.mode();
-      const items=modes.map(([id,label])=>({id:'desk-'+id,label,check:id===current,run:()=>{if(current!==id)d.useContentDesk();sync();}}));
+      const items=[...modes,['hdl','HDL IDE']].map(([id,label])=>({id:'desk-'+id,label,check:id===current,run:()=>{if(current!==id)d.selectDesk(id);sync();}}));
       items.push({sep:true},{id:'presets',label:'内置布局',sub:presetItems},
         {id:'universal',label:'通用布局',sub:customLayoutItems},
         ...(SF.deskPresets?.items()||[]),
