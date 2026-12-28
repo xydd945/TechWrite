@@ -1,9 +1,10 @@
 'use strict';
-const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
+const assert=require('node:assert/strict'),path=require('node:path');
 module.exports=async function({page,root,ev,wait,shot}){
   page.setDefaultTimeout(8000);
   const apply=id=>page.evaluate(id=>SF.layoutStudio.apply(id),id);
   const click=s=>page.locator(s).first().click();
+  console.log('WebView2',await ev('navigator.userAgent'),await ev('[innerWidth,innerHeight,devicePixelRatio]'));
   const text=await ev('Array.from(document.querySelectorAll("#menubar .mb-btn"),el=>el.textContent)');
   assert.deepEqual(text,['文件','编辑','视图','面板','预设','工程','运行','窗口','帮助']);
   await click('.tree-row[data-path$="capture_lane.sv"]');
@@ -44,6 +45,23 @@ module.exports=async function({page,root,ev,wait,shot}){
   await click('dialog.make-review[open] .wb-accent');
   await page.waitForFunction(()=>SF.hdlWorkflow.tasks().at(-1)?.live);
   const running=await ev('SF.hdlWorkflow.tasks().at(-1).id');
+  await apply('hdl');
+  await ev('SF.dock.revealPanel("editor")');
+  await page.locator('.cm-content:visible,#code-source:visible').first().click();
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.insertText('/* Atlas pending edit */');
+  await page.waitForFunction(()=>SF.appActions.codeState()?.value.startsWith('/* Atlas pending edit */'),null,{timeout:1500});
+  const pending=await page.evaluate(()=>{
+    const job=SF.hdlWorkflow.tasks().at(-1),value=SF.appActions.codeState().value;
+    const dirty=SF.appActions.codeState().dirty,live=job.live;
+    SF.dock.closePanel('lab-verification');
+    SF.layoutStudio.apply('wave');SF.layoutStudio.apply('hdl');
+    return {id:job.id,live,dirty,same:value.startsWith('/* Atlas pending edit */')&&value===SF.appActions.codeState().value,
+      log:SF.dock.isPanelOpen('lab-verification'),locked:SF.measures.book().edit.locked};
+  });
+  assert.deepEqual(pending,{id:running,live:true,dirty:true,same:true,log:false,locked:true});
+  console.log('PASS live Make, closed Log, pending source edit and locked measurement');
+  await ev('SF.layoutStudio.reset()');
   await apply('wave');await wait(170);await apply('joint');await wait(120);await apply('regress');
   await page.waitForFunction(()=>!SF.hdlWorkflow.state().busy,null,{timeout:38000});
   const job=await ev('SF.hdlWorkflow.tasks().map(j=>[j.id,j.status,j.cases.length,j.artifacts.length])');
@@ -115,7 +133,7 @@ module.exports=async function({page,root,ev,wait,shot}){
         wave:SF.traceNative.active().id===largeId};
     });
     console.log('large fixture',JSON.stringify(stress));
-    assert(stress.wave&&stress.task&&stress.pdf&&!stress.empty.length);
+    assert(stress.wave&&stress.task&&stress.live&&stress.pdf&&!stress.empty.length);
     await page.waitForFunction(()=>SF.hdlWorkflow.tasks().at(-1).live===false,null,{timeout:30000});
     await ev('SF.verification.showResults(2)');await wait(450);
     assert(await page.locator('.run-chunk[data-source=stderr]').filter({hasText:'stderr_marker'}).count());

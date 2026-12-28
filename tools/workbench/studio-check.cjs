@@ -135,6 +135,17 @@ module.exports=async function({page,ev,shot,wait}){
     const ordered=await ev('let testLog=document.createElement("div");SF.runLog.render(testLog,SF.appActions.getWorkspaceRoot(),true);Array.from(testLog.querySelectorAll(".run-chunk"),c=>[c.dataset.task,c.dataset.source,c.lastChild.textContent])');
     assert.deepEqual(ordered,[['X1','stdout','ready'],['X2','stderr','error'],['X1','stdout','done']]);
     await choose('hdl');
+    await ev('SF.dock.revealPanel("editor");testEditor.focus();testEditor.setSelectionRange(0,0)');
+    await page.keyboard.insertText('/* unsaved atlas */');
+    const result=await page.evaluate(()=>{
+      const state=()=>SF.appActions.codeState(),typed=state().value,dirty=state().dirty;
+      SF.dock.closePanel('lab-verification');
+      SF.layoutStudio.apply('wave');SF.layoutStudio.apply('hdl');
+      return {dirty,ok:typed.startsWith('/* unsaved atlas */')&&state().value===typed,
+        log:SF.dock.isPanelOpen('lab-verification'),same:state().host===testEditor};
+    });
+    assert.deepEqual(result,{dirty:true,ok:true,log:false,same:true});
+    console.log('PASS live unsaved code retained with Log closed');
     await require('./studio-hierarchy.cjs')(page);
     console.log('PASS 18 presets, preview, groups, app-owned AI, tab references',messages.slice(0,3));
   }catch(e){
