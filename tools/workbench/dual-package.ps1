@@ -27,7 +27,7 @@ $guide=$guide.Substring($guide.IndexOf('# ')).Replace('../images/guide/','images
 $guide=$guide.Substring(0,$guide.LastIndexOf([char]10,$guide.LastIndexOf('](../engineering/')))
 [IO.File]::WriteAllText((Join-Path $dest 'GUIDE.md'),$guide)
 $images=New-Item -ItemType Directory -Path (Join-Path $dest 'images')
-foreach($file in 'dual-layout.png','dual-narrow.png'){
+foreach($file in 'dual-layout.png','dual-narrow.png','wave-box-zoom.png'){
   Copy-Item -LiteralPath (Join-Path $repo "docs/images/guide/$file") -Destination $images.FullName
 }
 $exe=Join-Path $dest 'dig-writer.exe'

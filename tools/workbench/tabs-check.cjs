@@ -30,6 +30,52 @@ module.exports=async function({page,ev,shot,wait,native=false}){
     return path?.getBoundingClientRect().height;
   });
   const r=await signal('csr_wdata'),a=await viewport();
+  const pins=()=>ev('SF.measures.book().order().map(p=>String(p.t))');
+  const originalPins=await pins();
+  const bounds=await plot.evaluate(host=>{
+    const rect=host.getBoundingClientRect(),label=SF.hdl.waveLabelWidth();
+    return {left:rect.left+label,width:host.clientWidth-label-10};
+  });
+  const x=f=>bounds.left+f*bounds.width;
+  const box=plot.locator('.hdl-wave-sel');
+  async function zoom(from,to,cancel=false,screen=false){
+    const start=await viewport();
+    await page.mouse.move(x(from),r.y);
+    await page.mouse.down();
+    await page.mouse.move(x(to),r.y+17,{steps:8});
+    await box.waitFor({state:'visible',timeout:3000});
+    assert.match(await box.getAttribute('data-duration'),/^Δ /);
+    assert.deepEqual(await viewport(),start,'no render window change while dragging');
+    if(screen)await shot('wave-select');
+    if(cancel)await page.keyboard.press('Escape');
+    await page.mouse.up();await wait(150);
+    assert(!await box.isVisible());
+    const after=await viewport();
+    if(cancel)assert.deepEqual(after,start);
+    else{
+      const span=start.b-start.a;
+      assert(Math.abs(after.a-start.a-Math.min(from,to)*span)<1);
+      assert(Math.abs(after.b-start.a-Math.max(from,to)*span)<1);
+    }
+    assert.deepEqual(await pins(),originalPins,'box zoom moved a cursor');
+    console.log('range',after.a,after.b,cancel?'cancelled':'zoomed');
+  }
+  await zoom(.25,.75,false,true);
+  await zoom(.75,.25);
+  await zoom(.15,.85,true);
+  await page.mouse.dblclick(x(.4),r.y);await wait(200);
+  assert.equal((await viewport()).a,0);
+  assert.equal((await viewport()).b,await ev('SF.scope.info().to'));
+  await page.evaluate(({a,b})=>SF.hdl.setWaveView(a,b),a);
+  await page.mouse.click(x(.2),r.y);await wait(120);
+  assert.deepEqual(await viewport(),a);
+  assert.equal(await ev("String(SF.measures.book().point('A').t)"),'80');
+  await page.keyboard.down('Shift');
+  await page.mouse.click(x(.7),r.y);await page.keyboard.up('Shift');await wait(120);
+  assert.equal(await ev("String(SF.measures.book().point('B').t)"),'280');
+  await ev("SF.measures.place('A',120n);SF.measures.place('B',220n);SF.scope.selectMany([])");
+  await wait(200);
+  console.log('PASS box zoom, reverse zoom, cancel, full view, single-click A / Shift-click B');
   await shift(r.waveX,r.y,100);const b=await viewport();
   assert(b.a>a.a&&b.b-b.a===a.b-a.a,'Shift wheel should pan with no selection');
   await page.keyboard.down('Shift');await page.mouse.move(r.waveX,r.y);

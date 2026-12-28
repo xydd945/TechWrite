@@ -1259,6 +1259,12 @@ function test(name, fn) {
       '框选没铺满所选区间（应为 ' + (N * 0.25).toFixed(1) + '–' + (N * 0.75).toFixed(1) + '）：' + JSON.stringify(v));
     assert.strictEqual($('hdl-wave').querySelector('.hdl-wave-sel').hidden, true, '松手后框选高亮没收');
     assert.strictEqual(hdl._state().wave.samples, N + 1, '框选把采样丢了');
+    const prior=hdl.waveView();
+    for (const type of ['pointercancel','lostpointercapture']) {
+      ev('pointerdown',180);ev('pointermove',280);ev(type,280);ev('pointerup',280);
+      assert.deepStrictEqual(hdl.waveView(),prior,'取消操作改变了视窗');
+      assert(host.querySelector('.hdl-wave-sel').hidden);
+    }
 
     /* 双击回全览 */
     host.dispatchEvent(new w.MouseEvent('dblclick', { bubbles: true }));
