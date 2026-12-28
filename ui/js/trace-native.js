@@ -16,6 +16,47 @@
     promise.catch(()=>{});return {resolve,reject,promise};
   };
   let active=null,opening=null,autoClose=0;
+  // Only workspace-local files with completed native indexes can be parked.
+  // A parked tab owns its Rust session and sparse viewport, not a second copy
+  // of the recording. All readers are torn down at a workspace boundary.
+  const parked=new Map();
+  const notifyTabs=()=>SF.contentDesk?.sync();
+  function park(checkpoint,swap=false){
+    const s=checkpoint?.native;
+    if(!s?.localPath || s.closed || !s.indexed || !checkpoint.view ||
+        (!swap&&!SF.dock.contentMode?.()) || s.root!==project())return false;
+    s.viewQueue++;s.latest=null;
+    parked.set(s.id,checkpoint);notifyTabs();return true;
+  }
+  function recordings(){
+    return [...parked.values()].map(({native:s})=>({id:s.id,path:s.localPath,name:s.name}));
+  }
+  function activate(id){
+    const target=parked.get(id);
+    if(!target||target.native.closed||target.native.root!==project())return false;
+    if(opening||active&&!active.indexed){
+      SF.toast('索引仍在构建。完成后可切换已打开的波形。');return false;
+    }
+    const prior={view:source.checkpoint(),native:active};
+    parked.delete(id);
+    if(prior.native&&!park(prior,true)){
+      parked.set(id,target);SF.toast('请先关闭当前远端记录或外部波形');return false;
+    }
+    active=target.native;
+    try{
+      wb.open('hdl');SF.hdl.show('wave');
+      source.restore(target.view);
+    }catch(e){
+      parked.set(id,target);active=prior.native;
+      if(active)parked.delete(active.id);
+      source.restore(prior.view);throw e;
+    }
+    notifyTabs();return true;
+  }
+  function closeParked(id){
+    const old=parked.get(id);if(!old)return;
+    parked.delete(id);release(old.native);notifyTabs();
+  }
   const channel=window.chrome?.webview;
   const waiters=new Map();
   let ticket=0;
@@ -68,10 +109,11 @@
   }
   function finish(s){
     if(!alive(s)||!s.record||!s.indexed)return;
-    if(s.previous?.native)release(s.previous.native);
+    if(s.previous?.native&&!park(s.previous))release(s.previous.native);
     s.previous=null;
     s.task?.done();s.complete.resolve(s);
     SF.scope.trigger('indexed',s.record);
+    notifyTabs();
   }
   async function release(s){
     if(!s||s.closed)return;
@@ -86,7 +128,8 @@
     await invoke('trace_close',{session:s.id}).catch(()=>{});
   }
   async function close(){
-    const slots=[active,opening].filter(Boolean);
+    const slots=[active,opening,...Array.from(parked.values(),entry=>entry.native)].filter(Boolean);
+    parked.clear();notifyTabs();
     const shown=!!active;
     await Promise.all(slots.map(release));
     if(shown&&!active)source.live();
@@ -204,9 +247,17 @@
   }
   async function open(path,options={}){
     if(!window.__TAURI__?.core?.Channel)throw Error('需要桌面波形服务');
+    const localPath=path&&!options.remote&&!options.adapter&&!options.ticket?path:null;
+    if(SF.dock.contentMode?.()&&localPath&&!opening){
+      if(active?.localPath===localPath&&active.root===project()){
+        wb.open('hdl');SF.hdl.show('wave');return active;
+      }
+      const hit=recordings().find(item=>item.path===localPath);
+      if(hit){if(!activate(hit.id))throw cancelled();return active;}
+    }
     if(opening)await release(opening);
     SF.jobs.release('hdl.vcd');
-    const s=opening={revision:0,id:crypto.randomUUID(),name:options.name||SF.basename(path),root:project(),
+    const s=opening={revision:0,id:crypto.randomUUID(),name:options.name||SF.basename(path),root:project(),localPath,
       signals:[],byName:new Map(),base:0n,visible:new Set(),seq:0,viewQueue:0,ready:deferred(),complete:deferred(),
       initial:Math.max(1,Math.min(512,options.visible||80)),transport:options.transport||settings().transport||'auto',sharedBytes:0,fallback:0,bytes:0,requests:0,stale:0,peak:0,displays:0,
       latencies:[],wait:[],closed:false};
@@ -490,25 +541,26 @@
   document.addEventListener('sf:workspace-changed',()=>{close().catch(()=>{});});
   document.addEventListener('sf:panels-changed',()=>{
     clearTimeout(autoClose);
-    if(!active&&!opening)return;
+    if(!active&&!opening&&!parked.size)return;
     autoClose=setTimeout(()=>{
       if(!['hdl','lab-transactions','lab-spectrum','lab-memory','lab-fsm','lab-measure'].some(id=>SF.dock?.isPanelOpen(id)))
         close().catch(()=>{});
     },150);
   });
-  window.addEventListener('pagehide',()=>{if(active)release(active);if(opening)release(opening);});
+  window.addEventListener('pagehide',()=>{for(const id of parked.keys())closeParked(id);if(active)release(active);if(opening)release(opening);});
   if(SF.api.available){
     const button=document.getElementById('scope-file');
     button.onclick=handle(pick,safeMessage);button.title='从本机按需读取 VCD 或 FST';
     wb.provide('hdl',()=>[
+      ...recordings().map(item=>({id:'trace.switch.'+item.id,label:'切换到波形 · '+item.name,glyph:'scopeMeasure',action:()=>activate(item.id)})),
       {id:'trace.native',label:'按需打开 VCD / FST…',glyph:'files',action:pick},
       {id:'trace.legacy',label:'兼容读取 VCD 文件…',glyph:'files',action:()=>document.getElementById('trace-input').click()},
       {id:'trace.goto',label:'定位绝对时间…',action:go,glyph:'zoom',disabled:!active,reason:'请先按需打开波形'},
       {id:'trace.inventory',label:'各工程波形缓存占用…',action:()=>inventory(),glyph:'files'},
       {id:'trace.cache',label:'波形缓存与磁盘余量…',action:configure,glyph:'tune'},
-      {id:'trace.close',label:'关闭文件并返回仿真',action:close,glyph:'close',disabled:!active&&!opening,reason:'没有活动的文件会话'}
+      {id:'trace.close',label:parked.size?'关闭全部波形并返回仿真':'关闭文件并返回仿真',action:close,glyph:'close',disabled:!active&&!opening&&!parked.size,reason:'没有活动的文件会话'}
     ]);
   }
   SF.traceNative={define,timeline,timeOf,indexOf,write,updated,open,pick,stats,close,active:()=>active,waitComplete:s=>s.complete.promise,values,lastRecord,range,raw,
-    frame,configure,inventory,absoluteWindow,overview,settled,settings};
+    frame,configure,inventory,absoluteWindow,overview,settled,settings,recordings,activate,closeParked};
 })(window.SF);

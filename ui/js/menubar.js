@@ -50,6 +50,8 @@ window.SF = window.SF || {};
     {
       label: '布局', accel: 'L',
       items: [
+        {id:'content-desk',label:'内容工作台 / 返回原布局',enabled:dockActive,run:()=>SF.dock.useContentDesk()},
+        {sep:true},
         { id: 'reveal-panel', label: '转到面板', sub: revealItems },
         { id: 'panel-options', label: '自定义面板…', enabled:dockActive, run: function () { SF.panelOptions.open(SF.dock.currentPanel?.()); } },
         { id: 'reset', label: '重置布局', enabled: dockActive, title: 'Ctrl+Alt+R', run: function () { clickId('dock-tools-reset'); } },

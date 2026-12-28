@@ -19,11 +19,13 @@ window.SF.tabStrip=function(root,config) {
     const name=tab.title||tab.fileName||SF.basename(tab.path);
     const active=tab.path===selected;
     const classes='tab'+(active?' active':'')+(tab.dirty?' dirty':'')+(tab.temp?' temp':'')+
-      (tab.remote?' remote':'')+(tab.suspended?' suspended':'');
+      (tab.remote?' remote':'')+(tab.suspended?' suspended':'')+(tab.preview?' desk-preview':'');
     const tip=tab.remote?((tab.remote.mode==='sftp'?'SFTP · ':'SSH · ')+tab.remote.label+'\n'+name):
       tab.temp?'临时文件 · '+name:name+'\n'+config.path(tab.path);
     const icon=config.icon(tab.kind,tab);
     if (el.className!==classes) el.className=classes;
+    const movable=!!config.move && !!SF.dock?.contentMode?.();
+    if(el.draggable!==movable)el.draggable=movable;
     if (el.dataset.path!==tab.path) el.dataset.path=tab.path;
     if (el.title!==tip) el.title=tip;
     if (el.getAttribute('aria-selected')!==String(active)) {
@@ -92,6 +94,10 @@ window.SF.tabStrip=function(root,config) {
       event.stopPropagation();
       config.close(tab.dataset.path);
     } else config.activate(tab.dataset.path);
+  });
+  root.addEventListener('dblclick',event=>{
+    const tab=event.target.closest('.tab');
+    if(tab&&!event.target.closest('.tab-close'))config.retain?.(tab.dataset.path);
   });
   root.addEventListener('auxclick',event=>{
     const tab=event.target.closest('.tab');

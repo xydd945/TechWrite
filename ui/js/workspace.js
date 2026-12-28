@@ -450,19 +450,19 @@ window.SF.createWorkspace = function (options) {
       state(rendered.get(previous),byPath.get(previous));
     if (positions.has(key)) focus(key);
   }
-  function launch(node) {
+  function launch(node,preview=false) {
     if (!node) return;
     if (node.item.is_dir) {expand(node);return;}
     const path=node.item.path;
     if (!supported[SF.extname(path)] && !SF.codeStyle?.makefile(path)) {SF.toast('暂不支持该文件类型');return;}
-    onOpen(path);
+    onOpen(path,{preview});
   }
   treeEl.addEventListener('click',event=>{
     const row=event.target.closest?.('.tree-row');
     if (!row || !visible.length) return;
     const key=identify(row.dataset.path);
     focus(key,false);
-    launch(byPath.get(key));
+    launch(byPath.get(key),event.detail===1&&!!SF.dock?.contentMode?.());
   });
   // One focus stop and an active descendant keep keyboard focus on the tree
   // even when the corresponding DOM row was recycled hundreds of rows away.

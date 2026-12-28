@@ -76,6 +76,7 @@
     const file=cmd('trace.native')||cmd('wave.file');
     return {
       file:[group(file,cmd('trace.legacy'),cmd('trace.adapter'),cmd('wave.example'),cmd('wave.fft.demo')),
+        group([...map.values()].filter(c=>c.id.startsWith('trace.switch.'))),
         group(set('wave.copy wave.sim.export'),remotes,set('trace.cache trace.inventory')),
         group(cmd(viewId),cmd('wave.clear'))],
       signals:[group(set('wave.signals wave.filter wave.showAll')),

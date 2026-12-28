@@ -1,0 +1,89 @@
+/* Preserve all existing theme and per-panel variables, including light and
+   high-contrast palettes. This mode changes density, not saved preferences. */
+body:not(.content-desk) :is(.desk-action,.desk-brand,.desk-nav,.desk-strip,.desk-tools,.desk-time,.desk-drop),
+.content-desk :is(.desk-action,.desk-drop,.desk-mirror)[hidden]{display:none!important}
+.content-desk{--job-height:29px;--studio-radius:0px;--desk-line:color-mix(in srgb,var(--ink-soft) 20%,transparent)}
+.content-desk .desk-action{
+  font:12px var(--interface);color:var(--ink-soft);background:none;border:0;border-radius:5px;
+  height:28px;min-width:26px;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  padding:0 8px;cursor:pointer;white-space:nowrap;flex:none
+}
+.content-desk .desk-action svg{width:15px;height:15px;flex:none}
+.content-desk .desk-action span{overflow:hidden;text-overflow:ellipsis}
+.content-desk .desk-action:hover{background:var(--accent-bg);color:var(--ink)}
+.content-desk .desk-action:focus-visible{outline:1px solid var(--accent);outline-offset:-1px}
+.content-desk .desk-action:is(.current,[aria-pressed=true]){color:var(--accent);background:var(--accent-bg)}
+.content-desk #tabbar .tb-logo{width:auto;max-width:none;gap:7px;padding:0 9px}
+.content-desk .desk-brand{font:700 16px var(--interface);letter-spacing:-.45px;color:var(--ink)}
+.content-desk #desk-commands{
+  width:clamp(160px,22vw,360px);margin-inline:auto;color:var(--ink-soft);
+  background:var(--paper);border:1px solid var(--line);border-radius:7px
+}
+.content-desk #desk-commands kbd{font:10px var(--mono);margin-left:auto}
+.content-desk .tb-spacer{flex:0 1 36px}
+.content-desk .desk-nav,.content-desk .desk-tools,.content-desk .desk-strip{
+  display:flex;align-items:center;min-width:0;flex:none;gap:2px
+}
+.content-desk .desk-strip,.content-desk .desk-nav{background:var(--paper-2);border-bottom:1px solid var(--desk-line);height:37px}
+.content-desk .desk-nav{justify-content:space-evenly;gap:0;padding:0 5px}
+.content-desk .desk-nav button{flex:1;padding-inline:3px;height:100%;border-radius:0}
+.content-desk .desk-nav button:first-child{color:var(--accent);box-shadow:inset 0 -2px var(--accent)}
+.content-desk #desk-project{border-top:1px solid var(--desk-line);height:37px;border-radius:0;justify-content:flex-start;padding:0 14px;color:var(--accent)}
+.content-desk .desk-time{margin-right:auto;white-space:pre;color:var(--accent);font:12px var(--mono)}
+.content-desk #studio-foot .desk-tools{border-left:1px solid var(--desk-line);padding-left:8px}
+.content-desk #studio-foot .desk-tools button{height:24px;padding:1px 8px;font-size:12px}
+.content-desk .desk-strip .desk-action{height:100%;border-radius:0}
+.content-desk .desk-strip .desk-action.current{box-shadow:inset 0 2px var(--accent);background:var(--paper)}
+.content-desk .desk-mirror{display:flex;align-items:stretch;height:100%;min-width:0;overflow:auto hidden;scrollbar-width:none;position:relative}
+.content-desk .desk-mirror .tab{height:100%;flex:none}
+.desk-records{display:flex;align-items:center;min-width:0;max-width:44%;height:100%;overflow:auto hidden;scrollbar-width:thin}
+.desk-records button:nth-child(odd){max-width:195px}
+.desk-records button:nth-child(even){padding:0 4px}
+.content-desk #desk-project{width:100%;margin-top:auto}
+.content-desk .hdl-wave{--desk-wave-bus:color-mix(in srgb,#a480ff 73%,var(--ink))}
+.content-desk .hdl-wave-svg .hdl-wave-analog{stroke:var(--wv-analog,#4cc9b1)}
+.content-desk .hdl-wave-svg .hdl-wave-base{stroke-dasharray:none;opacity:.45}
+.content-desk .hdl-wave-svg .hdl-wave-tick-label{font-size:11px}
+.content-desk .hdl-wave-svg .hdl-wave-grid{opacity:.78}
+.content-desk .desk-mirror .tab-kind{color:var(--accent)}
+.content-desk .desk-mirror .tab .tab-temp-badge[hidden]{display:none}
+.content-desk .desk-mirror .tab{max-width:195px}
+.content-desk .desk-mirror .tab-title{overflow:hidden;text-overflow:ellipsis}
+.content-desk .desk-strip{position:relative;min-width:0;overflow:hidden}
+.content-desk #desk-close-hdl{margin-right:3px}
+.content-desk #desk-commands{cursor:pointer}
+.desk-band{display:contents}
+.content-desk #files-panel:not(.hidden){display:flex;flex-direction:column}
+.content-desk #files-panel>*{flex-shrink:0}
+.content-desk .desk-strip .desk-action{max-height:36px}
+@container hdl (min-width:840px){
+  .content-desk .desk-band{display:flex;align-items:stretch;flex:none}
+  .content-desk .desk-band .desk-strip{flex:1}
+  .content-desk .desk-band .hdl-head{width:266px;box-sizing:border-box;flex-wrap:nowrap;padding:0 7px;gap:4px;border-color:var(--desk-line)}
+  .content-desk .desk-band .hdl-tabs{min-width:0}
+}
+.content-desk #desk-split{margin-left:auto}
+.content-desk :is(#desk-active,#desk-wave){max-width:min(242px,32%);color:var(--accent);font:12px var(--mono)}
+.content-desk #desk-wave{border-left:1px solid var(--desk-line);height:100%}
+.content-desk .desk-preview .tab-title{font-style:italic}
+.content-desk .desk-before{box-shadow:inset 3px 0 var(--accent)!important}
+.content-desk .desk-after{box-shadow:inset -3px 0 var(--accent)!important}
+.content-desk .desk-drop{
+  position:fixed;z-index:140;pointer-events:none;display:grid;place-items:center;
+  background:color-mix(in srgb,var(--accent) 14%,transparent);
+  color:var(--ink);border:1px solid var(--accent);font:600 14px var(--interface)
+}
+.content-desk .dock-root :is(.dv-groupview,.dock-host,.dock-pane,.dock-pane-body){border-radius:0!important}
+.content-desk .dock-root .hdl-head{background:var(--paper-2);padding:2px 9px;min-height:30px}
+.content-desk .hdl-wave-label{font-size:12px}
+.content-desk .hdl-wave-grid{stroke:var(--desk-line)}
+.content-desk .desk-tools{white-space:nowrap}
+@media(max-width:1160px){
+  .content-desk #desk-commands{width:32px;margin-inline:3px;background:none;border:0}
+  .content-desk #desk-commands :is(span,kbd),.content-desk #tabbar .desk-brand{display:none}
+  .content-desk .tb-spacer{flex:1}
+}
+@media(max-width:860px){
+  .content-desk .desk-tools button span,.content-desk .desk-time{display:none}
+  .content-desk #studio-foot .desk-tools button{padding:0 5px}
+}

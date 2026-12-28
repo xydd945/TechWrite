@@ -263,6 +263,7 @@ window.SF.dock = (function () {
   ];
 
   var state = {
+    contentReturn: null,
     api: null,
     root: null,
     hold: null,
@@ -625,6 +626,22 @@ window.SF.dock = (function () {
     var rightW = preset.right || m.right;
     var termH = preset.term || m.termH;
     var firsts = {};
+    if (state.contentReturn) {
+      // The editor and HDL retain their real controllers. Other tools are
+      // registered as usual, but do not allocate groups until requested.
+      for (const id of PANEL_ORDER) state.hidden[id]=true;
+      const files=external('files')?null:addPanelById('files',{direction:'left'});
+      const editor=external('editor')?null:addPanelById('editor',files?
+        {referencePanel:files,direction:'right'}:{direction:'right'},
+        {initialWidth:Math.max(320,m.vw-(m.compact?206:244))});
+      if(files)delete state.hidden.files;
+      if(editor)delete state.hidden.editor;
+      const keepHDL=!external('hdl')&&previouslyUsingHDL(state.contentReturn);
+      if(keepHDL && editor && addPanelById('hdl',{referencePanel:editor,direction:'within'})){
+        delete state.hidden.hdl;
+      }else editor?.api.setActive();
+      return {nav:files,editor};
+    }
 
     function addGroup(key, position, sizes) {
       var ids = (lists[key] || []).filter(id=>{if(!external(id))return true;state.hidden[id]=true;return false;});
@@ -788,6 +805,7 @@ window.SF.dock = (function () {
     return {
       v: SCHEMA,
       preset: state.preset,
+      ...(state.contentReturn?{contentReturn:state.contentReturn}:{}),
       savedAt: Date.now(),
       grid: json,
       floats: floats,
@@ -847,6 +865,8 @@ window.SF.dock = (function () {
       state.api.exitMaximizedGroup();
       state.maximized = null;
     }
+    if (panel && state.contentReturn && groupOf(panel)?.api?.isVisible===false)
+      groupOf(panel).api.setVisible(true);
     if (!panel && !openPanel(id)) return false;
     return activatePanel(id);
   }
@@ -974,7 +994,10 @@ window.SF.dock = (function () {
       activatePanel(id);
       return true;
     }
+    if(state.contentReturn)placement=deskPlacement(id,placement);
     var pos=placement?.referencePanel?{referencePanel:panelOf(placement.referencePanel),direction:placement.direction}:null;
+    const destination=pos?.direction==='within'&&groupOf(pos.referencePanel);
+    if(state.contentReturn&&destination?.api?.isVisible===false)destination.api.setVisible(true);
     var created = addPanelById(id,pos?.referencePanel?pos:null,placement);
     if (!created) return false;
     delete state.hidden[id];
@@ -1011,7 +1034,60 @@ window.SF.dock = (function () {
   }
 
   /* ---------- 预设 / 重置 ---------- */
-  function rebuild(presetName) {
+  const bottomTools=['terminal','lab-make-output','lab-transactions','lab-measure','lab-spectrum'];
+  function previouslyUsingHDL(rec){
+    return !!(rec?.grid?.panels?.hdl && (SF.scope?.info().count || SF.hdlWorkflow?.state?.()?.busy));
+  }
+  function toggleDeskTool(id) {
+    if(!state.contentReturn||!bottomTools.includes(id))return;
+    const p=panelOf(id),g=groupOf(p);
+    if (p&&!isFloating(p)&&isPanelVisible(id)&&g?.panels.every(item=>bottomTools.includes(item.id))
+        &&g.api.setVisible) {
+      g.api.setVisible(false);scheduleSave(0);SF.contentDesk.sync();return;
+    }
+    SF.workbench.open(id);
+    SF.contentDesk.sync();
+  }
+  function deskPlacement(id,original) {
+    const docked=k=>panelOf(k)&&!isFloating(panelOf(k))&&!external(k);
+    const middle=['editor','hdl'].find(docked);
+    if(bottomTools.includes(id)){
+      const same=bottomTools.find(docked);
+      if(same)return {referencePanel:same,direction:'within'};
+      if(middle)return {referencePanel:middle,direction:'below',initialHeight:248};
+    }
+    if(id==='editor'||id==='hdl'){
+      if(middle)return {referencePanel:middle,direction:'within'};
+      if(docked('files'))return {referencePanel:'files',direction:'right'};
+    }
+    if(id==='files'&&middle)return {referencePanel:middle,direction:'left',initialWidth:244};
+    if(id==='remote'&&docked('files'))return {referencePanel:'files',direction:'within'};
+    return original;
+  }
+  function useContentDesk() {
+    if(!state.active||!state.api)return false;
+    if(state.contentReturn)return restoreWorkspaceLayout(state.contentReturn);
+    const previous=collectRecord();
+    if(!previous)return false;
+    return rebuild('custom',previous);
+  }
+  function arrangeContent(position) {
+    if(!state.contentReturn||!['center','left','right'].includes(position))return false;
+    if(external('editor')||external('hdl')){toast('请先收回独立窗口再分屏');return false;}
+    for(const id of ['editor','hdl'])if(!panelOf(id)&&!openPanel(id))return false;
+    const editor=panelOf('editor'),hdl=panelOf('hdl');
+    if(!editor||!hdl||isFloating(editor)||isFloating(hdl))return false;
+    const focus=state.api.activePanel?.id;
+    if((groupOf(editor)===groupOf(hdl))!==(position==='center')){
+      const nav=groupOf(panelOf('files')),navWidth=nav?.api?.width;
+      hdl.api.moveTo({group:groupOf(editor),position});
+      if(navWidth&&nav.panels.length===1)nav.api?.setSize?.({width:navWidth});
+      if(focus==='editor'||focus==='hdl')activatePanel(focus);
+      applyConstraints();syncEditorHeader();scheduleSave(0);announceVisible();
+    }
+    return true;
+  }
+  function rebuild(presetName,previous=null) {
     if (!state.api) return false;
     state.rebuilding = true;
     state.building = true;
@@ -1019,7 +1095,8 @@ window.SF.dock = (function () {
     state.hidden = {};
     state.maximized = null;
     state.custom = '';
-    state.preset = PRESETS[presetName] ? presetName : 'writing';
+    state.contentReturn=previous;
+    state.preset = previous?'custom':PRESETS[presetName] ? presetName : 'writing';
     state.presetGuard = Date.now() + 600;
     /* D.3 边界：重置布局 / 切预设后，旧浮窗位置不再被「重开恢复」套用 */
     state.lastFloatClosed = null;
@@ -1829,6 +1906,8 @@ window.SF.dock = (function () {
 
   function editorGroupTarget(group) {
     var panels = (group && group.panels) || [];
+    if(state.contentReturn && panels.length && panels.every(p=>p.id==='editor'||p.id==='hdl'||panels.length===1&&p.id==='files')
+        && group.api?.location?.type!=='floating')return true;
     if (panels.length !== 1) return false;          /* 拖动混排后不隐藏，避免连带藏掉别的面板标签 */
     if (!panels[0] || panels[0].id !== 'editor') return false;
     var loc = null;
@@ -1837,6 +1916,12 @@ window.SF.dock = (function () {
   }
   function syncEditorHeader() {
     if (!state.active || !state.api) return editorHeader.hidden;
+    if(window.document?.body){
+      const enabled=!!state.contentReturn;
+      if(document.body.classList.contains('content-desk')!==enabled)
+        document.body.classList.toggle('content-desk',enabled);
+      SF.contentDesk?.sync();
+    }
     var groups = state.api.groups || [];
     var hiddenId = '';
     groups.forEach(function (group) {
@@ -1844,7 +1929,7 @@ window.SF.dock = (function () {
       var header = group && group.header;
       if (!header) return;                          /* 旧版/异常分组：不隐藏，保持可用 */
       var want = editorGroupTarget(group);
-      if (want) hiddenId = group.id || '';
+      if (want && group.panels.some(p=>p.id==='editor')) hiddenId = group.id || '';
       if (!!header.hidden === want) return;
       try { header.hidden = want; } catch (err) { warn('切换编辑区标题条失败', err); }
     });
@@ -2337,6 +2422,9 @@ window.SF.dock = (function () {
       if (defOf(id)) hidden[id] = true;
     });
     state.preset = rec && PRESETS[rec.preset] ? rec.preset : 'custom';
+    const prior=rec?.contentReturn;
+    state.contentReturn=prior?.v===SCHEMA&&prior.grid?.grid?.root&&Array.isArray(prior.hidden)
+      && !prior.contentReturn?prior:null;
     state.rebuilding = true;
     var ok = false;
     try {
@@ -2370,7 +2458,7 @@ window.SF.dock = (function () {
       return true;
     }
     const current=collectRecord();
-    if (current && current.maximized===rec.maximized && current.preset===rec.preset &&
+    if (current && !!current.contentReturn===!!rec.contentReturn && current.maximized===rec.maximized && current.preset===rec.preset &&
         JSON.stringify(current.grid)===JSON.stringify(rec.grid)) return true;
     if (state.saveTimer) {clearTimeout(state.saveTimer);state.saveTimer=0;}
     state.lastFloatClosed=null;
@@ -2581,6 +2669,7 @@ window.SF.dock = (function () {
 
     strip.addEventListener('pointerdown', function (e) {
       if (e.button !== 0) return;
+      if(state.contentReturn&&e.target.closest('.tab,button'))return;
       if (e.target.closest('#btn-tab-new, #btn-tab-close, #tab-more')) return;
       var panel = panelOf('editor');
       if (!panel) return;
@@ -2692,6 +2781,9 @@ window.SF.dock = (function () {
 
   return {
     registerView, unregisterView,
+    useContentDesk,arrangeContent,toggleDeskTool,
+    contentMode:()=>!!state.contentReturn,
+    contentSplit:()=>!!(panelOf('editor')&&panelOf('hdl')&&groupOf(panelOf('editor'))!==groupOf(panelOf('hdl'))),
     revealPanel: revealPanel,
     isPanelVisible: isPanelVisible,
     syncSurfaces: syncSurfaces,

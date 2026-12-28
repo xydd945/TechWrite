@@ -617,6 +617,7 @@ window.SF.hdl = (function () {
     if(settings.waveLabelW===WAVE_LABEL_W){
       const label=waveLabelFont(el.wave);
       data.autoLabelWidth=Math.ceil((label?.measureText(longest).width??longest.length*7)+18);
+      if(SF.dock?.contentMode?.())data.autoLabelWidth=Math.max(data.autoLabelWidth,Math.min(300,longest.length*8+22));
     }
     Object.assign(wave,{signals:data.stream?data.signals.slice():data.signals,trace:data,opts,view:data.initial??(data.from>0?{a:data.from,b:data.to}:null),full:false,order:[],
       samples:new SF.vcd.Timeline(data.times)});
@@ -1403,7 +1404,8 @@ window.SF.hdl = (function () {
     /* 配色：挂在宿主上，SVG 里只写 var(--wv-*) —— 换方案不用重建节点 */
     var pal = WAVE_PALETTES[wavePalette()];
     host.style.setProperty('--wv-bit', pal.bit);
-    host.style.setProperty('--wv-bus', pal.bus);
+    host.style.setProperty('--wv-bus', SF.dock?.contentMode?.() && wavePalette()==='classic'
+      ? 'var(--desk-wave-bus, var(--accent))' : pal.bus);
     host.style.setProperty('--wv-analog', pal.analog);
 
     /* 标签列右边界：文字超出就裁掉（列宽可变，靠 clipPath 兜底，
@@ -2604,6 +2606,7 @@ window.SF.hdl = (function () {
   function show(tab) {
     if (tab !== 'design' && tab !== 'project' && tab !== 'graph' && tab !== 'wave') tab = 'project';
     cur = tab;
+    SF.contentDesk?.sync();
     SF.projectDeck?.tab(tab);
     SF.workbench?.refresh?.();
     writeStore(STORE_TAB, tab);

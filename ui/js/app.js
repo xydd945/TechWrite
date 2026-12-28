@@ -442,7 +442,7 @@
     });
     if (isEditable() && view === 'wysiwyg') mdDirty = true;
     var tab = findTab(current.path);
-    if (tab) {tab.dirty = true;tab.edited=true;}
+    if (tab) {tab.dirty = true;tab.edited=true;retainTab(tab.path);}
     var active = tabsEl.querySelector('.tab.active');
     if (active) active.classList.add('dirty');
     setStatus('未保存…', true);
@@ -2306,9 +2306,24 @@
   }
   var tabStripFrame = 0;
   var activityCounter=0;
-  var drawTabStrip=SF.tabStrip(tabsEl,{path:cleanPath,icon:tabIcon,activate:activateTab,close:closeTab});
+  function retainTab(path) {
+    const tab=findTab(path);
+    if(!tab?.preview)return;
+    tab.preview=false;
+    renderTabs();
+  }
+  function moveTab(path,other,after) {
+    const source=findTab(path),target=findTab(other);
+    if(workspaceChanging||!source||!target||source===target)return;
+    source.preview=false;
+    tabs.splice(tabs.indexOf(source),1);
+    tabs.splice(tabs.indexOf(target)+Number(after),0,source);
+    renderTabs();
+  }
+  var drawTabStrip=SF.tabStrip(tabsEl,{path:cleanPath,icon:tabIcon,activate:activateTab,close:closeTab,retain:retainTab,move:moveTab});
   function renderTabs() {
     drawTabStrip(tabs,current.path);
+    SF.contentDesk?.sync();
     if (!tabStripFrame) tabStripFrame=requestAnimationFrame(function () {
       tabStripFrame=0;
       syncTabStrip();
@@ -2792,7 +2807,7 @@
     saveAnnotations();
     return showTab(tab);
   }
-  async function openFile(path) {
+  async function openFile(path,options) {
     if (workspaceChanging) return false;
     if (!api.available) { SF.toast('请通过桌面端打开文件'); return; }
     if (!path) return;
@@ -2813,7 +2828,10 @@
       return;
     }
     var existing = findTab(path);
-    if (existing) return activateTab(path);
+    if (existing) {
+      if(!options?.preview)retainTab(path);
+      return activateTab(path);
+    }
     if (dirty || current.pendingSave) {
       const request=++openProgressSeq;
       if (!await flushBeforeLeave() || workspaceChanging || openProgressSeq!==request) return false;
@@ -2851,9 +2869,17 @@
       if (openSeq !== openProgressSeq || findTab(path)) { finishOpenProgress(openSeq); return; }
       captureCurrent();
       updateOpenProgress(openSeq, '绘制',true);
+      const preview=options?.preview && SF.dock?.contentMode?.() &&
+        !tab.temp && !tab.remote && !tab.dirty && !['drawio','circuit'].includes(kind);
+      const previous=preview && tabs.find(t=>t.preview&&!t.temp&&!t.remote&&!t.dirty&&!t.edited);
+      tab.preview=!!preview;
       tabs.push(tab);
       revealEditor();
       await showTab(tab);
+      // Wait for a successful activation. A failed read or a late edit must
+      // never evict the previous document or an unsaved import.
+      if(previous && current.path===path && tabs.includes(previous) &&
+         previous.preview&&!previous.dirty&&!previous.edited)await closeTab(previous.path);
       finishOpenProgress(openSeq);
     } catch (err) {
       if(loading.cancelled)return false;
@@ -17387,6 +17413,8 @@
   };
 
   window.SF.appActions = {
+    documentTabs:()=>tabs.map(t=>({path:t.path,title:t.title||SF.basename(t.path),kind:t.kind,dirty:t.dirty,preview:t.preview})),
+    activateDocument:activateTab,closeDocument:closeTab,moveDocument:moveTab,retainDocument:retainTab,
     openSettings: openSettings,
     withVisibleEditor: withVisibleEditor,
     engineeringDirty: engineeringDirty,
