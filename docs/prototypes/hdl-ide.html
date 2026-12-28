@@ -37,7 +37,7 @@ kbd{font-size:10px;color:var(--dim)}#badge{font-size:11px;letter-spacing:.4px;pa
 #top{display:grid;grid-template-columns:var(--data) 4px minmax(0,1fr);min-height:0;min-width:0}
 #top.no-data{grid-template-columns:0 0 minmax(0,1fr)}
 #right.no-bottom{grid-template-rows:minmax(0,1fr) 0 0}
-#data{display:grid;grid-template-rows:minmax(0,1fr) 4px minmax(0,min(var(--props),43%));min-height:0;overflow:hidden}
+#data{display:grid;grid-template-rows:minmax(0,1fr) 4px minmax(0,min(var(--props),35%));min-height:0;overflow:hidden}
 .panel{background:var(--pane);min-height:0;min-width:0;overflow:hidden;display:flex;flex-direction:column}
 .sash{background:var(--bg);position:relative;z-index:9;cursor:col-resize;touch-action:none}
 .sash.y{cursor:row-resize}.sash:after{content:"";position:absolute;inset:0 -2px}.sash.y:after{inset:-2px 0}.sash:hover,.sash.drag{background:var(--mint)}
@@ -70,19 +70,8 @@ kbd{font-size:10px;color:var(--dim)}#badge{font-size:11px;letter-spacing:.4px;pa
 #views{flex:1;min-height:0;display:flex}.view{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--desk)}
 .subbar{display:flex;align-items:center;padding:0 12px;gap:6px;height:36px;flex:none;color:var(--sub);font-size:12px;border-bottom:1px solid var(--line2)}
 .subbar .ico,.subbar svg{width:14px;height:14px}.path{font:12px var(--mono);min-width:0}
-.subbar .icon{height:24px}#deviceArea{display:grid;grid-template-columns:minmax(0,1fr) var(--stats);flex:1;min-height:0}
-#deviceArea.no-stats{grid-template-columns:minmax(0,1fr) 0}
 .canvasbox{position:relative;min-width:0;min-height:0;overflow:hidden;background-color:var(--desk);background-image:radial-gradient(color-mix(in srgb,var(--dim) 19%,transparent) .85px,transparent .85px);background-size:15px 15px}
 .canvasbox canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;outline:0}
-#device{cursor:grab}#device:active{cursor:grabbing}
-.legend{display:flex;align-items:center;justify-content:center;gap:13px;position:absolute;bottom:11px;left:8px;right:8px;color:var(--sub);font:11px var(--mono);pointer-events:none}
-.legend span{display:flex;align-items:center;gap:5px}.swatch{width:9px;height:9px;border-radius:2px;display:inline-block;flex:none}
-#stats{border-left:1px solid var(--line);background:var(--pane);overflow:auto}
-.statsbody{padding:0 15px;min-width:190px}.stathead{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin:14px 0 9px}
-.metric{display:flex;flex-direction:column;gap:4px;flex:1}.metric b{font:600 21px var(--mono);letter-spacing:-.7px}.metric small{color:var(--dim);font-size:11px}
-.meter{display:grid;grid-template-columns:43px 1fr 47px;gap:8px;align-items:center;height:29px;font:12px var(--mono)}
-.meter span:last-child{text-align:right}.track{height:6px;border-radius:4px;background:var(--line);overflow:hidden}.track div{height:100%;border-radius:3px}
-.divider{margin-top:13px;border-top:1px solid var(--line)}
 .link{color:var(--mint);padding:0;font-size:12px}.text{font-size:12px;color:var(--sub);line-height:1.7;margin:6px 0}
 #bottom{position:relative}
 #resulthead{padding:0 8px 0 5px;background:var(--header);border-bottom:1px solid var(--line);height:35px;flex:none}
@@ -106,9 +95,6 @@ dialog{width:min(520px,94vw);padding:0}dialog::backdrop{background:#03091380;bac
 .cmdlist button{width:100%;justify-content:flex-start;height:32px}.cmdlist{padding-top:6px}
 #toast{position:fixed;bottom:42px;left:50%;transform:translateX(-50%);padding:8px 15px;border-radius:6px;background:var(--mintbg);color:var(--mint);border:1px solid color-mix(in srgb,var(--mint) 35%,transparent);font-size:12.5px;box-shadow:0 6px 18px var(--shadow);z-index:91}
 pre{font:13px/1.7 var(--mono);padding:12px 18px;margin:0;color:var(--sub);white-space:pre-wrap;user-select:text}
-#console{height:100%;display:flex;flex-direction:column}#console pre{flex:1;overflow:auto;padding-block:7px}
-#console form{display:flex;align-items:center;padding:5px 14px;gap:10px;background:var(--desk);color:var(--mint)}
-#console input{height:25px;flex:1;background:none;border:0;outline:none;font-family:var(--mono);color:var(--text)}
 #editor{flex:1;display:flex;overflow:hidden;min-height:0}
 #lines{width:52px;text-align:right;padding:15px 11px 0 0;background:var(--pane);color:var(--dim);font:13px/22px var(--mono);overflow:hidden}
 #source{flex:1;min-width:0;resize:none;white-space:pre;tab-size:4;padding:15px;border:none;outline:none;background:transparent;line-height:22px;font:14px/22px var(--mono);color:var(--text);caret-color:var(--mint)}
@@ -118,7 +104,6 @@ pre{font:13px/1.7 var(--mono);padding:12px 18px;margin:0;color:var(--sub);white-
 #schematic{overflow:auto;cursor:pointer}#schematic>svg{min-width:600px;width:100%;height:100%;display:block}
 #schematic [data-node]:hover rect{stroke:var(--mint)}#waves .canvasbox{background-image:none}
 #foot .accent{color:var(--mint)}.wave-title{overflow:hidden;white-space:nowrap}
-#hint{position:absolute;pointer-events:none;border-radius:4px;padding:4px 8px;font:12px var(--mono);background:var(--raised);border:1px solid var(--line)}
 #bar .icon.on{color:var(--mint);background:var(--mintbg)}
 @media(max-width:1350px){:root{--left:174px;--data:234px;--stats:215px;--low:184px}#menus button{padding-inline:7px}.statsbody{padding-inline:12px}.subbar{padding-inline:8px}.launch button{padding-inline:7px}}
 @media(max-height:830px){:root{--low:169px;--props:162px}.flowgroup{margin:0}.step{height:24px}.flowgroup .stage{height:26px}.stathead{margin-top:8px;margin-bottom:6px}.meter{height:25px}.divider{margin-top:8px}.metric b{font-size:18px}.title{height:32px}.report{padding-top:16px}}
@@ -138,13 +123,75 @@ pre{font:13px/1.7 var(--mono);padding:12px 18px;margin:0;color:var(--sub);white-
 .hosted #bar #badge{flex-shrink:0}
 @media(max-width:1110px){.hosted #bar #status{display:none}.hosted #mode{display:none}}
 @media(max-width:970px){.hosted #bar{overflow-x:auto;scrollbar-width:none}.hosted #bar>*{flex-shrink:0}}
+
+:root{--low:202px;--props:192px;--data:245px;--left:181px}
+body{min-width:0}#bar{overflow:auto hidden;scrollbar-width:none}#bar>*{flex-shrink:0}
+#project{font-size:13px}#views .canvasbox{flex:1}
+#work.no-flow>#flow,#top.no-data>#data,#right.no-bottom>#bottom{visibility:hidden}
+#workspace,.hosted #workspace{color:var(--mint);background:var(--mintbg);font-weight:600}
+#workspace{margin:0 16px 0 7px}#head{white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+#profile{padding:3px;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:6px}
+#profile button{font-size:12px;color:var(--sub);height:23px}
+#profile .on{color:var(--text);background:var(--raised);box-shadow:0 1px 3px var(--shadow)}
+#profile .on .i{color:var(--mint)}
+#bar #status{font-size:11px}.smallcaps{font:11px var(--mono);color:var(--dim);letter-spacing:.06em}
+#targetName{max-width:180px;overflow:hidden;text-overflow:ellipsis}
+#views.pair #code{flex:0 0 var(--pair,39%);border-right:1px solid var(--line)}
+#views.pair #waves{border-left:3px solid var(--bg)}
+#views.pair .wave-title{display:none}
+#views.pair #tabs button{padding-inline:10px}
+#editor{position:relative;background:var(--desk)}
+#source,#syntax{position:absolute;inset:0 0 0 43px;width:calc(100% - 43px);height:100%;padding:14px 12px;white-space:pre;overflow:auto;tab-size:4;font:13px/23px var(--mono);border:0}
+#syntax{pointer-events:none;color:var(--text);scrollbar-width:none}
+#source{color:transparent;caret-color:var(--text);background:none}
+#source::selection{background:color-mix(in srgb,var(--blue) 27%,transparent)}
+#lines{position:absolute;inset:0 auto 0 0;width:43px;padding:14px 11px 0 0;font:12px/23px var(--mono)}
+#syntax em{color:var(--purple);font-style:normal}#syntax strong{color:var(--mint);font-weight:500}
+#syntax i{color:var(--dim);font-style:normal}#syntax mark{color:var(--orange);background:transparent}
+#syntax .hit{background:color-mix(in srgb,var(--mint) 14%,transparent);outline:1px solid color-mix(in srgb,var(--mint) 35%,transparent)}
+#source:focus{outline:none}#editor:focus-within{box-shadow:inset 0 1px var(--mint)}
+#filename{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.subbar{overflow-x:auto;scrollbar-width:none}
+#makeText,#paste{flex:1;background:var(--desk);font:13px/1.74 var(--mono);color:var(--text);resize:none;white-space:pre;tab-size:4;padding:15px 19px;border:none;min-height:0}
+#paste{height:180px;width:100%;border:1px solid var(--line)}
+#tip{border-top:1px solid var(--line);padding:8px 13px;font-size:12px;color:var(--sub)}
+#quick{flex:none;max-height:36%;overflow:auto;margin:6px;border-top:1px solid var(--line)}
+#quick .stage{margin:5px 0 1px}.step .mono{overflow:hidden;text-overflow:ellipsis}.step span.small{font-size:10px;overflow:hidden;text-overflow:ellipsis}
+.bad{color:var(--red)}.failbar{overflow-x:auto;white-space:nowrap;padding:7px 12px;flex:none;color:var(--red);font:12px var(--mono);background:color-mix(in srgb,var(--red) 8%,var(--desk));border-bottom:1px solid var(--line2)}
+#regBody{overflow:auto;flex:1;padding:18px 23px}
+#regBody h2{font-size:19px;margin:0;font-weight:600;letter-spacing:.015em}
+#regBody .hero{font:600 29px/1.4 var(--mono);letter-spacing:-.05em}
+.passTrack{display:flex;gap:2px;height:4px;margin:11px 0 20px}.passTrack div{border-radius:2px}
+.passTrack div:first-child{background:var(--mint)}.passTrack div:last-child{background:var(--red)}
+.matrix{min-width:560px;display:grid;grid-template-columns:140px repeat(24,minmax(10px,1fr));gap:4px;align-items:center;font:12px var(--mono)}
+.matrix .index{text-align:center;color:var(--dim);font-size:10px}
+.matrix .cell{height:24px;min-width:0;padding:0;border-radius:3px;background:color-mix(in srgb,var(--mint) 26%,var(--desk))}
+.matrix .cell.fail{background:color-mix(in srgb,var(--red) 74%,var(--desk));color:var(--desk);font-weight:700}
+.matrix .cell:hover,.matrix .picked{outline:2px solid var(--text);outline-offset:1px}
+.matrix .cell.faded{opacity:.15}
+#pickInfo{margin-top:22px;padding:13px 0;border-top:1px solid var(--line);font-size:12px}
+#pickInfo .row{flex-wrap:wrap}
+#pickInfo p{font:13px var(--mono);user-select:text;margin:10px 0}
+#regBody .i{width:14px}
+.config{display:grid;grid-template-columns:100px minmax(0,1fr);align-items:center;gap:9px;margin:7px 0 16px}
+.config label{font:12px var(--mono);color:var(--sub);overflow:hidden;text-overflow:ellipsis}
+#bottom .msg{padding:12px 15px;font-size:12px;color:var(--sub)}#result pre{font-size:12px}
+#runMeter{height:2px;background:var(--mint);position:absolute;left:0;top:0;transition:width .1s linear}
+#docs{display:flex;flex-direction:column;min-height:0;padding:0 clamp(15px,14vw,320px);background:var(--desk)}
+#docText{background:none;flex:1;border:none;padding:24px 0;resize:none;color:var(--text);font:15px/2 var(--mono)}
+#app.reading #bar,#app.reading #work{display:none}#app.reading{grid-template-rows:39px 1fr 25px}
+#app.reading #menus{visibility:hidden}.hosted #app.reading #bar{display:flex}.hosted #app.reading #bar>*:not(#hostMenu){display:none}
+@media(max-width:1350px){:root{--data:221px;--left:164px;--low:182px}#workspace{margin:0 4px}#profile button{padding-inline:6px}.step{padding-left:24px}}
+@media(max-height:795px){:root{--props:153px;--low:159px}#source,#syntax,#lines{line-height:20px;font-size:12px}.matrix .cell{height:17px}#regBody{padding:10px 15px}.passTrack{margin:6px 0 9px}#pickInfo{margin-top:10px;padding:7px 0}#regBody .hero{font-size:22px}}
+@media(max-width:1120px){#bar #status,#project .wide,.less{display:none}#bar .switch,#bar .launch button{padding-inline:5px}.subbar{gap:3px}}
+@media(max-width:900px){#bar #project,#paramLabel,#bar .gap{display:none}#bar .icon{width:22px}.wave-title{display:none}}
+@media(prefers-reduced-motion:no-preference){.view:not([hidden]){animation:appear .13s ease-out}@keyframes appear{from{transform:translateY(2px)}to{transform:translateY(0)}}}
 </style></head>
 <body>
 <div id="startup" style="position:fixed;inset:0;z-index:999;background:#101822;color:#d8e3ef;display:grid;place-items:center;padding:1.5em"><div><strong style="color:#51e4c5;letter-spacing:.07em">DigWriter　/　HDL IDE</strong><h2>Atlas 交互布局原型</h2><p>本页需要运行内嵌脚本以绘制器件和波形。</p><p>在 DigWriter 内阅读时，请核对文件来源后点击上方「开启交互」。</p><p style="color:#94a8bb">离线演示　·　模拟数据　·　无需连接设备</p></div></div>
 <div id="app">
 <header class="row" id="head">
 <svg class="logo" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#0C2333"/><path fill="#54F3CE" d="M12 25V10H32A22 22 0 0 1 32 54H12V39H22V44H32A12 12 0 0 0 32 20H22V25Z"/><path fill="#F2FFFD" d="M7 29H32V35H7Z"/><circle cx="32" cy="32" r="6" fill="#F2FFFD"/></svg>
-<span class="brand">DigWriter</span><span class="gap"></span><span class="product">HDL IDE</span>
+<span class="brand">DigWriter</span><button id="workspace" data-act="space">HDL IDE <i data-i="down"></i></button>
 <nav class="row" id="menus"></nav><div class="fill"></div>
 <button id="lookup" data-act="palette" title="搜索命令 · Ctrl+Shift+P"><i data-i="search"></i><span class="narrow">搜索命令、文件、信号</span><span class="fill narrow"></span><kbd class="narrow">Ctrl ⇧ P</kbd></button>
 <span id="badge">交互原型 · 模拟数据</span>
@@ -152,9 +199,11 @@ pre{font:13px/1.7 var(--mono);padding:12px 18px;margin:0;color:var(--sub);white-
 <button class="icon" data-act="reset" title="还原默认布局"><i data-i="reset"></i></button>
 </header>
 <div id="bar" class="row">
-<button id="project" data-act="modeMenu"><i data-i="box"></i>Atlas_DAQ<i data-i="down"></i></button>
-<button id="mode" data-act="modeMenu" class="smallarrow sub"></button>
-<span class="gap"></span><button data-act="flowMenu" class="switch" id="make"></button>
+<button id="project" data-act="profiles"><i data-i="box"></i>Atlas<i data-i="down"></i></button>
+<div class="row" id="profile"></div>
+<button id="make" class="switch" data-act="flowMenu" title="查看、编辑或导入 Makefile"></button>
+<span class="gap"></span>
+<button id="paramLabel" data-act="config" title="设置变量和运行环境"></button>
 <div class="launch"><button data-act="run" id="run"></button><button data-act="targets" title="选择流程目标"><i data-i="down"></i></button></div>
 <button class="icon" data-act="stop" title="停止当前任务" id="stop"><i data-i="stop"></i></button>
 <span class="gap"></span>
@@ -162,44 +211,51 @@ pre{font:13px/1.7 var(--mono);padding:12px 18px;margin:0;color:var(--sub);white-
 <button class="icon" data-act="dataPane" title="工程数据区"><i data-i="tree"></i></button>
 <button class="icon" data-act="bottomPane" title="结果区 · Ctrl+J"><i data-i="panelB"></i></button>
 <span class="fill"></span><div id="status" class="row"></div>
-<button class="switch" data-act="layouts" id="layout"></button>
+<button data-act="config" class="icon" title="运行配置"><i data-i="settings"></i></button>
 </div>
 <main id="work">
-<aside class="panel" id="flow"><div class="title">流程导航<span class="fill"></span><button class="icon" data-act="flowPane" title="收起流程导航"><i data-i="left"></i></button></div><div class="scroll" id="navList"></div><div class="flow-bottom"><button class="sub" data-act="settings"><i data-i="settings"></i>工程设置</button><span class="fill"></span><button class="icon" data-act="about" title="操作说明"><i data-i="help"></i></button></div></aside>
+<aside class="panel" id="flow"><div class="title">流程导航<span class="fill"></span><button class="icon" data-act="flowPane" title="收起流程导航"><i data-i="left"></i></button></div><div class="scroll" id="navList"></div><div class="flow-bottom"><button class="sub" data-act="config"><i data-i="settings"></i>运行配置</button><span class="fill"></span><button class="icon" data-act="about" title="操作说明"><i data-i="help"></i></button></div></aside>
 <div class="sash" data-drag="left"></div>
 <section id="right">
 <div id="top">
 <aside id="data">
-<div class="panel"><div class="title"><span id="treeTitle">源文件</span><div class="fill"></div><button data-act="filter" title="查找实例或信号" class="icon"><i data-i="search"></i></button><button data-act="add" title="添加源文件" class="icon"><i data-i="plus"></i></button></div><div id="srcTabs" class="tabs"></div><div id="tree" class="scroll"></div></div>
+<div class="panel"><div class="title"><span id="treeTitle">源文件</span><div class="fill"></div><button data-act="filter" title="查找实例或信号" class="icon"><i data-i="search"></i></button><button data-act="palette" title="快速访问" class="icon"><i data-i="plus"></i></button></div><div id="srcTabs" class="tabs"></div><div id="tree" class="scroll"></div><div id="quick"></div></div>
 <div class="sash y" data-drag="props"></div>
 <div class="panel"><div class="title">属性<span class="fill"></span><span class="tag" id="propType">CELL</span></div><div class="scroll props" id="props"></div></div>
 </aside><div class="sash" data-drag="data"></div>
 <div class="panel" id="main">
-<div id="tabline"><div id="tabs" class="tabs"></div><div class="row tabicons"><button class="icon" data-act="focus" title="专注当前视图 · Esc 退出"><i data-i="expand"></i></button></div></div>
+<div id="tabline"><div id="tabs" class="tabs"></div><div class="row tabicons"><button class="icon" data-act="pair" title="并排查看源码和波形"><i data-i="panelR"></i></button><button class="icon" data-act="focus" title="专注当前视图 · Esc 退出"><i data-i="expand"></i></button></div></div>
 <div id="views">
-<section id="physical" class="view"><div class="subbar"><i data-i="chip"></i><span class="path ellipsis" id="chipName">xc7a200t-fbg484-2</span><span class="gap"></span><span class="sub ellipsis" id="routeState">已布线</span><span class="fill"></span><button class="icon" title="缩小" data-act="minus"><i data-i="minus"></i></button><span id="mag" class="small mono">100%</span><button class="icon" data-act="plus" title="放大"><i data-i="plus"></i></button><button class="icon" data-act="fit" title="适应视图"><i data-i="fit"></i></button><span class="gap"></span><button class="icon" data-act="stats" title="摘要栏"><i data-i="panelR"></i></button></div>
-<div id="deviceArea"><div class="canvasbox"><canvas id="device" tabindex="0" aria-label="Atlas FPGA 布局示意，可点选模块和缩放"></canvas><div id="hint" hidden></div><div class="legend" id="legend"></div></div><div id="stats"></div></div></section>
-<section id="code" class="view" hidden><div class="subbar"><i data-i="code"></i><span class="path" id="filename"></span><span class="fill"></span><span class="mute narrow">SystemVerilog</span><button data-act="save" class="primary">应用修改</button></div><div id="editor"><div id="lines"></div><textarea id="source" spellcheck="false" aria-label="示例 RTL 源码"></textarea></div></section>
-<section id="netlist" class="view" hidden><div class="subbar"><i data-i="tree"></i><span id="netTitle"></span><span class="fill"></span><button class="link" data-act="goCode">查看 RTL</button><button class="icon" data-act="goDevice" title="定位器件"><i data-i="chip"></i></button></div><div class="canvasbox" id="schematic"></div></section>
-<section id="waves" class="view" hidden><div class="subbar"><button id="waveFile" data-act="waveMenu" class="smallarrow"></button><button class="icon" data-act="signals" title="添加信号"><i data-i="plus"></i></button><span class="gap"></span><button data-act="waveIn" class="icon" title="波形放大"><i data-i="zoomin"></i></button><button data-act="waveOut" class="icon" title="波形缩小"><i data-i="zoomout"></i></button><button data-act="waveFit" class="icon" title="全览"><i data-i="fit"></i></button><button class="link" data-act="waveRTL">RTL 定义</button><span class="fill"></span><span id="delta" class="mono accent wave-title"></span></div><div class="canvasbox"><canvas id="wave" tabindex="0"></canvas></div></section>
-<section id="overview" class="view" hidden><div id="overviewContent" class="report"></div></section>
-<section id="timing" class="view" hidden><div id="timingContent" class="report"></div></section>
-<section id="flowfile" class="view" hidden><div class="subbar"><i data-i="code"></i><span id="flowfileName"></span><div class="fill"></div><button class="primary" data-act="flowMenu">更换流程</button></div><pre class="scroll" id="recipe"></pre></section>
+<section id="code" class="view" hidden><div class="subbar"><i data-i="code"></i><span class="path" id="filename"></span><span class="fill"></span><button data-act="save" class="primary">应用</button></div><div id="editor"><div id="lines"></div><pre id="syntax" aria-hidden="true"></pre><textarea id="source" wrap="off" spellcheck="false" aria-label="示例 RTL 源码"></textarea></div></section>
+<section id="netlist" class="view" hidden><div class="subbar"><i data-i="tree"></i><span id="netTitle"></span><span class="fill"></span><button class="link" data-act="goCode">查看 RTL</button><button class="icon" data-act="waves" title="查看波形"><i data-i="wave"></i></button></div><div class="canvasbox" id="schematic"></div></section>
+<section id="waves" class="view" hidden><div class="subbar"><button id="waveFile" data-act="waveMenu" class="smallarrow"></button><button class="icon" data-act="signals" title="添加信号"><i data-i="plus"></i></button><span class="gap"></span><button data-act="waveIn" class="icon" title="波形放大"><i data-i="zoomin"></i></button><button data-act="waveOut" class="icon" title="波形缩小"><i data-i="zoomout"></i></button><button data-act="waveFit" class="icon" title="全览"><i data-i="fit"></i></button><button class="link" data-act="waveRTL">RTL 定义</button><span class="fill"></span><span id="delta" class="mono accent wave-title"></span></div><div class="failbar row" id="waveNote" hidden></div><div class="canvasbox"><canvas id="wave" tabindex="0"></canvas></div></section>
+
+<section id="regression" class="view" hidden><div class="subbar"><i data-i="grid"></i><span id="batchName" class="mono"></span><span class="fill"></span><button class="link" data-act="failed" id="failedToggle"></button></div><div id="regBody"></div></section>
+<section id="flowfile" class="view" hidden><div class="subbar"><i data-i="file"></i><span class="path" id="makePath"></span><span class="fill"></span><button data-act="import">导入…</button><button data-act="apply" class="primary">更新目标</button></div><textarea id="makeText" aria-label="编辑 Makefile 示例" spellcheck="false" wrap="off"></textarea><div id="tip"></div></section>
+<section id="report" class="view" hidden><div id="reportBody" class="report"></div></section>
 </div>
 </div></div>
 <div class="sash y" data-drag="low"></div>
-<section class="panel" id="bottom"><div class="row" id="resulthead"><div class="tabs" id="resultTabs"></div><span class="fill"></span><button class="icon" data-act="high" title="展开或还原结果区"><i data-i="expand"></i></button><button class="icon" data-act="bottomPane" title="收起结果区"><i data-i="down"></i></button></div><div class="scroll" id="result"></div></section>
+<section class="panel" id="bottom"><div id="runMeter"></div><div class="row" id="resulthead"><div class="tabs" id="resultTabs"></div><span class="fill"></span><button class="icon" data-act="high" title="展开或还原结果区"><i data-i="expand"></i></button><button class="icon" data-act="bottomPane" title="收起结果区"><i data-i="down"></i></button></div><div class="scroll" id="result"></div></section>
 </section>
 </main>
+
+<section id="docs" hidden><div class="title">验证笔记.md<span class="fill"></span><button class="primary" data-act="hdl">返回 HDL IDE</button></div>
+<textarea id="docText" aria-label="临时验证笔记"># Atlas 验证笔记
+
+- 查看 capture_lane 的 sample 和 fifo_wr。
+- 用相同 Seed 复现 fifo_wrap_test，在 180 ns 处比对采样数据。
+
+笔记仅在本页保留。切回 HDL IDE 时，波形游标和运行记录会保留。</textarea></section>
 <footer class="row" id="foot"></footer></div>
 <div class="pop" id="menu" hidden></div><div id="toast" hidden></div>
 <dialog id="dlg"><div class="title" id="dialogTitle"></div><div class="dialog-body" id="dialogBody"></div><div class="row dialog-actions" id="dialogActions"></div></dialog>
 <script>
 (()=>{
+'use strict';
 document.documentElement.dataset.theme="dark";
 document.getElementById("startup").remove();
 
-'use strict';
 const $=id=>document.getElementById(id);
 const shapes={
  box:"M12 2 3 7v10l9 5 9-5V7L12 2Zm-9 5 9 5 9-5m-9 5v10M7 5l9 5",
@@ -301,33 +357,138 @@ module ${modules[i][1]} (
         end
     end
 endmodule`;
-const files=modules.map((m,i)=>i===0?'atlas_top.sv':m[1]+'.sv').concat(['atlas.xdc','tb_atlas.sv']);
-const code=modules.map((_,i)=>firstCode(i)).concat(['# 约束片段 · 仅用于实现阶段\ncreate_clock -name adc_clk -period 10.000 [get_ports adc_clk]\nset_property IOSTANDARD LVCMOS18 [get_ports {adc_data[*]}]','// 仿真激励片段\nmodule tb_atlas;\n    logic adc_clk = 0;\n    always #5 adc_clk = ~adc_clk;\n    initial #400 $finish;\nendmodule']);
-const drafts=code.slice();
-let mode='project',flow='Makefile',view='physical',dataTab='层级',resultTab='设计运行',layout='默认布局',sel=1,file=1,filter='',focused=false;
-let panel={flow:true,data:true,bottom:true,stats:true},savedPanel,high=false;
-let runType='impl',timer=null,running='',pct=0,queued=[],pick='impl',activeRun='impl_1';
-const runDefs={
- lint:['lint','语法检查','Verilator',''],sim:['sim_1','行为仿真','VCS · 示意','lint'],synth:['synth_1','逻辑综合','Vivado · Default','lint'],
- impl:['impl_1','布局布线','Performance_Explore','synth'],alt:['impl_2','布局布线','Area_Explore','synth'],bit:['bitstream','生成位流','write_bitstream','impl']};
-const phase={lint:'完成',sim:'完成',synth:'完成',impl:'完成',alt:'未运行',bit:'未运行'};
-const elapsed={lint:'00:00:02',sim:'00:00:38',synth:'00:02:18',impl:'00:05:42',alt:'—',bit:'—'};
-let logs=['[工程] Atlas_DAQ  ·  示例项目','[synth_1] 综合完成 · 无错误','[impl_1] 布线完成 · 已保存分析快照','[提示] 所有结果为布局演示数据，未调用外部工具。'];
-let consoleText=['DigWriter · Tcl 命令预览     输入 help 查看支持的演示命令。','> get_runs','synth_1    impl_1    impl_2'];
-const fmt=n=>n.toLocaleString('en-US');
-const stages=[
- ['工程管理','folder',[['overview','工程摘要'],['add','添加源文件'],['flowfile','流程与配方'],['settings','工程设置']]],
- ['仿真','wave',[['sim','运行仿真'],['waves','打开波形'],['reader','FSDB 读取器']]],
- ['RTL 分析','tree',[['lint','语法检查'],['netlist','打开 RTL 原理图']]],
- ['综合','layers',[['synth','运行综合'],['synthView','查看综合网表']]],
- ['实现','chip',[['impl','运行实现'],['physical','打开已实现设计'],['timing','时序报告']]],
- ['生成与调试','flag',[['bit','生成位流'],['hardware','硬件管理器']]]
-];
-const folded=new Set();
-let toolset='VCS',waveFormat='FSDB',netMode='RTL',waveRemote=false,scanDone=false;
-let designFlow=true,waveFlow=false,projectFlow='Makefile';
-const views={overview:['工程摘要','grid'],code:['capture_lane.sv','code'],netlist:['原理图','tree'],physical:['器件视图','chip'],waves:['atlas.fsdb','wave'],timing:['时序报告','report'],flowfile:['Makefile','file']};
-const resultNames=['设计运行','消息','日志','报告','Tcl 控制台'];
+const files=modules.map((m,i)=>i===0?'atlas_top.sv':m[1]+'.sv').concat(['atlas_checker.sv','tb_atlas.sv']);
+
+
+const code=modules.map((_,i)=>firstCode(i)).concat([
+  `// Atlas • 仿真检查器摘录
+module atlas_checker(input logic adc_clk,
+    input logic [15:0] sample, expected);
+    always @(posedge adc_clk)
+        assert (sample === expected)
+            else $error("sample mismatch");
+endmodule`,
+  `// 仿真激励摘录
+module tb_atlas;
+    logic adc_clk = 0;
+    always #5 adc_clk = ~adc_clk;
+    initial #800 $finish;
+endmodule`
+]);
+const drafts=code.slice(), closed=new Set(['ip']), folded=new Set();
+let dataTab='层级',filter='',file=1,sel=1,focused=false,reading=false,high=false;
+let panel={flow:false,data:true,bottom:true},savedPanel,view='pair',designFlow=false,waveFlow=false;
+let signal=4,aTime=120,bTime=220,waveGeo,waveFormat='FST',waveRemote=false;
+const initialWindows=()=>({FSDB:[0,250],VCD:[0,250],FST:[0,250]});
+let windows=initialWindows();
+const blocks=['#22cda6','#649bff','#ac8dfa','#60c8ef','#eeb46a','#dc86ab'].map(c=>[0,0,0,0,0,c]);
+const netMode='RTL', hosted=window.self!==window.top;
+const demo={
+  single:`# Atlas • 单模块仿真
+TOP ?= tb_atlas
+SEED ?= 42
+.PHONY: lint build sim
+
+lint:
+	verilator --lint-only -f rtl.f
+
+build:
+	verilator --binary --timing --trace-fst --top-module $(TOP) -f sim.f
+
+sim: build
+	./obj_dir/V$(TOP) +verilator+seed+$(SEED)
+`,
+  uvm:`# Atlas • UVM 验证
+TEST ?= fifo_wrap_test
+SEED ?= 88321
+SUITE ?= nightly
+.PHONY: compile sim regress coverage clean
+
+compile:
+	vcs -full64 -sverilog -ntb_opts uvm -f sim.f -o simv
+
+sim: compile
+	./simv +UVM_TESTNAME=$(TEST) +ntb_random_seed=$(SEED)
+
+regress: compile
+	python3 run_suite.py --suite $(SUITE)
+
+coverage:
+	urg -dir simv.vdb -report coverage
+
+clean:
+	@echo "Clean simulation outputs"
+`
+};
+// Only preview conventional literal targets. No shell, Make expansion or includes.
+function parseMake(raw){
+ const targets=new Map(),vars=Object.create(null);
+ let partial=false,define=false;
+ for(const line of raw.replace(/\r\n?/g,'\n').replace(/\\\n[ \t]*/g,' ').split('\n')){
+   if(line.startsWith('\t')||!line.trim()||line.trimStart().startsWith('#'))continue;
+   if(/^ *define\b/.test(line)){define=partial=true;continue}
+   if(/^ *endef\b/.test(line)){define=false;continue}
+   if(define)continue;
+   const s=line.split('#')[0].trim();
+   const def=s.match(/^(?:export\s+)?([A-Za-z_]\w*)\s*(\?=|:=|=)\s*(.*)$/);
+   if(def){
+     if(def[2]==='?='&&!/[$\x60]/.test(def[3])&&!Object.hasOwn(vars,def[1]))vars[def[1]]=def[3].trim();
+     continue;
+   }
+   if(/^\.[A-Z_]+:/.test(s))continue;
+   const m=s.match(/^([\w./+-]+(?:\s+[\w./+-]+)*)\s*::?(?!=)([^;]*)/);
+   if(!m){partial=true;continue}
+   for(const id of m[1].split(/\s+/)){
+     if(id.startsWith('-')||!id)continue;
+     const deps=m[2].trim().split(/\s+/).filter(t=>t&&t!=='|');
+     targets.set(id,Array.from(new Set([...(targets.get(id)||[]),...deps])));
+   }
+ }
+ return {targets,vars,partial};
+}
+function profile(label,raw,env,format){
+ const info=parseMake(raw);
+ return {label,raw,draft:raw,env,format,...info,goal:info.targets.has('sim')?'sim':[...info.targets.keys()][0],runs:[],targetView:'pair',display:null};
+}
+const profiles={single:profile('单模块',demo.single,'本地','FST'),uvm:profile('UVM 回归',demo.uvm,'远端示例','FSDB')};
+let active='single',p=profiles[active],running=null,serial=68,tab='运行记录',artifact=null;
+let selected=0,compare=null,batch=null,point=0,failedOnly=false,coverageRun=null;
+profiles.uvm.goal='regress';
+const tests=['adc_smoke_test','fifo_wrap_test','dma_burst_test','csr_rw_test','fifo_full_test','irq_mask_test','axi_stall_test','reset_test'];
+function makePoints(){
+ return tests.flatMap((test,r)=>Array.from({length:24},(_,c)=>{
+   const idx=r*24+c;
+   return {idx,test,seed:String(88315+c),failed:[30,53,105,164].includes(idx)};
+ }));
+}
+const points=makePoints();
+const fmtId=n=>'run_'+String(n).padStart(4,'0');
+const traceName=r=>'dump.'+r.format.toLowerCase();
+const tag=s=>'<span class="tag">'+escape(s)+'</span>';
+const statusColor=s=>s==='PASS'?'ok':s==='FAIL'?'bad':s==='运行中'?'blue':'mute';
+function makeRun(owner,id,goal,vars,result,elapsed,env=owner.env){
+ const cmd=['make',goal,...Object.entries(vars).map(([k,v])=>k+'='+JSON.stringify(v))].join(' ');
+ return {owner,id,goal,vars:{...vars},result,elapsed,cmd,env,format:owner.format,source:owner.raw};
+}
+function addExample(key,id,goal,vars,status,duration){
+ const owner=profiles[key],r=makeRun(owner,id,goal,vars,status,duration);
+ owner.runs.unshift(r);return r;
+}
+addExample('single',60,'lint',{TOP:'tb_atlas'},'PASS','0.8 s');
+addExample('single',61,'build',{TOP:'tb_atlas'},'PASS','4.2 s');
+artifact=addExample('single',62,'sim',{TOP:'tb_atlas',SEED:'42'},'PASS','1.6 s');
+addExample('uvm',64,'compile',{},'PASS','14.6 s');
+addExample('uvm',65,'sim',{TEST:'adc_smoke_test',SEED:'88318'},'PASS','9.3 s');
+addExample('uvm',66,'sim',{TEST:'fifo_wrap_test',SEED:'88320'},'PASS','11.8 s');
+addExample('uvm',67,'sim',{TEST:'fifo_wrap_test',SEED:'88321'},'FAIL','12.1 s');
+batch=addExample('uvm',68,'regress',{SUITE:'nightly'},'FAIL','3 m 42 s');
+point=30;selected=62;
+function current(){return p.runs.find(r=>r.id===selected)||p.runs[0]}
+const isRegression=r=>r?.owner===profiles.uvm&&r.goal==='regress'&&['PASS','FAIL'].includes(r.result);
+const hasWave=r=>r?.goal==='sim'&&['PASS','FAIL'].includes(r.result);
+const hasError=r=>r?.result==='FAIL'&&r.goal==='sim';
+const artifactTypes=r=>!r?[]:[['log','make.log','terminal'],...(hasWave(r)?[['trace',traceName(r),'wave']]:[]),...(isRegression(r)||r.goal==='coverage'&&r.result==='PASS'?[['summary','report.html','report']]:[])];
+const sampleMeta=()=>active==='single'?'Verilator':active==='uvm'?'VCS · UVM':'自定义';
 let toastTimer;
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3300)}
 function modal(title,body,action,fn){
@@ -344,26 +505,11 @@ function pop(trigger,items,event){
  menu.style.left=clamp(event?.clientX??r.left,4,innerWidth-menu.offsetWidth-6)+'px';
  menu.style.top=clamp(event?.clientY??r.bottom+4,4,innerHeight-menu.offsetHeight-5)+'px';
 }
-function stateOf(key){return phase[key]==='完成'?'ok':phase[key]==='未运行'?'mute':phase[key]==='执行中'?'accent':'warn'}
-function progressIcon(k){
- if(!phase[k])return '';
- return '<span class="fill"></span>'+ic(phase[k]==='完成'?'check':phase[k]==='未运行'?'clock':phase[k]==='执行中'?'play':'warn',stateOf(k));
-}
-function nav(){
- $('navList').innerHTML=stages.map(([name,icon,list],i)=>{
-   const items=mode==='project'?list:list.filter(([act])=>!['add','synthView','physical','bit','hardware','alt'].includes(act));
-   if(!items.length)return '';
-   if(i===0&&mode==='scan')items.unshift(['scan','扫描目录']);
-   return `<section class="flowgroup">${button('fold:'+i,ic(folded.has(i)?'right':'down')+ic(icon)+name,'stage')}
-   ${folded.has(i)?'':items.map(([act,text])=>button('action:'+act,text+progressIcon(act),'step '+(act===view?'on':''))).join('')}</section>`
- }).join('');
-}
-const closed=new Set(['simFiles','ip']);
 function drawTree(){
  const tabs=view==='waves'?['信号','层级','文件']:['层级','文件','编译顺序'];
  if(!tabs.includes(dataTab))dataTab=tabs[0];
  $('srcTabs').innerHTML=tabs.map(t=>button('data:'+t,t,t===dataTab?'on':'')).join('');
- $('treeTitle').textContent=view==='waves'?'对象与信号':'工程源';
+ $('treeTitle').textContent=view==='waves'?'对象与信号':'设计源';
  let html='';
  const item=(id,text,icon,c,indent,selected,detail='')=>{
    if(filter&&!text.toLowerCase().includes(filter.toLowerCase()))return '';
@@ -379,77 +525,25 @@ function drawTree(){
      html+=button('node:0',`<span class="arr" data-act="branch:top">${ic(closed.has('top')?'right':'down')}</span>${ic('tree','accent')}atlas_top<span class="leaf">TOP</span>`,'treeitem '+(sel===0?'sel':''),'style="padding-left:21px"');
      if(!closed.has('top')||filter)modules.slice(1).forEach((m,i)=>html+=item('node:'+(i+1),m[0],i===5?'chip':'box',i===5?'orange':'blue',2,sel===i+1,m[1]));
    }
-   html+=branch('xdc','约束','folder',1);
-   if(!closed.has('xdc')||filter)html+=item('file:7','atlas.xdc','file','orange',1,view==='code'&&file===7);
-   html+=branch('simFiles','仿真源','folder',1);
+   html+=branch('simFiles','验证源','folder',2);
+   if(!closed.has('simFiles')||filter)html+=item('file:7','atlas_checker.sv','code','violet',1,view==='code'&&file===7);
    if(!closed.has('simFiles')||filter)html+=item('file:8','tb_atlas.sv','code','violet',1,view==='code'&&file===8);
-   html+=branch('ip','IP 核','chip',1);
-   if(!closed.has('ip')||filter)html+=item('node:6','clk_wiz_0','chip','orange',1,sel===6);
+
  }else{
-   const order=dataTab==='编译顺序'?[6,5,4,3,2,1,0,8]:files.map((_,i)=>i);
+   const order=dataTab==='编译顺序'?[6,5,4,3,2,1,0,7,8]:files.map((_,i)=>i);
    order.forEach((i,j)=>html+=item('file:'+i,(dataTab==='编译顺序'?(j+1)+'  ':'')+files[i],i===7?'file':'code',i===7?'orange':'blue',0,file===i));
-   if(dataTab==='文件')html+=item('flowfile',flow,'file','accent',0,view==='flowfile');
+   if(dataTab==='文件')html+=item('flowfile','Makefile','file','accent',0,view==='flowfile');
  }
  $('tree').innerHTML=(filter?button('clearfilter','×  '+escape(filter),'link'):'')+html;
  const m=modules[sel];
- let props=[['实例',m[0]],['模块',m[1]],['时钟域',m[3]],['LUT',fmt(m[4])],['FF',fmt(m[5])],['源文件',files[sel]]];
+ let props=[['实例',m[0]],['模块',m[1]],['时钟域',m[3]],['仿真顶层','tb_atlas'],['信号',pins.filter((_,i)=>pinOwners[i]===sel).map(a=>a[0]).join(', ')||'—'],['源文件',files[sel]]];
+ if(view==='regression')props=[['用例',points[point].test],['Seed',points[point].seed],['结果',points[point].failed?'FAIL':'PASS'],['运行',fmtId(batch.id)],['来源',batch.env]];
  if(view==='waves')props=[['信号',pins[signal][0]],['位宽',pins[signal][1]+' bit'],['游标 A',value(signal,aTime)],['游标 B',value(signal,bTime)],['数据源',waveFormat+(waveRemote?' · 远端示例':' · 本地示例')],['所属实例',modules[pinOwners[signal]][0]]];
- if(view==='code')props=[['文件',files[file]],['语言',file===7?'XDC':'SystemVerilog'],['工程集',file===7?'constrs_1':file===8?'sim_1':'sources_1'],['已修改',drafts[file]===code[file]?'否':'是'],['位置','Atlas_DAQ']];
- $('propType').textContent=view==='code'?'FILE':view==='waves'?'SIGNAL':'CELL';
+ if(view==='flowfile')props=[['目标',p.goal||'—'],['依赖',p.targets.get(p.goal)?.join(' ')||'—'],['可选变量',Object.keys(p.vars).join(', ')||'—'],['来源',p.label]];
+ if(view==='code')props=[['文件',files[file]],['语言','SystemVerilog'],['工程集',file>=7?'验证源':'设计源'],['已修改',drafts[file]===code[file]?'否':'是'],['位置','Atlas_DAQ']];
+ $('propType').textContent=view==='code'?'FILE':view==='waves'?'SIGNAL':view==='regression'?'TEST':view==='flowfile'?'MAKE':'CELL';
  $('props').innerHTML=props.map(([k,v])=>`<div class="prop"><span>${k}</span><span title="${escape(v)}">${escape(v)}</span></div>`).join('');
 }
-function drawStats(){
- const alt=activeRun==='impl_2',valid=phase[alt?'alt':'impl']==='完成';
- const wns=alt?'0.087':'0.184',whs=alt?'0.041':'0.062';
- $('stats').innerHTML=`<div class="title">实现摘要<span class="fill"></span><span class="tag">${activeRun}</span></div>
- <div class="statsbody"><div class="stathead">${ic('clock','sub')}时序<span class="fill"></span><span class="${valid?'ok':'warn'} small">${valid?'满足约束':'历史快照'}</span></div>
- <div class="row"><div class="metric"><small>WNS  (ns)</small><b class="ok">+${wns}</b></div><div class="metric"><small>WHS  (ns)</small><b class="ok">+${whs}</b></div></div>
- <div class="row small mute" style="margin-top:6px">TNS 0.000 ns<span class="fill"></span>失败路径 0</div>
- ${button('timing','查看时序报告  →','link')}
- <div class="divider"></div><div class="stathead">${ic('report','sub')}资源利用率</div>
- ${[['LUT',alt?18.4:20.4,'mint'],['FF',12.4,'blue'],['BRAM',35.6,'purple'],['DSP',42.2,'orange'],['I/O',31.5,'blue']].map(([k,n,c])=>`<div class="meter"><span>${k}</span><div class="track"><div style="width:${n}%;background:var(--${c})"></div></div><span class="sub">${n}%</span></div>`).join('')}
- <div class="divider"></div><div class="stathead">${ic('layers','sub')}当前实例</div>
- <div class="mono accent ellipsis">${modules[sel][0]}</div><div class="text">${modules[sel][2]} · ${modules[sel][3]}</div>
- ${button('goCode','定位到 RTL  →','link')}</div>`;
-}
-function drawRuns(){
- const keys=mode==='project'?['sim','synth','impl','alt','bit']:['lint','sim','synth','impl'];
- if(mode==='project'&&(running==='lint'||pick==='lint'))keys.unshift('lint');
- return `<table><thead><tr>${['运行名称','状态','流程策略','WNS (ns)','TNS (ns)','已用时间','操作'].map(t=>'<th>'+t+'</th>').join('')}</tr></thead><tbody>${keys.map(k=>{
-   const [name,desc,strategy]=runDefs[k],isImp=k==='impl'||k==='alt',complete=phase[k]==='完成';
-   return `<tr data-act="inspect:${k}" class="${pick===k?'selected':''}"><td><span class="row mono">${ic(isImp?'chip':k==='sim'?'wave':k==='bit'?'flag':'layers',isImp?'blue':'sub')}${name} ${name===activeRun?'<span class="accent small">当前</span>':''}</span></td>
-   <td><span class="row ${stateOf(k)}">${ic(complete?'check':phase[k]==='执行中'?'play':'clock')}${phase[k]}${running===k?' '+pct+'%':''}</span></td>
-   <td>${k==='sim'?toolset+' · Behavioral':strategy}</td><td class="mono ${complete&&isImp?'ok':''}">${isImp&&complete?(k==='impl'?'+0.184':'+0.087'):'—'}</td><td class="mono">${isImp&&complete?'0.000':'—'}</td><td class="mono">${elapsed[k]}</td><td>${button('action:'+k,complete?'重新运行':'运行','link',running?'disabled':'')}</td></tr>`;
- }).join('')}</tbody></table>`;
-}
-function drawResults(){
- $('resultTabs').innerHTML=resultNames.map((name,i)=>button('results:'+i,name+(['','<span class="tag warn">2</span>','','',''][i]),resultTab===name?'on':'')).join('');
- const r=$('result');
- if(resultTab==='设计运行')r.innerHTML=drawRuns();
- if(resultTab==='消息')r.innerHTML=`<table><thead><tr><th>严重性</th><th>阶段</th><th>消息 · 单击定位</th><th>来源</th></tr></thead><tbody><tr data-act="file:7"><td class="warn">警告</td><td>约束</td><td>示例 · 检查异步时钟组定义</td><td>atlas.xdc:2</td></tr><tr data-act="file:1"><td class="warn">警告</td><td>综合</td><td>示例 · 确认复位策略与采样时钟域</td><td>capture_lane.sv:12</td></tr></tbody></table>`;
- if(resultTab==='日志'){r.innerHTML='<pre>'+escape(logs.join('\n'))+'</pre>';r.scrollTop=r.scrollHeight}
- if(resultTab==='报告')r.innerHTML=`<table><thead><tr><th>报告名称</th><th>来源</th><th>类型</th></tr></thead><tbody>${[['timing','时序摘要',activeRun],['physical','资源利用率',activeRun],['overview','工程摘要','Atlas_DAQ'],['waves','仿真波形 · atlas.'+waveFormat.toLowerCase(),'sim_1']].map(([a,name,job])=>`<tr data-act="${a}"><td class="accent">${name}</td><td>${job}</td><td>示例结果</td></tr>`).join('')}</tbody></table>`;
- if(resultTab==='Tcl 控制台'){
-   r.innerHTML='<div id="console"><pre id="buffer"></pre><form id="prompt">&gt;<input id="command" placeholder="输入 help、get_runs 或 report_timing_summary" autocomplete="off"></form></div>';
-   $('buffer').textContent=consoleText.join('\n');$('buffer').scrollTop=$('buffer').scrollHeight;
-   $('prompt').onsubmit=e=>{e.preventDefault();const cmd=$('command').value.trim();
-     const data={help:'get_runs   get_cells   report_timing_summary   open_run impl_1   clear',get_runs:'sim_1  synth_1  impl_1  impl_2',get_cells:modules.map(x=>x[0]).join('  '),report_timing_summary:'示例 · '+activeRun+'   TNS 0.000 ns','open_run impl_1':'显示 impl_1 的器件布局快照'};
-     if(cmd==='clear')consoleText=[];else consoleText.push('> '+cmd,Object.hasOwn(data,cmd)?data[cmd]:'原型未执行此命令。输入 help 查看示例。');
-     if(cmd==='report_timing_summary')switchView('timing');
-     if(cmd==='open_run impl_1'){activeRun='impl_1';switchView('physical')}
-     drawResults();$('command').focus();
-   };
- }
-}
-
-
-// Device and trace coordinates are logical pixels. Repaint only the active view.
-let scale=1,offX=0,offY=0,deviceGeo,drag=null,waveGeo,signal=4,aTime=120,bTime=220;
-const windows={FSDB:[0,250],VCD:[20,320],FST:[0,250]};
-const blocks=[
- [1,5,9,19,23,'#25d6bb'],[2,26,9,11,23,'#548dff'],[3,39,5,20,26,'#a88af9'],
- [4,47,33,25,15,'#42b7e9'],[5,22,34,21,13,'#f0b25b'],[6,5,34,12,10,'#e07e9e']
-];
 function surface(canvas){
  const r=canvas.getBoundingClientRect(),w=r.width,h=r.height;
  if(w<30||h<30)return null;
@@ -458,88 +552,6 @@ function surface(canvas){
  const c=canvas.getContext('2d');c.setTransform(pixel,0,0,pixel,0,0);
  return {c,w,h};
 }
-function traceLine(c,x1,y1,x2,y2,tint,alpha,bend){
- c.save();c.strokeStyle=tint;c.lineWidth=1;c.globalAlpha=alpha;c.beginPath();
- c.moveTo(x1,y1);const a=x1+(x2-x1)*bend;c.lineTo(a,y1);c.lineTo(a,y2);c.lineTo(x2,y2);c.stroke();c.restore();
-}
-function drawDevice(){
- const s=surface($('device'));if(!s)return;
- const {c,w,h}=s;
- const base=Math.min((w-62)/80,(h-75)/54),pitch=base*scale;
- const x=(w-80*pitch)/2+offX,y=(h-54*pitch-20)/2+offY;
- deviceGeo={x,y,pitch};$('mag').textContent=Math.round(scale*100)+'%';
- const dark=document.documentElement.dataset.theme==='dark';
- const tint=dark?'#7296b4':'#7993a9';
- let seed=541;const rng=()=>{seed=1664525*seed+1013904223>>>0;return seed/4294967296};
- c.save();c.translate(x,y);c.scale(pitch,pitch);
- c.fillStyle=dark?'#101f2c':'#e6eff8';c.fillRect(0,0,80,54);
- c.lineWidth=.13;c.strokeStyle=tint;c.strokeRect(0,0,80,54);
- for(let i=0;i<80;i++)for(let j=0;j<54;j++){
-   const io=i<2||i>77||j<2||j>51,bram=i%10===3,dsp=i%10===6;
-   const cell=blocks.find(([,a,b,u,v])=>i>=a&&i<a+u&&j>=b&&j<b+v);
-   const inside=cell&&rng()<(cell[0]===sel?0.91:.76);
-   c.fillStyle=inside?cell[5]:io?'#7898b8':bram?'#718ab0':dsp?'#617ea0':tint;
-   c.globalAlpha=inside?(cell[0]===sel||!sel?0.60:.30)+rng()*.31:io?0.42+rng()*.25:.13+rng()*.16;
-   const dx=bram?0.6:dsp?0.5:.74;
-   c.fillRect(i+.11,j+.12,dx,.69);
-   if(!io&&pitch>5){
-     c.globalAlpha*=.65;c.fillRect(i+.13,j+.18,dx*.34,.49);
-     c.fillStyle=dark?'#071929':'#fff';c.fillRect(i+.36,j+.12,.07,.69);
-   }
- }
- c.globalAlpha=1;
- for(const gap of [2,17,33,49,65,78]){
-  c.fillStyle=dark?'#0b1422':'#b7cbd9';c.fillRect(gap-.15,2,.44,50);
- }
- for(const l of [2,14,27,40,52]){
-  c.fillStyle=dark?'#091523':'#b7cbd9';c.fillRect(2,l-.1,76,.46);
-  c.strokeStyle=tint;c.globalAlpha=.5;c.lineWidth=.05;c.beginPath();c.moveTo(2,l);c.lineTo(78,l);c.stroke();c.globalAlpha=1;
- }
- c.restore();
- for(const [u,v] of [[0,1],[1,2],[2,3],[3,4],[0,4],[4,5],[5,0],[1,3]]){
-   const f=blocks[u],t=blocks[v],hit=sel===f[0]||sel===t[0];
-   for(let k=0;k<(hit?12:5);k++){
-     traceLine(c,x+(f[1]+f[3]*rng())*pitch,y+(f[2]+f[4]*rng())*pitch,
-       x+(t[1]+t[3]*rng())*pitch,y+(t[2]+t[4]*rng())*pitch,
-       hit?(dark?'#96fff1':'#008c7c'):t[5],hit?0.54:.28,.22+rng()*.56);
-   }
- }
- for(const [i,a,b,u,v,col] of blocks){
-   const xx=x+a*pitch,yy=y+b*pitch,ww=u*pitch,hh=v*pitch;
-   c.strokeStyle=col;c.globalAlpha=i===sel?1:.74;c.lineWidth=i===sel?2:1;c.strokeRect(xx,yy,ww,hh);
-   c.fillStyle=col;c.globalAlpha=i===sel?0.12:.045;c.fillRect(xx,yy,ww,hh);
-   c.globalAlpha=1;
-   const name=modules[i][0];c.font='600 11px Consolas,monospace';
-   const label=c.measureText(name).width+14;if(ww<label-10&&sel!==i)continue;
-   const cx=xx+ww/2,cy=yy+hh/2;
-   c.fillStyle='#091823ed';c.beginPath();c.roundRect(cx-label/2,cy-10,label,20,4);c.fill();
-   c.strokeStyle=col;c.lineWidth=.8;c.stroke();c.fillStyle='#f4f8fb';c.textAlign='center';c.textBaseline='middle';c.fillText(name,cx,cy+.5);
-   if(i===sel){c.fillStyle=col;for(const px of [xx,xx+ww])for(const py of [yy,yy+hh])c.fillRect(px-3,py-3,6,6);}
- }
- c.font='10px Consolas, monospace';c.fillStyle=color('dim');c.textAlign='center';
- for(let i=0;i<5;i++)c.fillText('X'+i,y?x+(i+.5)*16*pitch:0,y-11);
- c.textAlign='right';for(let i=0;i<4;i++)c.fillText('Y'+(3-i),x-8,y+(i+.5)*13*pitch);
- $('legend').innerHTML=blocks.map(([i,,,,,col])=>`<span><i class="swatch" style="background:${col}"></i>${['','采集','FIFO','DSP','DMA','CSR','时钟'][i]}</span>`).join('');
-}
-function where(x,y){
- if(!deviceGeo)return;
- const a=(x-deviceGeo.x)/deviceGeo.pitch,b=(y-deviceGeo.y)/deviceGeo.pitch;
- return blocks.find(([,xx,yy,w,h])=>a>=xx&&a<xx+w&&b>=yy&&b<yy+h)?.[0];
-}
-const canvas=$('device');
-canvas.onwheel=e=>{e.preventDefault();const old=scale;scale=clamp(scale*(e.deltaY>0?0.83:1.2),.7,4.5);
- offX+=(e.offsetX-canvas.clientWidth/2-offX)*(1-scale/old);offY+=(e.offsetY-canvas.clientHeight/2+10-offY)*(1-scale/old);drawDevice()};
-canvas.onpointerdown=e=>{if(e.button!==0)return;canvas.setPointerCapture(e.pointerId);drag={x:e.offsetX,y:e.offsetY,a:offX,b:offY}};
-canvas.onpointermove=e=>{
- const hint=$('hint'),i=where(e.offsetX,e.offsetY);hint.hidden=true;
- if(drag){offX=drag.a+e.offsetX-drag.x;offY=drag.b+e.offsetY-drag.y;drawDevice();return}
- if(!i)return;
- hint.textContent=modules[i][0]+' · LUT '+fmt(modules[i][4]);hint.style.left=clamp(e.offsetX+12,0,canvas.clientWidth-195)+'px';hint.style.top=Math.max(0,e.offsetY-35)+'px';hint.hidden=false;
-};
-canvas.onpointerleave=()=>$('hint').hidden=true;
-canvas.onpointerup=e=>{if(!drag)return;const i=where(e.offsetX,e.offsetY);if(i&&Math.hypot(e.offsetX-drag.x,e.offsetY-drag.y)<4)choose(i);drag=null;};
-canvas.onpointercancel=()=>drag=null;
-canvas.ondblclick=e=>{const i=where(e.offsetX,e.offsetY);if(i)edit(i);else action('fit')};
 function renderNet(){
  $('netTitle').textContent='atlas_top / '+netMode+' 结构';
  const box=(id,x,y,w,h)=>{
@@ -570,6 +582,7 @@ function value(i,t){
  if(i===8)return n%29===0&&n>10?'1':'0';
  if(i===9)return n%9>1?'1':'0';
  if(t<30)return 'X';
+ if(i===5&&hasError(artifact)&&t>=180&&t<190)return 'FFFF';
  if(i===5){
    let tick=n;
    while(tick>=12&&value(6,tick*10)!=='1')tick--;
@@ -580,11 +593,12 @@ function value(i,t){
 }
 let selection=null,heights={},scroll=0,countPins=10;
 function drawWave(){
- const s=surface(wave);if(!s)return;
- const {c,w,h}=s,[a,b]=windows[waveFormat],label=Math.min(218,w*.32),dx=(w-label-12)/(b-a);
+ const s=surface(wave);if(!s||s.w<175)return;
+ const {c,w,h}=s,[a,b]=windows[waveFormat],label=Math.max(137,Math.min(218,w*.30)),dx=(w-label-12)/(b-a);
  const x=t=>label+(t-a)*dx;
  c.fillStyle=color('pane');c.fillRect(0,0,label,h);c.fillStyle=color('dim');c.font='12px Consolas,monospace';
  c.fillText('信号名称',12,24);c.fillStyle=color('orange');c.fillText('A 值',label-65,24);
+ if(hasError(artifact)&&a<=180&&b>=180){c.fillStyle=color('red');c.globalAlpha=.18;c.fillRect(x(180),32,Math.min(10,b-180)*dx,h);c.globalAlpha=1}
  const step=[1,2,5,10,20,25,50,100,200,400,800].find(n=>n*dx>65)||800;
  c.textAlign='center';c.lineWidth=1;
  for(let t=Math.ceil(a/step)*step;t<=b;t+=step){
@@ -600,7 +614,7 @@ function drawWave(){
    const col=bits===1?'mint':i===5?'purple':'blue';
    if(signal===i){c.fillStyle=color('mintbg');c.globalAlpha=.56;c.fillRect(0,y,w,th);c.globalAlpha=1}
    c.fillStyle=color('line2');c.fillRect(0,y-1,w,1);
-   c.fillStyle=color(col);c.fillText(name,12,mid+4);c.fillText(value(i,aTime),label-65,mid+4);
+   c.fillStyle=color(col);c.fillText(name,9,mid+4);c.fillText(value(i,aTime),label-65,mid+4);
    c.strokeStyle=color(col);c.lineWidth=1.45;c.beginPath();
    let t=a;const quantum=i<2?5:10;
    while(t<b){
@@ -625,7 +639,7 @@ function drawWave(){
  }
  if(selection&&!selection.pan){const p=x(selection.start),q=x(selection.end);c.fillStyle=color('mint');c.globalAlpha=.22;c.fillRect(p,31,q-p,h);c.globalAlpha=1;}
  $('delta').textContent='A '+aTime+'    B '+bTime+'    Δ '+Math.abs(bTime-aTime)+' ns';
- $('waveFile').innerHTML=ic('wave','accent')+'atlas.'+waveFormat.toLowerCase()+(waveRemote?' · 远端模拟':' · 本地模拟')+ic('down');
+ $('waveFile').innerHTML=ic('wave','accent')+'dump.'+waveFormat.toLowerCase()+(waveRemote?' · 远端模拟':' · 本地模拟')+ic('down');
 }
 function setSpan(a,b){
  const span=clamp(b-a,4,800),left=clamp(a,0,800-span);
@@ -636,14 +650,14 @@ function zoomWave(f,r=.5){
  setSpan(t+(a-t)*f,t+(b-t)*f);
 }
 wave.onwheel=e=>{
- e.preventDefault();const {a,b,label,dx}=waveGeo,sign=Math.sign(e.deltaY||e.deltaX);
+ e.preventDefault();if(!waveGeo)return;const {a,b,label,dx}=waveGeo,sign=Math.sign(e.deltaY||e.deltaX);
  if(e.shiftKey&&signal>=0){heights[signal]=clamp((heights[signal]||clamp((wave.clientHeight-48)/countPins,34,58))-sign*6,22,164);drawWave();}
  else if(e.offsetX<label){scroll=clamp(scroll+sign,0,Math.max(0,countPins-1));drawWave()}
  else if(e.altKey||e.shiftKey)setSpan(a+(b-a)*sign*.1,b+(b-a)*sign*.1);
  else zoomWave(sign>0?1.25:.8,clamp((e.offsetX-label)/(dx*(b-a)),0,1));
 };
 wave.onpointerdown=e=>{
- if(e.button!==0)return;
+ if(e.button!==0||!waveGeo)return;
  const {label,a,b,dx,rows}=waveGeo;
  if(e.offsetX<label){const row=rows.find(r=>e.offsetY>=r[1]&&e.offsetY<r[2]);if(row)action('pin:'+row[0]);return;}
  const start=clamp(a+(e.offsetX-label)/dx,a,b);
@@ -666,293 +680,423 @@ wave.onpointerup=e=>{
 wave.onpointercancel=()=>{selection=null;drawWave()};wave.ondblclick=()=>setSpan(0,800);
 
 
-const names=['默认布局','RTL 设计','波形调试','时序分析','专注画布'];
-const objectives=['lint','sim','synth','impl','alt','bit'];
-function sequence(key,out=[]){
- const dep=key==='bit'&&activeRun==='impl_2'?'alt':runDefs[key][3];
- if(dep&&phase[dep]!=='完成')sequence(dep,out);
- out.push(key);return out;
+function syntax(){
+ const raw=drafts[file],key=pins[signal][0];
+ $('lines').innerHTML=raw.split('\n').map((_,i)=>i+1).join('<br>');
+ $('syntax').innerHTML=escape(raw).replace(/\/\/[^\n]*|\b\w+\b/g,t=>{
+   if(t.startsWith('//'))return '<i>'+t+'</i>';
+   if(t===key&&view==='pair')return '<span class="hit">'+t+'</span>';
+   if(/^(module|endmodule|input|output|logic|always_ff|always|begin|end|else|if|initial|posedge|negedge|assert)$/.test(t))return '<em>'+t+'</em>';
+   if(/^\d/.test(t))return '<mark>'+t+'</mark>';
+   return modules.some(m=>m[1]===t)?'<strong>'+t+'</strong>':t;
+ })+'\n';
+ syncScroll();
 }
-const goal=k=>k==='alt'?'impl_area':k;
-const command=k=>flow==='Tcl 脚本'?'source '+goal(k)+'.tcl':flow==='Makefile'?'make '+goal(k):'make -f '+flow+' '+goal(k);
-function launch(k){
- if(mode==='scan'&&['bit','alt'].includes(k)){toast('该目标需要工程模式');return}
- if(running){toast('已有演示任务运行中');return;}
- if(mode==='scan'&&!scanDone){toast('请先点击扫描目录');return}
- const tasks=sequence(k);
- modal('运行 · '+runDefs[k][1],`<p>Atlas_DAQ　/　${mode==='project'?'工程模式':'目录扫描'}　/　${flow}</p>
- <p>使用内置模拟数据。不会调用本机或远端编译器。</p>
- <div class="inline-code">${tasks.map(command).join('\n')}</div>
- <h4>执行顺序</h4>
- ${tasks.map((id,i)=>`<div class="row" style="margin-bottom:10px"><span class="tag">${i+1}</span>${runDefs[id][1]}<span class="mono sub">${runDefs[id][0]}</span><span class="fill"></span><span class="small mute">${i===tasks.length-1?'当前目标':'前置步骤'}</span></div>`).join('')}
- <p class="small">只补齐已过期或未完成的前置步骤，保留可复用结果。</p>`,'开始模拟',()=>{
-   queued=tasks;runType=k;resultTab='设计运行';panel.bottom=true;nextRun();
- });
+function syncScroll(){
+ const t=$('source');
+ $('lines').scrollTop=$('syntax').scrollTop=t.scrollTop;
+ $('syntax').scrollLeft=t.scrollLeft;
 }
-function invalidate(k){
- const affected= k==='xdc'?['impl','alt','bit']:k==='sim'?['sim']:['lint','sim','synth','impl','alt','bit'];
- for(const id of affected)if(id!==running&&phase[id]==='完成')phase[id]='已过期';
-}
-function nextRun(){
- const k=queued.shift();if(!k)return;
- running=k;pick=k;pct=0;
- phase[k]='执行中';logs.push('> '+command(k));paint();
- timer=setInterval(()=>{
-   pct=Math.min(100,pct+10);
-   status();if(resultTab==='设计运行')drawResults();
-   if(pct!==100)return;
-   clearInterval(timer);running='';phase[k]='完成';elapsed[k]='00:00:02';
-   logs.push('['+runDefs[k][0]+'] 完成 · 本地演示');
-   if(k==='synth')invalidate('xdc');
-   if(k==='impl'||k==='alt'){activeRun=runDefs[k][0];if(phase.bit==='完成')phase.bit='已过期'}
-   if(queued.length){nextRun();return}
-   if(k==='sim')switchView('waves');
-   else if(k==='impl'||k==='alt')switchView('physical');
-   else if(k==='synth')action('synthView');
-   else paint();
-   toast(runDefs[k][1]+'模拟完成');
- },200);
-}
-function stop(){
- clearInterval(timer);if(running){phase[running]='已停止';logs.push('已停止 '+command(running))}
- running='';queued=[];paint();toast('已停止演示任务');
-}
-const resultMenu=resultNames.map((s,i)=>['results:'+i,s]);
-function menus(){
- const scan=mode==='scan';
- return {
- '文件':[['overview','工程摘要','grid'],['add','添加源文件…','plus'],['flowMenu','选择流程…','file'],['reader','打开 FSDB / VCD / FST…','wave'],'-',['save','应用示例修改','check','Ctrl+S'],['resetExample','重置示例工程','reset']],
- '编辑':[['goCode','编辑所选模块','code'],['undo','撤销本页修改','reset'],['filter','筛选工程树','search'],['palette','搜索命令…','search','Ctrl+Shift+P']],
- '视图':[['flowPane','流程导航','panelL','Ctrl+Q',panel.flow],['dataPane','源与属性','tree','',panel.data],['bottomPane','结果区','panelB','Ctrl+J',panel.bottom],['focus','专注当前视图','expand','',focused],'-',['theme','切换深浅主题','sun'],['reset','还原布局','reset']],
- '工程':[['modeMenu','工程 / 目录模式','folder'],['settings','工程设置…','settings'],['scan','扫描 SystemVerilog 目录','search'],['file:7','实现约束 atlas.xdc','file'],['flowfile','查看流程配方','code'],['flowMenu','选择 Makefile…','layers']],
- '运行':[...objectives.map(k=>['action:'+k,runDefs[k][1]+' · '+goal(k),'play','',false,!!running||scan&&['bit','alt'].includes(k)]),'-',['stop','停止任务','stop','',false,!running]],
- '分析':[['netlist','RTL 原理图','tree'],['synthView','综合网表','layers'],['physical','已实现设计','chip'],['timing','时序报告','clock'],['waves','波形分析','wave'],['reader','FSDB 读取器','link']],
- '窗口':[...resultMenu,'-',['layouts','切换布局…','grid'],['reset','恢复默认','reset']],
- '帮助':[['about','关于此原型','help'],['keys','交互与快捷键','code']]
- };
-}
-function palette(){
- const actions=Object.entries(menus()).flatMap(([g,rows])=>rows.filter(r=>Array.isArray(r)&&r[0]!=='palette').map(r=>[r[0],g+' / '+r[1],r[2]||'file']));
- actions.push(...files.map((v,i)=>['file:'+i,v,'code']),...pins.map(([v],i)=>['pin:'+i,v,'wave']));
- modal('快速访问','<input id="query" placeholder="输入文件、信号或命令" autocomplete="off"><div class="cmdlist" id="cmds"></div>');
- const q=$('query');q.oninput=()=>{
-   const list=actions.filter(([,label])=>label.toLowerCase().includes(q.value.trim().toLowerCase())).slice(0,10);
-   $('cmds').innerHTML=list.map(([act,t,i])=>button(act,ic(i)+escape(t))).join('')||'<p>没有匹配项</p>';
- };q.onkeydown=e=>{if(e.key==='Enter')$('cmds').querySelector('button')?.click()};q.oninput();q.focus();
-}
-function choose(i){
- sel=i;drawTree();drawStats();footer();
- if(view==='netlist')renderNet();else if(view==='physical')drawDevice();
-}
-function edit(i){
+$('source').onscroll=syncScroll;
+$('source').oninput=()=>{drafts[file]=$('source').value;syntax();tabs();drawTree()};
+$('makeText').oninput=()=>{p.draft=$('makeText').value;tabs()};
+for(const id of ['source','makeText'])$(id).onkeydown=e=>{
+ if(e.key!=='Tab')return;
+ e.preventDefault();const t=e.target;
+ t.setRangeText(id==='makeText'?'\t':'    ',t.selectionStart,t.selectionEnd,'end');t.oninput();
+};
+function loadCode(i){
  file=i;if(i<modules.length)sel=i;
- $('source').value=drafts[file];$('filename').textContent=(i===7?'constraints/':i===8?'sim/':'rtl/')+files[file];
- lines();switchView('code');
+ $('source').value=drafts[i];$('filename').textContent=(i>6?'sim/':'rtl/')+files[i];
+ syntax();
 }
-function lines(){
- $('lines').innerHTML=drafts[file].split('\n').map((_,i)=>i+1).join('<br>');
+function edit(i,paired=false){
+ loadCode(i);switchView(paired?'pair':'code');
 }
-$('source').oninput=()=>{drafts[file]=$('source').value;lines();drawTree();tabs();footer()};
-$('source').onscroll=()=>$('lines').scrollTop=$('source').scrollTop;
-function switchView(key,preset=false){
- const panes=focused?savedPanel:panel;
- if(!preset&&view!=='waves'&&key==='waves'){
-   designFlow=panes.flow;panes.flow=waveFlow;
+function locate(text){
+ const t=$('source'),pos=t.value.indexOf(text);
+ if(pos===-1){toast('当前示例源码未找到该符号');return}
+ t.focus();t.setSelectionRange(pos,pos+text.length);
+ const before=t.value.substring(0,pos).split('\n');
+ t.scrollTop=Math.max(0,(before.length-4)*parseFloat(getComputedStyle(t).lineHeight));
+ t.scrollLeft=Math.max(0,before.at(-1).length*8-t.offsetWidth*.5);
+}
+function section(key,label,icon,children){
+ return '<section class="flowgroup">'+button('fold:'+key,ic(folded.has(key)?'right':'down')+ic(icon)+label,'stage')+
+ (folded.has(key)?'':children)+'</section>';
+}
+function nav(){
+ const step=(id,name)=>button(id,name,'step '+(view===id?'on':''));
+ const targets=[...p.targets.keys()].map((goal,i)=>{
+   const r=p.runs.find(r=>r.goal===goal);
+   return button('goal:'+i,'<span class="mono">'+escape(goal)+'</span><span class="fill"></span>'+
+   (r?ic(r.result==='FAIL'?'warn':r.result==='PASS'?'check':'clock',statusColor(r.result)):ic('play','mute')),
+   'step '+(p.goal===goal?'on':''),'title="选择 make '+escape(goal)+' · 右键查看操作"');
+ }).join('');
+ const flow=section('make','Makefile '+tag(p.targets.size),'terminal',targets||step('flowfile','查看配方'));
+ const r=current();
+ $('quick').hidden=panel.flow||view==='waves'||view==='regression'||focused;
+ $('quick').innerHTML=$('quick').hidden?'':flow;
+ $('navList').innerHTML=section('design','设计浏览','layers',step('code','RTL 源码')+step('netlist','模块结构')+step('flowfile','流程与配方'))+
+ flow+section('debug','验证与调试','wave',step('waves','波形调试')+step('pair','源码与波形')+
+ (active==='uvm'?step('regression','回归矩阵'):'')+step('bottom:0','运行记录'))+
+ section('files','产物 '+tag(r?fmtId(r.id):'—'),'folder',artifactTypes(r).map(([id,title,icon])=>step('artifact:'+id,ic(icon)+title)).join('')||'<div class="small mute">暂无运行记录</div>');
+}
+const results=['运行记录','消息','输出','仿真产物'];
+function rowActions(r){
+ return (hasWave(r)?button('trace:'+r.id,'波形','link'):isRegression(r)?button('batch:'+r.id,'矩阵','link'):button('log:'+r.id,'日志','link'))+
+ '　'+button('retry:'+r.id,'重跑','link',r.result==='运行中'?'disabled':'');
+}
+function logText(r){
+ if(!r)return '暂无运行记录';
+ const line=hasError(r)?'UVM_ERROR  @ 180 ns   atlas_checker.sv:5   sample != expected':isRegression(r)?'192 cases   188 passed   4 failed':r.result==='运行中'?'正在演示任务…':'';
+ return '【模拟】 '+fmtId(r.id)+'  ·  '+r.env+'\n$ '+r.cmd+'\n'+line+'\n'+r.result+'   '+r.elapsed;
+}
+function drawResults(){
+ const r=current();
+ $('resultTabs').innerHTML=results.map((name,i)=>button('bottom:'+i,name+(i===0?tag(p.runs.length):i===1&&r?.result==='FAIL'?tag(isRegression(r)?4:1):''),name===tab?'on':'')).join('');
+ const el=$('result'),last=el.scrollTop;
+ if(!r){el.innerHTML='<div class="msg">选择 Makefile 目标并运行模拟，记录将在这里显示。</div>';return}
+ if(tab===results[0]){
+   const rows=p.runs.map(k=>`<tr class="${k===r?'selected':''}" data-act="select:${k.id}" title="单击选中 · 右键重跑或对比">
+   <td class="mono">${fmtId(k.id)}</td><td class="${statusColor(k.result)} mono">● ${k.result}</td><td class="mono">${escape(k.goal)}</td>
+   <td class="mono">${escape(k.vars.TEST||k.vars.SUITE||k.vars.TOP||'—')}</td><td class="mono">${escape(k.vars.SEED||'—')}</td>
+   <td>${k.env}</td><td class="mono">${k.elapsed}</td><td>${rowActions(k)}</td><td>${button('compare:'+k.id,k===compare?'已选':'对比',k===compare?'accent':'sub')}</td></tr>`).join('');
+   el.innerHTML='<table><thead><tr>'+['运行','状态','目标','用例 / 顶层','Seed','环境','耗时','操作','差异'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table>';
+ }else if(tab===results[1]){
+   el.innerHTML=isRegression(r)?points.filter(q=>q.failed).map(q=>button('case:'+q.idx,ic('warn','bad')+q.test+'　·　Seed '+q.seed+'　·　180 ns　→ 查看失败波形','treeitem')).join(''):
+   hasError(r)?button('checker',ic('warn','bad')+'atlas_checker.sv:5　·　180 ns　采样值不匹配，定位检查器','treeitem'):'<div class="msg">该记录没有诊断消息</div>';
+ }else if(tab===results[2])el.innerHTML='<pre>'+escape(logText(r))+'</pre>';
+ else el.innerHTML='<div class="msg mono">'+fmtId(r.id)+'</div>'+artifactTypes(r).map(([id,title,icon])=>button('artifact:'+id,ic(icon,'blue')+title,'treeitem')).join('');
+ el.scrollTop=last;
+}
+function openResult(index){
+ if(focused)focus();
+ panel.bottom=true;tab=results[index];$('right').classList.remove('no-bottom');$('result').scrollTop=0;
+ drawResults();updateBar();
+}
+function drawBatch(){
+ const q=points[point],total=points.length,failed=points.filter(t=>t.failed).length;
+ $('batchName').textContent=fmtId(batch.id)+'  /  '+batch.vars.SUITE+'  /  UVM';
+ $('failedToggle').textContent=failedOnly?'显示全部':'突出失败';
+ let grid='<span>TEST / SEED</span>'+points.slice(0,24).map(t=>'<span class="index">'+t.seed.slice(-2)+'</span>').join('');
+ for(const t of points){
+   if(t.idx%24===0)grid+='<span class="'+(t.test===q.test?'accent':'sub')+'">'+t.test+'</span>';
+   const label=t.test+' · '+t.seed+' · '+(t.failed?'FAIL':'PASS');
+   grid+=button('point:'+t.idx,t.failed?'×':'','cell '+(t.failed?'fail':failedOnly?'faded':'')+(t===q?' picked':''),'title="'+label+'" aria-label="'+label+'"');
  }
- if(view==='waves'&&key!=='waves'){
-   dataTab='层级';
-   if(!preset){waveFlow=panes.flow;panes.flow=designFlow}
+ $('regBody').innerHTML=`<div class="row"><div><h2>回归结果</h2><div class="sub">8 个用例　·　24 个种子　·　88315 – 88338</div></div><span class="fill"></span>
+ <span class="ok mono">${total-failed} PASS</span>　<span class="bad mono">${failed} FAIL</span>　<span class="hero">${((total-failed)/total*100).toFixed(1)}%</span></div>
+ <div class="passTrack"><div style="flex:${total-failed}"></div><div style="flex:${failed}"></div></div>
+ <div class="matrix">${grid}</div>
+ <div id="pickInfo"><div class="row"><strong class="${q.failed?'bad':'ok'} mono">${q.failed?'FAIL':'PASS'}</strong>　<b class="mono">${q.test}</b>　<span class="sub mono">Seed ${q.seed}</span><div class="fill"></div>
+ ${button('case:'+point,ic('wave')+'查看波形','sub')} ${button('reproduce:'+point,ic('play')+'相同 Seed 重跑','primary')}</div>
+ <p class="${q.failed?'bad':'sub'}">${q.failed?'180 ns　 UVM_ERROR　 sample = FFFF　 '+ 'expected = '+expected(180):'UVM_ERROR = 0　 UVM_FATAL = 0'}</p>
+ <div class="row">${button('checker','atlas_checker.sv:5 ↗','link')}<span class="fill"></span>${button('report','查看回归报告 →','link')}</div></div>`;
+}
+function expected(t){return value(4,t)}
+function drawReport(){
+ if(coverageRun){
+   $('reportBody').innerHTML='<div class="smallcaps">ATLAS　/　'+fmtId(coverageRun.id)+'　/　模拟覆盖率报告</div><h2>覆盖率摘要</h2><p>以下为布局演示数据，未调用 URG。</p><table><thead><tr><th>范围</th><th>行覆盖</th><th>分支覆盖</th><th>翻转覆盖</th></tr></thead><tbody>'+
+   [['capture_lane','96.4','90.7','89.5'],['sample_fifo','93.8','85.0','88.7'],['axi_dma','91.1','89.2','84.9']].map(([k,...values])=>'<tr data-act="file:'+modules.findIndex(m=>m[1]===k)+'"><td>'+k+'</td>'+values.map(x=>'<td>'+x+'%</td>').join('')+'</tr>').join('')+'</tbody></table>';
+   return;
  }
- view=key;filter='';
- if(key==='waves')dataTab='信号';
- if(key==='physical')layout='默认布局';
- if(key==='netlist'||key==='code')layout='RTL 设计';
- if(key==='timing')layout='时序分析';
- if(key==='waves')layout='波形调试';
- paint();
-}
-function status(){
- const old=phase[activeRun==='impl_1'?'impl':'alt']!=='完成';
- $('status').className='row '+(running?'accent':old?'warn':'ok');
- $('status').innerHTML=ic(running?'clock':old?'warn':'check')+`<span class="mono">${running?runDefs[running][0]:activeRun}</span><span class="narrow">${running?'执行中 '+pct+'%':old?'结果已过期':'已完成'}</span>`;
- $('stop').disabled=!running;$('run').disabled=!!running;
- $('run').innerHTML=ic('play')+(running?'运行中':'运行 '+runDefs[runType][1].replace('运行',''));
-}
-function tabs(){
- views.code[0]=files[file]+(code[file]===drafts[file]?'':' •');
- views.waves[0]='atlas.'+waveFormat.toLowerCase();
- views.flowfile[0]=flow;
- $('tabs').innerHTML=Object.entries(views).filter(([k])=>k===view||!['timing','flowfile'].includes(k)).map(([id,[name,icon]])=>
-   button('view:'+id,ic(icon,id==='waves'?'accent':id==='code'?'violet':id==='physical'?'blue':'')+name,id===view?'on':'')).join('');
- const b=$('tabs').querySelector('.on');if(b)b.scrollIntoView({block:'nearest',inline:'nearest'});
+ $('reportBody').innerHTML='<div class="smallcaps">ATLAS　/　'+fmtId(batch.id)+'　/　模拟报告</div><h2>UVM 回归摘要</h2><p>共 192 项测试，188 项通过。选择失败的用例查看对应信号。</p>'+
+ '<table><thead><tr><th>测试用例</th><th>Seed</th><th>状态</th><th>首个错误</th></tr></thead><tbody>'+
+ points.filter(t=>t.failed).map(t=>'<tr data-act="case:'+t.idx+'"><td class="mono">'+t.test+'</td><td>'+t.seed+'</td><td class="bad">FAIL</td><td>180 ns · sample mismatch</td></tr>').join('')+'</tbody></table>'+button('regression','返回回归矩阵','link');
 }
 function footer(){
- const hint=view==='waves'?'左键框选放大 · Shift 拖动平移 · 单击 A / Shift 单击 B':view==='code'?'Ctrl+S 应用修改到演示工程':view==='physical'?'点选模块查看属性 · 双击定位 RTL · 滚轮缩放':'单击查看属性 · 双击定位源码';
- $('foot').innerHTML=`<span class="row accent">${ic('branch')}main</span><span class="mono narrow">Atlas_DAQ</span>
- ${button('results:1',ic('check','ok')+'0 '+ic('warn','warn')+'2')}<span class="fill"></span><span class="ellipsis">${hint}</span><span class="fill"></span>
- ${button('flowMenu',ic('terminal')+toolset)}<span class="wide mono">xc7a200t-fbg484-2</span>${button('bottomPane',ic('panelB')+'结果区')}`;
+ const hint=reading?'临时笔记 · 切换后保留':view==='waves'?'拖框放大 · Shift 平移 · 单击 A / Shift 单击 B':view==='regression'?'单击方格查看用例 · 双击查看波形':view==='flowfile'?'仅预览显式目标 · 不执行命令':'Ctrl+Shift+P 搜索　·　Ctrl+J 结果区';
+ $('foot').innerHTML=ic('branch','accent')+'main　<span class="mono narrow">Atlas</span><span class="fill"></span><span class="ellipsis">'+hint+'</span><span class="fill"></span><span class="narrow">'+sampleMeta()+'</span>'+ic('terminal')+p.env+' · 模拟';
 }
-function reports(){
- $('overviewContent').innerHTML=`<div class="accent mono">PROJECT SUMMARY</div><h2>Atlas_DAQ</h2><p>双通道采集验证 · Artix-7 / SystemVerilog 示例工程</p>
- <table><tbody>${[['顶层模块','atlas_top'],['目标器件','xc7a200t-fbg484-2'],['仿真顶层','tb_atlas'],['工程源','7 个设计单元 · 1 份约束 · 1 个测试平台'],['流程',flow],['仿真器',toolset],['当前实现',activeRun]].map(([a,b])=>`<tr><td>${a}</td><td class="mono">${b}</td></tr>`).join('')}</tbody></table><h3>进入工作区</h3><div class="row" style="flex-wrap:wrap">${button('netlist','RTL 原理图','primary')}${button('waves','仿真波形','primary')}${button('physical','器件视图','primary')}${button('timing','时序报告','primary')}</div>`;
- $('timingContent').innerHTML=`<div class="accent mono">TIMING SUMMARY · ${activeRun}</div><h2>时序分析</h2><p>以已完成的实现快照为准 · 单击关键路径定位模块 · 示例数据</p>
- <div class="row"><div class="metric"><small>最差建立余量 WNS</small><b class="ok">+${activeRun==='impl_1'?'0.184':'0.087'} ns</b></div><div class="metric"><small>总负余量 TNS</small><b>0.000 ns</b></div><div class="metric"><small>失败端点</small><b>0 / 18,640</b></div></div>
- <h3>关键路径</h3><table><thead><tr><th>起点</th><th>终点</th><th>时钟</th><th>余量</th></tr></thead><tbody>${[1,3,4,2].map((k,i)=>`<tr data-act="locate:${k}"><td class="mono">${modules[k][0]}/data_reg</td><td class="mono">${modules[k][0]}/sum_reg</td><td>${modules[k][3]}</td><td class="ok">+${((activeRun==='impl_1'?0.184:.087)+i*.07).toFixed(3)} ns</td></tr>`).join('')}</tbody></table>`;
+function tabs(){
+ const all=[['code',files[file]+(drafts[file]===code[file]?'':' •'),'code'],['netlist','RTL 结构','tree'],['waves','dump.'+waveFormat.toLowerCase(),'wave']];
+ if(active==='uvm'||view==='regression')all.push(['regression','回归矩阵','grid']);
+ all.push(['flowfile','Makefile'+(p.raw!==p.draft?' •':''),'file']);
+ if(view==='report')all.push(['report','report.html','report']);
+ $('tabs').innerHTML=all.map(([id,label,icon])=>button(id,ic(icon,id==='waves'?'accent':id==='code'?'violet':'sub')+label,view===id||view==='pair'&&['waves','code'].includes(id)?'on':'')).join('');
+ $('tabs').querySelector('.on')?.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+function updateBar(){
+ $('profile').innerHTML=Object.entries(profiles).map(([key,obj])=>button('profile:'+key,ic(key==='single'?'wave':key==='uvm'?'grid':'file')+obj.label,key===active?'on':'')).join('');
+ $('make').innerHTML=ic('file')+'Makefile'+ic('down');
+ $('theme').innerHTML=ic(document.documentElement.dataset.theme==='dark'?'sun':'moon');
+ $('paramLabel').innerHTML=escape(p.goal==='regress'?p.vars.SUITE||sampleMeta():p.goal==='sim'?p.vars.TEST||sampleMeta():sampleMeta())+ic('down');
+ $('status').innerHTML=running?ic('clock','blue')+escape(running.run.goal)+' '+running.percent+'%':ic('terminal')+p.env+' · 模拟';
+ $('runMeter').style.width=(running?.percent||0)+'%';
+ $('stop').disabled=!running;
+ $('run').disabled=!!running||!p.goal;
+ $('run').innerHTML=ic('play')+'<span id="targetName">'+(running?'演示中':'运行 '+escape(p.goal||'—'))+'</span>';
+ for(const key of ['flow','data','bottom'])document.querySelector('#bar [data-act="'+key+'Pane"]').classList.toggle('on',panel[key]);
 }
 function paint(){
  $('work').classList.toggle('no-flow',!panel.flow);
  $('top').classList.toggle('no-data',!panel.data);
  $('right').classList.toggle('no-bottom',!panel.bottom);
- $('deviceArea').classList.toggle('no-stats',!panel.stats);
- $('mode').innerHTML=(mode==='project'?'工程模式':'目录扫描')+ic('down');
- $('make').innerHTML=ic('file')+flow+ic('down');
- $('layout').innerHTML=ic('grid')+(focused?'专注画布':layout)+ic('down');
- $('theme').innerHTML=ic(document.documentElement.dataset.theme==='dark'?'sun':'moon');
- $('routeState').textContent=phase[activeRun==='impl_1'?'impl':'alt']==='完成'?'已布线 · '+activeRun:'历史布局 · '+activeRun;
- document.querySelectorAll('.view').forEach(n=>n.hidden=n.id!==view);
- for(const key of ['flow','data','bottom'])document.querySelector('[data-act="'+key+'Pane"]').classList.toggle('on',panel[key]);
- $('flowfileName').textContent=flow+' · 目标映射预览';
- $('recipe').textContent=flow==='Tcl 脚本'?'# 批处理入口示例，仅展示可用目标\n\n'+objectives.filter(k=>mode!=='scan'||!['alt','bit'].includes(k)).map(command).join('\n'):'# Atlas_DAQ · 只预览流程映射，不执行脚本\n\n'+objectives.filter(k=>mode!=='scan'||!['bit','alt'].includes(k)).map(k=>goal(k)+': '+(runDefs[k][3]?goal(runDefs[k][3]):'')+'\n\t'+({sim:toolset==='VCS'?'vcs -sverilog -f sim.f -o simv && ./simv':'verilator --binary --timing -f sim.f',lint:'verilator --lint-only -f rtl.f'}[k]||'vivado -mode batch -source scripts/'+goal(k)+'.tcl')).join('\n\n');
- status();nav();drawTree();drawStats();drawResults();tabs();footer();reports();
+ $('views').classList.toggle('pair',view==='pair');
+ document.querySelectorAll('.view').forEach(n=>n.hidden=n.id!==view&&!(view==='pair'&&['code','waves'].includes(n.id)));
+ $('makePath').textContent='Atlas / '+p.label+' / Makefile';
+ $('tip').textContent=p.targets.size+' 个显式目标　·　'+Object.keys(p.vars).length+' 个可配置变量　·　'+(p.partial?'已跳过动态或复杂语法，列表可能不完整':'静态预览，实际依赖由 Make 处理');
+ $('waveNote').hidden=!hasError(artifact);
+ if(hasError(artifact))$('waveNote').innerHTML=escape(artifact.vars.TEST)+'　·　Seed '+escape(artifact.vars.SEED)+'　·　180 ns　FFFF ≠ '+expected(180)+'<span class="fill"></span>'+button('checker','定位检查器 ↗','link');
+ updateBar();tabs();nav();drawTree();drawResults();footer();
+ if(view==='pair'||view==='code')syntax();
+ if(view==='regression')drawBatch();
  if(view==='netlist')renderNet();
- if(view==='physical')drawDevice();
- if(view==='waves')drawWave();
+ if(view==='report')drawReport();
+ if(view==='waves'||view==='pair')drawWave();
+}
+function switchView(key){
+ if(['regression','report'].includes(key)&&active!=='uvm')return switchProfile('uvm');
+ const panes=focused?savedPanel:panel;
+ if(view!=='waves'&&key==='waves'){designFlow=panes.flow;panes.flow=waveFlow}
+ if(view==='waves'&&key!=='waves'){waveFlow=panes.flow;panes.flow=designFlow}
+ if(view==='waves'&&key!=='waves')dataTab='层级';
+ if(key==='waves')dataTab='信号';
+ if(key==='pair'&&innerWidth<880){key='waves';dataTab='信号';toast('窗口较窄，已切换到波形标签')}
+ view=key;filter='';paint();
+}
+function switchProfile(key){
+ if(focused)focus();
+ if(!profiles[key]||key===active)return;
+ p.display={view,panel:{...panel},tab,artifact,selected,designFlow,waveFlow,signal,aTime,bTime,waveFormat,waveRemote,scroll,file,sel,dataTab,windows,heights,countPins};
+ active=key;p=profiles[key];compare=null;
+ const d=p.display;
+ view=d?.view||(key==='uvm'?'regression':key==='custom'?'flowfile':innerWidth>=1000?'pair':'code');
+ panel=d?.panel||{flow:key!=='single'&&innerWidth>=1000,data:innerWidth>790,bottom:true};
+ if(innerWidth<940)panel.flow=false;
+ if(view==='pair'&&innerWidth<930)view='code';
+ designFlow=d?.designFlow??panel.flow;waveFlow=d?.waveFlow??false;
+ artifact=d?d.artifact:p.runs.find(hasWave);selected=d?.selected||p.runs[0]?.id;
+ windows=d?.windows||initialWindows();heights=d?.heights||{};countPins=d?.countPins||10;
+ waveFormat=d?.waveFormat||p.format;waveRemote=d?.waveRemote??(p.env==='远端示例');
+ tab=d?.tab||results[0];signal=d?.signal??4;aTime=d?.aTime??120;bTime=d?.bTime??220;
+ scroll=d?.scroll||0;dataTab=d?.dataTab||'层级';loadCode(d?.file??1);sel=d?.sel??1;
+ $('makeText').value=p.draft;paint();
+}
+
+
+function configure(){
+ const names=Object.keys(p.vars);
+ modal('运行配置 · '+p.label,`<div class="config">
+ <label for="goal">目标</label><select id="goal">${[...p.targets.keys()].map(s=>'<option '+(p.goal===s?'selected':'')+'>'+escape(s)+'</option>').join('')}</select>
+ <label for="env">执行环境</label><select id="env"><option>本地</option><option>远端示例</option></select>
+ ${names.map((n,i)=>'<label for="var'+i+'">'+escape(n)+'</label><input id="var'+i+'" value="'+escape(p.vars[n])+'">').join('')}</div>
+ <p>命令预览</p><div class="inline-code" id="preview"></div>
+ <p class="small">仅在本页保存。读取字面量 ?= 变量，示例不会执行命令、连接主机或写入工程。</p>`,'应用配置',()=>{
+   p.env=$('env').value;p.goal=$('goal').value;
+   names.forEach((k,i)=>p.vars[k]=$('var'+i).value);
+   paint();
+ });
+ $('env').value=p.env;
+ const preview=()=>$('preview').textContent=['make',$('goal').value,...names.map((n,i)=>n+'='+JSON.stringify($('var'+i).value))].join(' ');
+ $('dialogBody').oninput=preview;preview();
+ $('dlg').onclose=()=>{$('dialogBody').oninput=null};
+}
+function importFile(){
+ modal('导入 Makefile · 静态预览','<p>选择本地文件或粘贴配方。仅在页面内读取文本，不执行 Make、展开变量或加载 include。复杂规则可能无法识别。</p><input type="file" id="fileIn"><p></p><textarea id="paste" placeholder="粘贴 Makefile 内容" spellcheck="false"></textarea><p id="importHint"></p>','载入目标',()=>{
+   const raw=$('paste').value;
+   if(!parseMake(raw).targets.size){toast('未找到显式目标');return}
+   const name=active==='custom'?'single':active;
+   if(name!==active)switchProfile(name);
+   profiles.custom=profile('自定义',raw,'本地','VCD');
+   switchProfile('custom');
+ });
+ const entry=$('paste'),fileInput=$('fileIn'),confirm=$('dialogActions').querySelector('[data-act="accept"]');
+ entry.oninput=()=>{const n=parseMake(entry.value).targets.size;confirm.disabled=!n;$('importHint').textContent='识别到 '+n+' 个显式目标'};
+ entry.oninput();
+ fileInput.onchange=async()=>{
+   const selectedFile=fileInput.files[0];if(!selectedFile)return;
+   try{entry.value=await selectedFile.text();entry.oninput()}catch{toast('文件读取失败')}
+ };
+}
+function applyMake(){
+ const info=parseMake(p.draft);
+ if(!info.targets.size)return toast('未发现可识别的显式目标，保留上次配置');
+ if(active!=='custom'&&p.draft!==p.raw){
+   const custom=profile('自定义',p.draft,p.env,p.format);
+   p.draft=p.raw;profiles.custom=custom;switchProfile('custom');
+ }else{
+   p.raw=p.draft;Object.assign(p,info);
+   if(!p.targets.has(p.goal))p.goal=[...p.targets.keys()][0];paint();
+ }
+ toast('已更新 '+p.targets.size+' 个目标 · 仅本页生效');
+}
+function launch(owner=p,goal=p.goal,vars=p.vars,env=p.env,source=p.raw){
+ if(running)return toast('请先停止当前模拟');
+ if(!goal||!parseMake(source).targets.has(goal))return toast('请先选择可用目标');
+ const r=makeRun(owner,++serial,goal,vars,'运行中','0 s',env);
+ r.source=source;
+ const begin=()=>{
+   owner.runs.unshift(r);selected=r.id;tab=results[0];panel.bottom=true;
+   running={run:r,percent:0};$('result').scrollTop=0;paint();
+   const state=running;
+   state.timer=setInterval(()=>{
+     state.percent+=5;
+     r.elapsed=(state.percent*.026).toFixed(1)+' s';
+     if(state.percent<100){
+       $('runMeter').style.width=state.percent+'%';
+       $('status').textContent=r.goal+'　'+state.percent+'%';
+       if(owner===p&&tab===results[0])drawResults();
+       return;
+     }
+     clearInterval(state.timer);running=null;
+     const fail=owner===profiles.uvm&&(goal==='regress'||goal==='sim'&&points.some(q=>q.test===vars.TEST&&q.seed===vars.SEED&&q.failed));
+     r.result=owner.label==='自定义'?'仅预览':fail?'FAIL':'PASS';
+     if(owner===p&&selected===r.id&&!reading){
+       if(isRegression(r)){batch=r;point=30;switchView('regression')}
+       else if(hasWave(r))openTrace(r,view==='pair'&&!fail);
+       else openResult(2);
+     }else if(owner.display&&owner!==p)owner.display.selected=r.id;
+     paint();toast(fmtId(r.id)+'　'+r.result+' · 模拟结束');
+   },130);
+ };
+ if(owner===profiles.single&&goal==='sim')begin();
+ else modal('模拟运行 · '+goal,'<p>'+escape(owner.label)+'　/　'+env+'</p><div class="inline-code">'+escape(r.cmd)+'</div><p>预览只发起所选目标。依赖关系由 Makefile 定义，不会执行命令、访问主机或更改真实文件。</p>','开始模拟',begin);
+}
+function openTrace(r,paired=false){
+ if(!hasWave(r))return toast('该记录没有波形');
+ artifact=r;waveFormat=r.format;waveRemote=r.env==='远端示例';
+ if(hasError(r)){
+   signal=5;scroll=2;aTime=180;bTime=190;windows[waveFormat]=[140,215];
+ }else{scroll=0;windows[waveFormat]=[0,250];signal=4;aTime=120;bTime=220}
+ switchView(paired?'pair':'waves');
+}
+function pointData(q){
+ return makeRun(batch.owner,batch.id,'sim',{TEST:q.test,SEED:q.seed},q.failed?'FAIL':'PASS','—',batch.env);
+}
+function compareRuns(r){
+ if(!compare){compare=r;drawResults();return toast('再选择一条记录进行对比')}
+ if(compare===r){compare=null;drawResults();return}
+ const a=compare;compare=null;
+ const diff=[['目标',a.goal,r.goal],['状态',a.result,r.result],['耗时',a.elapsed,r.elapsed],['环境',a.env,r.env],
+   ...Array.from(new Set([...Object.keys(a.vars),...Object.keys(r.vars)])).map(k=>[k,a.vars[k],r.vars[k]]),
+   ['产物',artifactTypes(a).map(x=>x[1]).join(', '),artifactTypes(r).map(x=>x[1]).join(', ')]];
+ drawResults();modal('运行记录对比','<table><thead><tr><th>字段</th><th>'+fmtId(a.id)+'</th><th>'+fmtId(r.id)+'</th></tr></thead><tbody>'+
+ diff.map(([k,x,y])=>'<tr><td>'+escape(k)+'</td><td>'+escape(x??'—')+'</td><td class="'+(x===y?'':'warn')+'">'+escape(y??'—')+'</td></tr>').join('')+'</tbody></table>');
+}
+function menus(){return {
+ '文件':[['profiles','切换验证示例','box'],['import','导入 Makefile…','file'],['flowfile','查看配方','code'],['save','应用编辑','check','Ctrl+S'],['docs','返回内容工作台','left']],
+ '视图':[['flowPane','流程导航','panelL','Ctrl+Q',panel.flow],['dataPane','层级与对象','tree','',panel.data],['bottomPane','结果区','panelB','Ctrl+J',panel.bottom],['pair','源码与波形并排','panelR'],['focus','专注模式','expand','',focused],['theme','切换主题','sun'],['reset','还原布局','reset']],
+ '设计':[['code','查看当前源码','code'],['netlist','RTL 结构','tree'],['filter','筛选对象','search'],['palette','搜索命令…','search','Ctrl+Shift+P']],
+ '仿真':[['config','运行配置…','settings'],...[...p.targets.keys()].map((k,i)=>['launch:'+i,'make '+k,'play','',false,!!running]),'-',['stop','停止演示','stop','',false,!running]],
+ '调试':[['waves','波形浏览','wave'],['reader','FSDB、FST、VCD…','link'],['waveRTL','定位 RTL 定义','code'],['waveFit','波形全览','fit']],
+ '分析':[['uvm','UVM 回归示例','grid'],...results.map((s,i)=>['bottom:'+i,s,'report'])],
+ '帮助':[['about','操作说明和演示范围','help']]
+}}
+function palette(){
+ const entries=Object.entries(menus()).flatMap(([k,rows])=>rows.filter(t=>Array.isArray(t)&&t[0]!=='palette'&&!t[5]).map(t=>[t[0],k+' / '+t[1]]));
+ entries.push(...files.map((s,i)=>['file:'+i,s]),...pins.map(([s],i)=>['pin:'+i,s]));
+ modal('快速访问','<input id="query" placeholder="搜索命令、信号、源文件"><div id="cmds" class="cmdlist"></div>');
+ const q=$('query');q.oninput=()=>$('cmds').innerHTML=entries.filter(([,s])=>s.toLowerCase().includes(q.value.toLowerCase())).slice(0,12).map(([id,s])=>button(id,ic('right')+escape(s))).join('')||'<p>没有匹配结果</p>';
+ q.onkeydown=e=>{if(e.key==='Enter')$('cmds').querySelector('button')?.click()};q.oninput();q.focus();
 }
 function focus(){
  if(focused){panel=savedPanel;focused=false}
- else{savedPanel={...panel};focused=true;panel={flow:false,data:false,bottom:false,stats:false}}
+ else{savedPanel={...panel};focused=true;panel={flow:false,data:false,bottom:false}}
  paint();
 }
-let lastNodeClick=null;
-function action(actionId,trigger,event){
- if(!actionId)return;
+let last=null;
+function action(id,trigger,event){
  $('menu').hidden=true;
- if(actionId==='accept'){const fn=$('dlg').accept;$('dlg').close();fn?.();return}
+ if(id==='accept'){const fn=$('dlg').accept;$('dlg').close();fn?.();return}
  if($('dlg').open)$('dlg').close();
- const [act,param]=actionId.split(':'),n=Number(param);
- if(act==='dismiss')return;
- if(act==='mainMenu')return pop(trigger,[
-   ...Object.keys(menus()).map(key=>['menu:'+key,key,'','›']),
-   '-',['palette','搜索命令…','search','Ctrl+Shift+P'],['reset','还原布局','reset']
- ]);
- if(act==='menu')return pop(trigger.closest('#menu')?$('bar').firstElementChild:trigger,menus()[param]);
- if(act==='fold'){folded.has(n)?folded.delete(n):folded.add(n);nav();return}
- if(act==='branch'){closed.has(param)?closed.delete(param):closed.add(param);drawTree();return}
- if(act==='data'){dataTab=param;filter='';drawTree();return}
- if(act==='node'){
-   const now=performance.now(),from=trigger.closest('svg')?'diagram':'tree';
-   if(view==='code'||lastNodeClick?.id===n&&lastNodeClick.from===from&&now-lastNodeClick.at<400){
-     lastNodeClick=null;edit(n);
-   }else{
-     lastNodeClick={id:n,from,at:now};choose(n);
-     if(view==='waves'){
-       const pin=pinOwners.indexOf(n);
-       if(pin>=0)action('pin:'+pin);
-       else toast('示例波形中没有记录该实例的信号');
-     }
-   }
+ const [a,v]=id.split(':'),n=Number(v),target=[...p.targets.keys()][n],r=p.runs.find(k=>k.id===n);
+ const menu=items=>pop(trigger,items);
+ if(a==='dismiss')return;
+ if(a==='space')return menu([['hdl','HDL IDE','chip','',!reading],['docs','内容工作台 · 笔记','file','',reading]]);
+ if(a==='docs'||a==='hdl'){
+   reading=a==='docs';$('app').classList.toggle('reading',reading);$('docs').hidden=!reading;
+   $('workspace').innerHTML=(reading?'内容工作台':'HDL IDE')+ic('down');paint();return;
+ }
+ if(a==='mainMenu')return menu(reading?[['hdl','返回 HDL IDE','chip']]:[...Object.keys(menus()).map(k=>['menu:'+k,k,'','›']),'-',['docs','内容工作台','file'],['palette','搜索命令','search']]);
+ if(a==='menu')return pop(trigger.closest('#menu')?$('hostMenu'):trigger,menus()[v]);
+ if(a==='profiles')return menu(Object.entries(profiles).map(([k,s])=>['profile:'+k,s.label,'box','',active===k]));
+ if(a==='profile')return switchProfile(v);
+ if(a==='uvm'){switchProfile('uvm');return switchView('regression')}
+ if(a==='flowMenu')return menu([['flowfile','查看与编辑 Makefile','code'],['import','导入或粘贴…','file'],['config','配置目标与变量…','settings']]);
+ if(a==='targets')return menu([...p.targets.keys()].map((k,i)=>['goal:'+i,k,'play','',k===p.goal]).concat([['config','运行配置…','settings']]));
+ if(a==='goal'){p.goal=target;nav();updateBar();drawTree();toast('已选目标 · make '+target);return}
+ if(a==='config')return configure();
+ if(a==='import')return importFile();
+ if(a==='apply')return applyMake();
+ if(a==='run')return launch();
+ if(a==='launch'){p.goal=target;updateBar();nav();return launch()}
+ if(a==='stop'){
+   if(running){clearInterval(running.timer);running.run.result='已停止';running=null;paint();toast('已停止本次演示')}return;
+ }
+ if(a==='select'){selected=n;nav();drawResults();return}
+ if(a==='bottom')return openResult(n);
+ if(a==='compare'&&r)return compareRuns(r);
+ if(a==='retry'&&r)return launch(p,r.goal,r.vars,r.env,r.source);
+ if(a==='reproduce'){const q=points[n];return launch(batch.owner,'sim',{TEST:q.test,SEED:q.seed},batch.env,batch.source)}
+ if(a==='trace'||a==='batch'||a==='log'){
+   selected=n;nav();if(a==='trace')return openTrace(r);
+   if(a==='batch'){batch=r;return switchView('regression')}
+   return openResult(2);
+ }
+ if(a==='artifact'){
+   const selRun=current();
+   if(v==='log')return openResult(2);
+   if(v==='trace')return openTrace(selRun);
+   if(v==='summary'){if(isRegression(selRun))batch=selRun;coverageRun=selRun.goal==='coverage'?selRun:null;return switchView('report')}
+ }
+ if(a==='report'&&view!=='report')coverageRun=null;
+ if(a==='point'||a==='case'){
+   if(a==='case'&&tab===results[1]&&isRegression(current()))batch=current();
+   point=n;
+   if(a==='case'||last?.id===id&&performance.now()-last.at<400)return openTrace(pointData(points[n]));
+   last={id,at:performance.now()};drawTree();return drawBatch();
+ }
+ if(a==='failed'){failedOnly=!failedOnly;drawBatch();return}
+ if(a==='checker'){edit(7);locate('assert');return}
+ if(a==='fold'){folded.has(v)?folded.delete(v):folded.add(v);nav();return}
+ if(a==='data'){filter='';dataTab=v;drawTree();return}
+ if(a==='branch'){closed.has(v)?closed.delete(v):closed.add(v);drawTree();return}
+ if(a==='node'){
+   sel=n;
+   if(view==='pair'||view==='code'||last?.id===id&&performance.now()-last.at<430)return edit(n,view==='pair');
+   last={id,at:performance.now()};drawTree();if(view==='netlist')renderNet();
+   if(view==='waves'){const index=pinOwners.indexOf(n);if(index>=0)action('pin:'+index);else toast('没有该实例的示例信号')}
    return;
  }
- if(act==='file'){
-   edit(n);
-   if(trigger?.closest('#result')){
-     const t=$('source'),line=n===7?2:12;
-     const start=t.value.split('\n').slice(0,line-1).join('\n').length+1;
-     t.focus();t.setSelectionRange(start,start+(t.value.split('\n')[line-1]||'').length);
-   }
-   return;
+ if(a==='goCode'||a==='file')return edit(a==='goCode'?sel:n);
+ if(a==='pin'){
+   signal=n;countPins=Math.max(countPins,n+1);
+   if(!waveGeo?.rows.some(([i,y,z])=>i===signal&&z<=wave.clientHeight))scroll=Math.max(0,n-3);
+   if(view==='pair'){loadCode(pinOwners[n]);drawTree();tabs();drawWave();return}
+   switchView('waves');return;
  }
- if(act==='locate'){sel=n;switchView('physical');return}
- if(act==='pin'){signal=n;countPins=Math.max(countPins,n+1);if(!waveGeo?.rows.some(([i,y,z])=>i===n&&z<=wave.clientHeight))scroll=Math.max(0,n-3);switchView('waves');return}
- if(act==='action'){
-   if(objectives.includes(param)){launch(param);return}
-   action(param,trigger);return;
+ if(a==='save'){
+   if(view==='flowfile')return applyMake();
+   if(view!=='pair'&&view!=='code')return toast('请先打开源码或 Makefile');
+   code[file]=drafts[file];tabs();drawTree();toast('已应用到示例内存 · 未写入原文件');return;
  }
- if(act==='view'||Object.hasOwn(views,act)){
-   const target=param||act;
-   if(target==='code'){edit(file);return}
-   if(target==='netlist')netMode='RTL';
-   if(target==='physical'||target==='timing'){panel.stats=true}
-   switchView(target);return;
+ if(a==='filter')return modal('筛选对象','<input id="filterBox" placeholder="实例、文件或信号名称">','筛选',()=>{filter=$('filterBox').value.trim();drawTree()});
+ if(a==='clearfilter'){filter='';drawTree();return}
+ if(a==='reader')return modal('离线波形 · 格式预览','<p>选择格式与位置，使用同一组合成信号体验交互。</p><select id="format"><option>FSDB</option><option>FST</option><option>VCD</option></select><p></p><select id="origin"><option>本地示例</option><option>远端示例</option></select><p>真实 FSDB 需要授权读取器。此处没有读取真实波形或连接远端。</p>','查看波形',()=>{waveRemote=!!$('origin').selectedIndex;action('format:'+$('format').value)});
+ if(a==='waveMenu')return menu(['模拟记录',...['FSDB','FST','VCD'].map(k=>['format:'+k,'dump.'+k.toLowerCase(),'wave','',k===waveFormat]),'-',['reader','切换格式和来源…','link']]);
+ if(a==='format'){waveFormat=v;artifact=null;switchView('waves');return}
+ if(a==='signals')return modal('选择信号','<div class="cmdlist">'+pins.map(([k,b],i)=>button('pin:'+i,ic('wave')+k+'　'+b+' bit')).join('')+'</div>');
+ if(a==='waveRTL'){edit(pinOwners[signal]);locate(pins[signal][0]);return}
+ if(a==='waveIn'||a==='waveOut'||a==='waveFit'){
+   if(view!=='waves'&&view!=='pair')switchView('waves');
+   if(a==='waveFit')setSpan(0,800);else zoomWave(a==='waveIn'?0.65:1.5);return;
  }
- if(act==='inspect'){
-   const [name,desc,strategy]=runDefs[param];pick=param;drawResults();
-   const use=(param==='impl'||param==='alt')&&phase[param]==='完成';
-   modal(name+' · '+desc,`<p>${strategy} · ${phase[param]}</p><div class="inline-code">${command(param)}</div><p>源集 sources_1　约束集 constrs_1　仿真集 sim_1</p>`,use?'设为当前实现':phase[param]==='完成'?'查看设计':'运行模拟',()=>{
-     if(use){activeRun=name;switchView('physical')}else if(phase[param]!=='完成')launch(param);else if(param==='sim')switchView('waves');else if(param==='synth')action('synthView');else action('results:2');
-   });return;
- }
- if(act==='results'){panel.bottom=true;resultTab=resultNames[n];drawResults();$('right').classList.remove('no-bottom');if(n===4)$('command').focus();redraw();return}
- if(act==='targets')return pop(trigger,objectives.map(k=>['goal:'+k,goal(k)+' · '+runDefs[k][1],'play','',runType===k,mode==='scan'&&['alt','bit'].includes(k)]));
- if(act==='goal'){runType=param;status();return}
- if(act==='modeMenu')return pop(trigger,[['projectMode','工程模式','box','',mode==='project'],['scan','非工程模式 · 扫描目录','search','',mode==='scan']]);
- if(act==='projectMode'||act==='scan'){
-   if(running){toast('请先停止当前演示任务');return}
-   if(mode==='project')projectFlow=flow;
-   mode=act==='scan'?'scan':'project';scanDone=mode==='scan';flow=scanDone?'Tcl 脚本':projectFlow;toolset=flow==='Makefile'?'VCS':'Verilator';
-   runType=scanDone?'sim':'impl';logs.push(scanDone?'[模拟扫描] 识别 7 个设计单元，推断顶层 atlas_top':'[工程] 已恢复 Atlas_DAQ');resultTab='日志';panel.data=panel.bottom=true;
-   if(scanDone){netMode='RTL';switchView('netlist');toast('模拟扫描完成 · 顶层 atlas_top')}else switchView('overview');return;
- }
- if(act==='flowMenu')return pop(trigger,[
-  ['flow:0','工程 Makefile · VCS','file','',flow==='Makefile'],
-  ['flow:1','内置流程 · Verilator','layers','',flow==='Default.mk'],
-  ['flow:2','Tcl 脚本 · 批处理','terminal','',flow==='Tcl 脚本'],
-  '-',['flowfile','查看配方映射','code']]);
- if(act==='flow'){
-   if(running){toast('请先停止演示任务');return}
-   if(flow!==['Makefile','Default.mk','Tcl 脚本'][n])invalidate('rtl');
-   flow=['Makefile','Default.mk','Tcl 脚本'][n];toolset=n===0?'VCS':'Verilator';
-   waveFormat=n===0?'FSDB':'FST';waveRemote=false;runType='sim';switchView('flowfile');return;
- }
- if(act==='layouts')return pop(trigger,names.map((v,i)=>['layout:'+i,v,'grid','',focused?i===4:layout===v]));
- if(act==='layout'){
-   if(n===4){focus();return}
-   if(focused)focus();
-   panel={flow:n!==2,data:true,bottom:true,stats:true};resultTab=n===3?'报告':n===2?'消息':'设计运行';
-   if(n===2){waveFlow=false}else{designFlow=true}
-   switchView(['physical','netlist','waves','timing'][n],true);return;
- }
- if(act==='waveMenu')return pop(trigger,['离线波形 · 模拟数据',...['FSDB','VCD','FST'].map(k=>['format:'+k,'atlas.'+k.toLowerCase(),'wave','',k===waveFormat]),'-',['reader','配置 FSDB 读取器…','link']]);
- if(act==='format'){waveFormat=param;switchView('waves');return}
- if(act==='reader'){modal('打开波形 · FSDB / VCD / FST',`<p>原型使用内置数字事件演示波形交互，不会读取真实文件。</p><p>格式</p><select id="format"><option>FSDB</option><option>VCD</option><option>FST</option></select><p>数据来源</p><select id="origin"><option>本地文件</option><option>远端工程 · 规划</option></select>
- <div class="inline-code" style="margin-top:14px">digwriter.trace/1　·　读取器未连接</div><p>真实 FSDB 需要已授权的兼容读取器。建议由文件所在主机解析，只回传所选信号与时间范围。远端示例不建立网络连接。</p>`,'打开模拟记录',()=>{waveFormat=$('format').value;waveRemote=!!$('origin').selectedIndex;switchView('waves')});$('origin').selectedIndex=Number(waveRemote);return}
- if(act==='run'){launch(runType);return}
- if(act==='stop'){if(running)stop();return}
- if(act==='focus'){focus();return}
- if(act==='goDevice'){switchView('physical');return}
- if(act==='goCode'||act==='waveRTL'){edit(act==='waveRTL'?pinOwners[signal]:sel);if(act==='waveRTL'){const t=$('source'),p=t.value.indexOf(pins[signal][0]);if(p>=0){t.focus();t.setSelectionRange(p,p+pins[signal][0].length)}else toast('示例源码中未匹配到该信号')}return}
- if(act==='synthView'){netMode='综合网表';switchView('netlist');return}
- if(act==='theme'){const root=document.documentElement;root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';paint();return}
- if(act==='palette'){palette();return}
- if(act==='filter')return modal('筛选工程树','<input id="filter" placeholder="模块、文件或信号名称">','筛选',()=>{filter=$('filter').value.trim();drawTree()});
- if(act==='clearfilter'){filter='';drawTree();return}
- if(act==='stats'){panel.stats=!panel.stats;paint();return}
- if(act==='high'){high=!high;document.documentElement.style.setProperty('--low',high?'43vh':'');if(!high)document.documentElement.style.removeProperty('--low');return}
- if(act.endsWith('Pane')){const k=act.slice(0,-4);panel[k]=!panel[k];paint();return}
- if(act==='plus'||act==='minus'||act==='fit'){if(act==='fit'){scale=1;offX=offY=0}else scale=clamp(scale*(act==='plus'?1.2:.8),.7,4.5);drawDevice();return}
- if(act==='waveFit'){setSpan(0,800);return}
- if(act==='waveIn'||act==='waveOut'){zoomWave(act==='waveIn'?0.65:1.5);return}
- if(act==='save'||act==='undo'){
-   if(view!=='code')return toast('请先打开示例源码');
-   if(act==='undo'){drafts[file]=code[file];edit(file);return}
-   if(running)return toast('演示运行期间请稍后再应用');
-   if(code[file]===drafts[file])return toast('没有未应用的修改');
-   code[file]=drafts[file];invalidate(file===7?'xdc':file===8?'sim':'rtl');
-   logs.push('[更新] '+files[file]+' · 相关结果已过期');paint();toast('已应用到内存示例 · 请查看设计运行状态');return;
- }
- if(act==='signals')return modal('添加信号',pins.map(([name,bits],i)=>button('pin:'+i,ic(bits===1?'wave':'layers')+name+' ['+bits+']','sub')).join(''));
- if(act==='settings'){modal('工程设置 · Atlas_DAQ','<p>顶层模块</p><div class="inline-code">atlas_top　 /　仿真顶层 tb_atlas</div><p>工具流程</p><select id="tool"><option>工程 Makefile · VCS</option><option>内置 Makefile · Verilator</option><option>批处理 · Tcl</option></select><p>仅在本次原型中生效，修改流程会让已有结果过期。</p>','应用',()=>{if(running)return toast('请先停止当前任务');const t=$('tool').selectedIndex;action('flow:'+t)});$('tool').selectedIndex=['Makefile','Default.mk','Tcl 脚本'].indexOf(flow);return}
- if(act==='hardware')return modal('硬件管理器','<p>原型仅展示连接步骤。没有访问板卡、JTAG 或本机驱动。</p><div class="inline-code">Atlas · 虚拟目标　/　未连接</div>','查看调试波形',()=>switchView('waves'));
- if(act==='add')return modal('添加源文件','<p>从内置样例选择文件进行导航。原型不会修改真实工程。</p><div class="cmdlist">'+files.map((name,i)=>button('file:'+i,ic('file')+name)).join('')+'</div>');
- if(act==='resetExample'){location.reload();return}
- if(act==='reset'){focused=false;high=false;designFlow=innerWidth>=880;waveFlow=false;resultTab='设计运行';panel={flow:designFlow,data:true,bottom:true,stats:true};for(const key of ['data','left','low','props'])document.documentElement.style.removeProperty('--'+key);scale=1;offX=offY=0;switchView('physical',true);return}
- if(act==='about'||act==='keys')return modal('DigWriter · HDL IDE 布局原型','<p>本页使用 Atlas 工程和模拟数据，参考 Vivado 2026.1 的任务布局。没有连接真实编译器、仿真器或 FSDB 库。</p><p>双击层级模块打开 RTL，点击运行名称查看详情。编辑示例源码并应用，可观察相关阶段变为过期。</p><p>Ctrl+Q 切换流程导航，Ctrl+J 切换结果区，Ctrl+Shift+P 搜索。拖动分隔线调整布局，Esc 退出专注。</p><p>波形支持左右拖框放大、Shift 拖动平移、双游标和单信号行高。所有修改仅在页面内存中保存。</p>');
+ if(a==='focus')return focus();
+ if(a==='theme'){const root=document.documentElement;root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';paint();return}
+ if(a==='palette')return palette();
+ if(a==='high'){high=!high;document.documentElement.style.setProperty('--low',high?'43vh':'');return}
+ if(a.endsWith('Pane')){if(focused)focus();const k=a.slice(0,-4);panel[k]=!panel[k];paint();return}
+ if(a==='reset'){focused=high=false;panel={flow:active!=='single'&&innerWidth>=1000,data:true,bottom:true};
+   for(const k of ['left','data','props','low'])document.documentElement.style.removeProperty('--'+k);paint();return}
+ if(a==='about')return modal('Atlas · 仿真验证原型','<p>单模块示例用内置 Makefile 一键演示 sim。选择 UVM 回归查看测试矩阵，单击选中，双击查看波形。</p><p>在运行记录里右键重跑或对比。修改内置 Makefile 会建立自定义示例。只解析常用显式目标及简单变量，不执行任何工具。</p><p>所有结果、波形和远端状态均为模拟。页面刷新后会丢弃所有修改。</p>');
+ if(['pair','code','waves','netlist','flowfile','regression','report'].includes(a))switchView(a);
 }
-// Avoid a second global menu and product header inside the report reader.
-const hosted=window.self!==window.top;
+
 if(hosted){
  document.documentElement.classList.add('hosted');
- $('bar').insertAdjacentHTML('afterbegin',button('mainMenu',ic('chip')+'HDL IDE'+ic('down'),'accent'));
+ $('bar').insertAdjacentHTML('afterbegin',button('mainMenu',ic('chip')+'HDL IDE'+ic('down'),'accent','id="hostMenu"'));
  $('badge').textContent='模拟数据';
  $('status').before($('badge'),$('theme'));
 }
@@ -962,11 +1106,14 @@ document.addEventListener('click',e=>{
  if(btn&&!btn.disabled){action(btn.dataset.act,btn,e);return;}
  $('menu').hidden=true;
 });
+
 document.addEventListener('contextmenu',e=>{
- const n=e.target.closest('[data-act^="node:"]'),r=e.target.closest('[data-act^="inspect:"]');
- if(!n&&!r)return;e.preventDefault();
- if(n){choose(Number(n.dataset.act.split(':')[1]));pop(n,[['goCode','转到定义','code'],['netlist','查看原理图','tree'],['physical','定位到器件','chip'],['waves','在波形中查看','wave']],e)}
- if(r){const id=r.dataset.act.split(':')[1];pop(r,[['inspect:'+id,'查看运行详情','report'],['action:'+id,'运行 '+runDefs[id][0],'play'],['results:2','查看日志','terminal']],e)}
+ const el=e.target.closest('[data-act]');if(!el)return;
+ const [k,v]=el.dataset.act.split(':');let items;
+ if(k==='node'){sel=Number(v);items=[['goCode','转到定义','code'],['netlist','查看 RTL 结构','tree'],['waves','查看仿真波形','wave']]}
+ if(k==='goal')items=[['launch:'+v,'模拟运行','play','',false,!!running],['goal:'+v,'选为当前目标','check'],['flowfile','查看 Makefile','code']];
+ if(k==='select')items=[['retry:'+v,'按原参数重跑','play','',false,!!running],['compare:'+v,'对比运行记录','layers'],['log:'+v,'查看日志','terminal']];
+ if(items){e.preventDefault();pop(el,items,e)}
 });
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){
@@ -975,7 +1122,7 @@ document.addEventListener('keydown',e=>{
    if(selection){selection=null;drawWave();return}
    if(focused)focus();return;
  }
- if(!(e.ctrlKey||e.metaKey)||$('dlg').open)return;
+ if(reading||!(e.ctrlKey||e.metaKey)||$('dlg').open)return;
  const key=e.key.toLowerCase(),id=key==='p'&&e.shiftKey?'palette':key==='j'?'bottomPane':key==='q'?'flowPane':key==='s'?'save':null;
  if(id){e.preventDefault();action(id)}
 });
@@ -993,22 +1140,16 @@ for(const sash of document.querySelectorAll('[data-drag]')){
    sash.onlostpointercapture=()=>{sash.onpointermove=null;sash.classList.remove('drag')};
  };
 }
-function redraw(){if(view==='physical')drawDevice();if(view==='waves')drawWave()}
-new ResizeObserver(redraw).observe($('views'));
-new ResizeObserver(redraw).observe(canvas);
-function responsive(){
- panel.stats=innerWidth>=1150;panel.flow=innerWidth>=880;designFlow=panel.flow;
- panel.data=innerWidth>=660;paint();
-}
-for(const [size,key] of [[1150,'stats'],[880,'flow'],[660,'data']]){
- const query=matchMedia('(min-width: '+size+'px)');
- query.addEventListener('change',e=>{
-   const target=focused?savedPanel:panel;
-   if(key==='flow'){designFlow=e.matches;if(view==='waves')return}
-   target[key]=e.matches;paint();
- });
-}
-responsive();
+
+new ResizeObserver(()=>{if(!reading&&(view==='pair'||view==='waves'))drawWave()}).observe(wave);
+const compact=matchMedia('(max-width:999px)');
+compact.addEventListener('change',e=>{
+ if(e.matches){panel.flow=false;if(view==='pair')view='code'}
+ else if(!focused)panel.flow=active!=='single'&&view!=='waves';
+ paint();
+});
+if(compact.matches)view='code';
+$('makeText').value=p.draft;loadCode(1);paint();
 })();
 </script>
 </body></html>
