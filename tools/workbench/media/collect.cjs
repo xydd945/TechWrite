@@ -49,10 +49,13 @@ const captureSet={
   hwproject:['project-flow','project-menu','project-targets']
 };
 
-function dimensions(bytes) {
+// These three RGB captures come from the browser tests, separate from
+// WebView2 capture runs. Never auto-discover other images in the directory.
+const deskScreens=['dual-layout.png','dual-narrow.png','wave-box-zoom.png'];
+function dimensions(bytes,name) {
   if(bytes.toString('hex',0,8)==='89504e470d0a1a0a') {
     assert.equal(bytes.toString('ascii',12,16),'IHDR');
-    assert.equal(bytes[25],6,'RGBA preview expected');
+    assert.equal(bytes[25],deskScreens.includes(name)?2:6,'Unexpected PNG colour type');
     return [bytes.readUInt32BE(16),bytes.readUInt32BE(20)];
   }
   if(bytes.toString('ascii',0,6)==='GIF89a')
@@ -82,7 +85,7 @@ function dimensions(bytes) {
   return result;
 }
 function entry(name,bytes) {
-  const [width,height]=dimensions(bytes);
+  const [width,height]=dimensions(bytes,name);
   return {name,width,height,bytes:bytes.length,sha256:digest(bytes)};
 }
 function namesFor(scene,names) {
@@ -135,6 +138,12 @@ function collect(run,write=false,selected=null) {
       manifest.push(row);
     }
   }
+  for(const name of deskScreens){
+    const expected=JSON.parse(fs.readFileSync(path.join(target,'index.json'),'utf8')).find(m=>m.name===name);
+    const row=entry(name,fs.readFileSync(path.join(target,name)));
+    assert.deepEqual(row,expected,'Review changed desk screenshot '+name);
+    manifest.push(row);
+  }
   // All input validation happens before writing. Do not prune any other files.
   if(write) {
     fs.mkdirSync(target,{recursive:true});
@@ -146,7 +155,7 @@ function collect(run,write=false,selected=null) {
 function verify() {
   const manifest=JSON.parse(fs.readFileSync(path.join(target,'index.json'),'utf8'));
   const files=Object.entries(captureSet).flatMap(([scene,names])=>namesFor(scene,names));
-  assert.deepEqual(manifest.map(m=>m.name),files);
+  assert.deepEqual(manifest.map(m=>m.name),files.concat(deskScreens));
   for(const item of manifest) {
     assert.deepEqual(entry(item.name,fs.readFileSync(path.join(target,item.name))),item);
   }

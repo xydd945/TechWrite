@@ -109,7 +109,10 @@ async function main() {
     const local=/(?:[a-z]:[\\/]+Users[\\/]+(?!User[\\/]|Public[\\/])[^\s\\/]+|file:\/\/\/[A-Za-z]:|-----BEGIN (?:OPENSSH |RSA )?PRIVATE KEY-----|authorization:\s*bearer\s+\S{15,})/i;
     assert.ok(!local.test(bytes.toString('utf8')),'Review offline attachment '+file);
   }
-  assert.equal(manifest.length,68);
+  assert.equal(manifest.length,71);
+  for(const name of ['dual-layout.png','dual-narrow.png','wave-box-zoom.png'])assert(manifest.some(row=>row.name===name));
+  assert(chapters.some(c=>c.id==='dual-workbench'));
+  assert(chapters.some(c=>c.id==='dual-validation'));
   for(const name of ['code-settings','atlas-rename','workbench-actions','sdk-panel','python-debug','protocol-tracks','protocol-mapping','protocol-error','screen-picker','detached-wave','measurement','spectral-analysis','spectral-setup','atlas-link','signal-expression','memory-map','fsm','interactive-sim','wave-menu','wave-context','wave-tools','groups','network-lab','serial-lab','pcie-lab','project-flow','project-menu','project-targets'])assert.ok(manifest.some(frame=>frame.name===name+'.webp'));
   assert.ok(manifest.some(frame=>frame.name==='x11-menu.webp'));
   assert.ok(manifest.some(frame=>frame.name==='remote-connect.webp'));

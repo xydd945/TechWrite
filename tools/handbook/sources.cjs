@@ -20,6 +20,7 @@ const chapters = [
   ['index', '按任务查找', '', guide+'README.md'],
   ['getting-started', '安装和首次使用'],
   ['workspace', '面板与工程检索'],
+  ['dual-workbench','双工作台与波形手势'],
   ['pdf', 'PDF 电路图', '阅读与设计'],
   ['writing', 'Markdown 写作'],
   ['registers', '寄存器与地址空间'],
@@ -38,6 +39,7 @@ const chapters = [
   ['changes', '本次变更', '附录', 'CHANGELOG.md'],
   ['setup', '安装向导', '', 'docs/reports/2026-12-26-安装向导.md'],
   ['architecture', '工作台升级记录', '', 'docs/engineering/工作台升级.md'],
+  ['dual-validation','双工作台验证记录','','docs/engineering/dual-workbench.md'],
   ['benchmarks', '复现实验', '', 'tools/workbench/README.md'],
   ['toolchain', 'HDL 工具链', '', 'docs/engineering/HDL工具链.md'],
   ['identity', '品牌资产', '', 'docs/engineering/品牌资产.md'],
@@ -102,7 +104,11 @@ function resolveLink(file,href) {
 // Package the current entry only. The full history and build-only tools stay
 // in the repository. A text path is more useful offline than a dead link.
 function distributedText(file,src) {
+  if(file==='docs/engineering/dual-workbench.md')
+    src=src.replace(/\[([^\]\n]+)\]\(\.\.\/\.\.\/(tools\/workbench\/(?:wave-input|dual-integration)\.cjs)\)/g,
+      (_,title,name)=>title+'（源码仓库 `'+name+'`）');
   if(file==='CHANGELOG.md') {
+    src=src.replace(/\[发布说明与校验值\]\(docs\/reports\/[\d.-]+-发布说明\.md\)/g,'发布附件与校验值请参阅发布页。');
     const first = src.indexOf('\n## ');
     const second = first<0 ? -1 : src.indexOf('\n## ',first+4);
     if (second>0) src = src.slice(0,second).trimEnd()+'\n\n完整历史请参阅源码仓库的 `CHANGELOG.md`。\n';
