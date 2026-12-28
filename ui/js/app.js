@@ -1451,7 +1451,8 @@
     if (api.available) {
       SF.sessions=sessionHost();
       SF.shellReady = new Promise(function (resolve) {
-        bootDesktop(resolve).then(resolve, resolve);
+        SF.workspaceReady=bootDesktop(resolve);
+        SF.workspaceReady.then(resolve, resolve);
       });
     } else {
       bootDemo();
@@ -1583,6 +1584,7 @@
       shellReady();
       await SF.sessions.restore(root,read('sf-desk-last'));
       SF.screens?.restore?.(root);
+      return true;
     } catch (err) {
       SF.toast('工作区初始化失败：' + (err && err.message ? err.message : err));
       setStatus('工作区不可用', true);
@@ -3819,6 +3821,7 @@
   var pendingImportPrompt=false;
   function askTempImport(tab) {
     if (tab.importing || pendingImportPrompt) return Promise.resolve('cancel');
+    if (tab.atlas && !tab.dirty && !tab.edited && tab.md===tab.savedMd) return Promise.resolve('skip');
     if (autoAddTemp()) return Promise.resolve('add');
     return new Promise(function (resolve) {
       var modal = document.getElementById('temp-import-editor');
@@ -14030,9 +14033,12 @@
   function ctxTabContextGroups(tab) {
     var path = tab.getAttribute('data-path');
     var active = path === current.path;
+    const compare=SF.dock?.contentMode?.()&&SF.deskPair?.canCompare(path)?
+      [ctxItem('与另一文档并排查看',()=>SF.deskPair.document(path),{id:'tab.beside',glyph:'split'})]:[];
     if (active) {
       return [
         ctxGroup('标签', [
+          ...compare,
           ctxItem('保存', function () { activateTab(path).then(function () { saveNow(true); }); }, { id: 'tab.save', icon: '⤓' }),
           ctxItem('关闭标签', function () { closeTab(path); }, { id: 'tab.close', icon: '×' }),
           ctxItem('关闭全部标签', closeAllTabs, { id: 'tab.close-all', icon: '×' })
@@ -14045,6 +14051,7 @@
     }
     return [
       ctxGroup('标签', [
+        ...compare,
         ctxItem('切换到此标签', function () { activateTab(path); }, { id: 'tab.activate', icon: '↗' }),
         ctxItem('关闭标签', function () { closeTab(path); }, { id: 'tab.close', icon: '×' })
       ]),
@@ -17413,6 +17420,36 @@
   };
 
   window.SF.appActions = {
+    async openAtlasSource(file,token){
+      if(workspaceChanging||!['atlas_top.sv','atlas_csr.sv','capture_lane.sv'].includes(file))return;
+      const scope=tabScopeSeq,owner=++openProgressSeq;
+      const valid=()=>!workspaceChanging&&scope===tabScopeSeq&&owner===openProgressSeq;
+      let tab=tabs.find(t=>t.temp&&t.atlas===file);
+      if(!tab){
+        const response=await fetch('assets/atlas/'+file);
+        if(!response.ok)throw Error('内置示例源文件不可用');
+        const md=await response.text();
+        if(!valid()||!md.includes('module '+file.slice(0,-3)))return;
+        if((dirty||current.pendingSave)&&!await flushBeforeLeave())return;
+        if(!valid())return;
+        tab={path:'temp://'+(++tempSeq)+'/'+file,fileName:file,title:file,kind:'code',temp:true,atlas:file,
+          savedMd:md,md,dirty:false,file:new File([md],file,{type:'text/plain'})};
+        tabs.push(tab);
+      }
+      if(await activateTab(tab.path)===false||!token||current.path!==tab.path)return;
+      const lines=tab.md.split('\n'),index=lines.findIndex(s=>s.includes(token));
+      if(index>=0)await SF.appActions.openDocAtLine(tab.path,index,{kind:'hdl',column:lines[index].indexOf(token),width:token.length});
+    },
+    activeDocument:()=>current.path,
+    documentLanguage:path=>codeLangOf(path),
+    async comparisonText(path){
+      const t=findTab(path);
+      if(!t||!['code','md'].includes(t.kind)||workspaceChanging)return null;
+      if(t.suspended&&!await resumeTab(t))return null;
+      if(!tabs.includes(t)||workspaceChanging)return null;
+      if(current.path===path)captureCurrent();
+      return t.md;
+    },
     documentTabs:()=>tabs.map(t=>({path:t.path,title:t.title||SF.basename(t.path),kind:t.kind,dirty:t.dirty,preview:t.preview})),
     activateDocument:activateTab,closeDocument:closeTab,moveDocument:moveTab,retainDocument:retainTab,
     openSettings: openSettings,

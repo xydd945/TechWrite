@@ -19,6 +19,15 @@ window.SF = window.SF || {};
 window.SF.dock = (function () {
   var DV = window['dockview-core'] || null;
   var LAYOUT_KEY = 'sf-desk-dock-layout';
+  // Independent of panel visibility. Layout records created before the
+  // document desk can be restored intact when switching back.
+  const deskChoice='sf-desk-workbench-mode';
+  function preferredDesk(){
+    try{return localStorage.getItem(deskChoice)!=='panels';}catch{return true;}
+  }
+  function rememberMode(mode){
+    try{localStorage.setItem(deskChoice,mode);}catch{}
+  }
   var LAYOUT_BAK = 'sf-desk-dock-layout.bak';
   var CUSTOM_KEY = 'sf-desk-dock-layouts';   /* 用户命名的布局方案集合 */
   var SCHEMA = 7;                 /* v7：grid + floats + hidden + maximized（B.6） */
@@ -633,7 +642,7 @@ window.SF.dock = (function () {
       const files=external('files')?null:addPanelById('files',{direction:'left'});
       const editor=external('editor')?null:addPanelById('editor',files?
         {referencePanel:files,direction:'right'}:{direction:'right'},
-        {initialWidth:Math.max(320,m.vw-(m.compact?206:244))});
+        {initialWidth:Math.max(320,m.vw-(m.compact?206:230))});
       if(files)delete state.hidden.files;
       if(editor)delete state.hidden.editor;
       const keepHDL=!external('hdl')&&previouslyUsingHDL(state.contentReturn);
@@ -1035,6 +1044,29 @@ window.SF.dock = (function () {
 
   /* ---------- 预设 / 重置 ---------- */
   const bottomTools=['terminal','lab-make-output','lab-transactions','lab-measure','lab-spectrum'];
+  let pinnedTool=null;
+  function pinTool(id){
+    if(!state.contentReturn||!bottomTools.includes(id))return;
+    const old=panelOf(pinnedTool),next=panelOf(id);
+    pinnedTool=id===pinnedTool?null:id;
+    if(old&&old!==next&&!isFloating(old)&&!isFloating(next)){
+      old.api.moveTo({group:groupOf(next),position:'center'});
+      activatePanel(id);
+    }else if(!pinnedTool&&next){
+      const peer=bottomTools.map(panelOf).find(p=>p&&p!==next&&!isFloating(p));
+      if(peer&&groupOf(peer)!==groupOf(next))next.api.moveTo({group:groupOf(peer),position:'center'});
+    }
+    SF.contentDesk?.sync();scheduleSave(0);
+  }
+  function toolForDesk(){
+    return bottomTools.find(k=>k!==pinnedTool&&isPanelVisible(k))||bottomTools.find(isPanelVisible);
+  }
+  function shareToolRow(id){
+    const p=panelOf(id),pin=panelOf(pinnedTool);
+    if(!pin||!p||pin===p||isFloating(pin)||isFloating(p)||groupOf(pin)!==groupOf(p))return;
+    pin.api.moveTo({group:groupOf(p),position:'left'});
+    activatePanel(id);
+  }
   function previouslyUsingHDL(rec){
     return !!(rec?.grid?.panels?.hdl && (SF.scope?.info().count || SF.hdlWorkflow?.state?.()?.busy));
   }
@@ -1046,13 +1078,14 @@ window.SF.dock = (function () {
       g.api.setVisible(false);scheduleSave(0);SF.contentDesk.sync();return;
     }
     SF.workbench.open(id);
+    shareToolRow(id);
     SF.contentDesk.sync();
   }
   function deskPlacement(id,original) {
     const docked=k=>panelOf(k)&&!isFloating(panelOf(k))&&!external(k);
     const middle=['editor','hdl'].find(docked);
     if(bottomTools.includes(id)){
-      const same=bottomTools.find(docked);
+      const same=bottomTools.find(k=>docked(k)&&k!==pinnedTool)||bottomTools.find(docked);
       if(same)return {referencePanel:same,direction:'within'};
       if(middle)return {referencePanel:middle,direction:'below',initialHeight:248};
     }
@@ -1066,10 +1099,30 @@ window.SF.dock = (function () {
   }
   function useContentDesk() {
     if(!state.active||!state.api)return false;
-    if(state.contentReturn)return restoreWorkspaceLayout(state.contentReturn);
+    if(state.contentReturn){
+      const ok=state.contentReturn.stock?rebuild('writing'):restoreWorkspaceLayout(state.contentReturn);
+      if(ok)rememberMode('panels');
+      return ok;
+    }
     const previous=collectRecord();
     if(!previous)return false;
-    return rebuild('custom',previous);
+    const ok=rebuild('custom',previous);
+    if(ok)rememberMode('content');
+    return ok;
+  }
+  function startContentDesk(){
+    if(!state.active||!preferredDesk())return;
+    // Migrate stock six-group workspaces once. Hand-arranged layouts,
+    // detached windows and explicit preset choices retain their positions.
+    if(!state.contentReturn&&state.preset==='writing'&&!state.custom&&!state.maximized&&
+        !SF.screens?.list().length&&state.api.groups.length===6&&
+        !apiPanels().some(isFloating))useContentDesk();
+    if(state.contentReturn)SF.contentDesk?.welcome();
+  }
+  function toggleDeskNavigation(){
+    const p=panelOf('files'),group=groupOf(p);
+    if(!p||!isPanelVisible('files')||group?.panels.length!==1)return revealPanel('files');
+    group.api.setVisible(false);scheduleSave(0);
   }
   function arrangeContent(position) {
     if(!state.contentReturn||!['center','left','right'].includes(position))return false;
@@ -1096,6 +1149,7 @@ window.SF.dock = (function () {
     state.maximized = null;
     state.custom = '';
     state.contentReturn=previous;
+    pinnedTool=null;
     state.preset = previous?'custom':PRESETS[presetName] ? presetName : 'writing';
     state.presetGuard = Date.now() + 600;
     /* D.3 边界：重置布局 / 切预设后，旧浮窗位置不再被「重开恢复」套用 */
@@ -1130,6 +1184,7 @@ window.SF.dock = (function () {
   function applyPreset(name) {
     if (PRESET_ORDER.indexOf(name) < 0) return false;
     if (!(state.active ? rebuild(name) : enable(name))) return false;
+    rememberMode('panels');
     toast('已切换到「' + PRESETS[name].label + '」预设');
     return true;
   }
@@ -2344,6 +2399,11 @@ window.SF.dock = (function () {
     if (!restored || !apiPanels().length) {
       state.hidden = {};
       state.preset = preset || 'writing';
+      state.contentReturn=null;
+      if(!preset&&!rec&&preferredDesk()){
+        state.contentReturn={stock:true};
+        state.preset='custom';
+      }
       state.custom = '';
       state.maximized = null;
       buildBlueprint(state.preset);
@@ -2378,6 +2438,11 @@ window.SF.dock = (function () {
       }
       announceVisible();
       updateToolbar();
+      // Both the persisted session and the host must be ready. On a warm
+      // start file I/O may complete before Dockview's first animation frame.
+      SF.workspaceReady?.then(ok=>{
+        if(ok&&state.api===mounted&&state.active&&window.document?.body)startContentDesk();
+      }).catch(err=>warn('工作台首屏初始化失败',err));
     });
     scheduleSave(0);
     return true;
@@ -2422,8 +2487,9 @@ window.SF.dock = (function () {
       if (defOf(id)) hidden[id] = true;
     });
     state.preset = rec && PRESETS[rec.preset] ? rec.preset : 'custom';
+    pinnedTool=null;
     const prior=rec?.contentReturn;
-    state.contentReturn=prior?.v===SCHEMA&&prior.grid?.grid?.root&&Array.isArray(prior.hidden)
+    state.contentReturn=prior?.stock===true?{stock:true}:prior?.v===SCHEMA&&prior.grid?.grid?.root&&Array.isArray(prior.hidden)
       && !prior.contentReturn?prior:null;
     state.rebuilding = true;
     var ok = false;
@@ -2781,7 +2847,8 @@ window.SF.dock = (function () {
 
   return {
     registerView, unregisterView,
-    useContentDesk,arrangeContent,toggleDeskTool,
+    useContentDesk,arrangeContent,toggleDeskTool,toggleDeskNavigation,startContentDesk,
+    pinTool,toolForDesk,pinnedTool:()=>pinnedTool,
     contentMode:()=>!!state.contentReturn,
     contentSplit:()=>!!(panelOf('editor')&&panelOf('hdl')&&groupOf(panelOf('editor'))!==groupOf(panelOf('hdl'))),
     revealPanel: revealPanel,

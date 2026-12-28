@@ -135,6 +135,7 @@ function boot(options) {
       };
       try {
         window.localStorage.setItem('sf-desk-dock-enabled', opts.dock ? '1' : '0');
+        window.localStorage.setItem('sf-desk-workbench-mode','panels');
         if (opts.legacy) {
           window.localStorage.setItem('sf-desk-side-view','outline');
           window.localStorage.setItem('sf-desk-rb-view','hdl');

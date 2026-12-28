@@ -42,8 +42,17 @@ function reply(q){
     const b=await trace.open('C:/fake/ws/second.fst');
     measures.create(250n);
     assert.equal(trace.recordings().length,1);
+    const reference=trace.compare(a.id);
+    const tiles=await reference.read([0],0,320,480);
+    assert.equal(tiles.get(0).at.length,2);
+    assert.equal(trace.active().id,b.id);
+    assert.equal(measures.cursor(),250n);
+    reference.book.place('B',240n);
     assert.equal(trace.activate(a.id),true);
+    assert.equal(reference.valid(),false);
+    await assert.rejects(reference.read([0],0,300,300),e=>e.name==='AbortError');
     assert.equal(measures.book().point(clock).t,120n);
+    assert.equal(measures.book().point('B').t,240n);
     assert.deepEqual(scope.source.checkpoint().record.view,view);
     assert.equal((await trace.open('C:/fake/ws/second.fst')).id,b.id);
     assert.equal(measures.cursor(),250n);

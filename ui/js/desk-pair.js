@@ -1,0 +1,212 @@
+/* A second viewport belongs to its document group. The primary editor
+   remains the only writer, including while a tab is being exchanged. */
+(function(SF){
+  'use strict';
+  const {btn,el,virtual,handle}=SF.lab,app=SF.appActions,dock=SF.dock;
+  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+  const textTabs=()=>app.documentTabs().filter(t=>t.kind==='md'||t.kind==='code');
+  let current=null,epoch=0,ratio=.5;
+  function close(){
+    epoch++;
+    if(!current)return;
+    const p=current;current=null;
+    p.abort.abort();p.dispose?.();
+    p.host.classList.remove('desk-paired','pair-left');
+    p.host.style.removeProperty('--pair-size');
+    p.surface.remove();p.grip.remove();
+    SF.contentDesk.sync();
+  }
+  function mount(kind,key,title,side,swap){
+    close();
+    const host=document.querySelector('.dock-host-'+(kind==='doc'?'editor':'hdl'));
+    if(!host)return;
+    const surface=el('section','desk-reference'),grip=el('div','pair-grip'),head=el('div','pair-head');
+    const entry=current={kind,key,host,surface,grip,side,abort:new AbortController()};
+    const label=el('strong','',title);label.title=title;
+    const exchange=btn(kind==='doc'?'切换至可编辑区域':'交换波形位置','split',handle(swap));
+    const status=el('small','',kind==='doc'?'只读对照':'');
+    head.append(label,status,exchange,btn('合并分屏','close',close));surface.append(head);
+    host.classList.add('desk-paired');
+    host.classList.toggle('pair-left',side==='left');
+    function resize(){host.style.setProperty('--pair-size',ratio*100+'%');}
+    resize();
+    grip.onpointerdown=e=>{
+      grip.setPointerCapture(e.pointerId);
+      const rect=host.getBoundingClientRect();
+      grip.onpointermove=ev=>{
+        const v=(ev.clientX-rect.left)/rect.width;
+        ratio=clamp(side==='left'?v:1-v,.22,.78);resize();
+      };
+      grip.onlostpointercapture=()=>{grip.onpointermove=null;};
+    };
+    grip.ondblclick=()=>{ratio=.5;resize();};
+    host.append(surface,grip);
+    SF.contentDesk.sync();return entry;
+  }
+  const canCompare=path=>{
+    const tabs=textTabs();return tabs.length>1&&tabs.some(t=>t.path===path);
+  };
+  const documentPair=handle(async(path,side='right')=>{
+    const tabs=textTabs(),other=tabs.find(t=>t.path!==path&&t.path===app.activeDocument())||tabs.find(t=>t.path!==path);
+    const target=tabs.find(t=>t.path===path);
+    if(!target||!other)return;
+    const token=++epoch;
+    app.retainDocument(path);app.retainDocument(other.path);
+    if(dock.contentSplit())dock.arrangeContent('center');
+    if(await app.activateDocument(other.path)===false||token!==epoch||app.activeDocument()!==other.path)return;
+    const text=await app.comparisonText(path);
+    if(text==null||token!==epoch||path===app.activeDocument())return;
+    const entry=mount('doc',path,target.title,side,()=>documentPair(app.activeDocument(),side));
+    if(!entry)return;
+    const body=el('div','pair-source');entry.surface.append(body);
+    const starts=[0],lang=app.documentLanguage(path);
+    // Only line offsets are kept. Chunk the scan for very large source files.
+    let at=0;
+    while((at=text.indexOf('\n',at))!==-1){
+      starts.push(++at);
+      if(starts.length%50000===0){
+        await new Promise(r=>requestAnimationFrame(r));
+        if(entry!==current)return;
+      }
+    }
+    const list=virtual(body,i=>{
+      const row=el('div','pair-line'),code=el('code'),value=text.slice(starts[i],starts[i+1]===undefined?text.length:starts[i+1]-1);
+      if(value.length<4000&&lang)code.innerHTML=SF.highlightCode(value,lang);
+      else code.textContent=value;
+      row.append(el('span','',String(i+1)),code);
+      row.ondblclick=handle(async()=>{
+        await documentPair(app.activeDocument(),side);
+        if(app.activeDocument()===path)await app.openDocAtLine(path,i);
+      });
+      return row;
+    },23);
+    entry.dispose=()=>list.dispose();list.set(starts.length,true);
+  });
+  function waveform(id,side='right'){
+    const recording=SF.traceNative.compare(id);
+    if(!recording)return;
+    if(dock.contentSplit())dock.arrangeContent('center');
+    dock.revealPanel('hdl');SF.hdl.show('wave');
+    const entry=mount('wave',id,recording.name,side,()=>{
+      const before=SF.traceNative.active()?.id;
+      if(SF.traceNative.activate(id)){
+        close();
+        if(before)waveform(before,side);
+      }
+    });
+    if(!entry)return;
+    const canvas=el('canvas','pair-canvas'),status=entry.surface.querySelector('small');
+    entry.surface.append(canvas);
+    canvas.title='单击设置 A，Shift 单击设置 B，滚轮缩放，拖动平移。信号名称列滚动，双击全览。';
+    const {signals,opts,extent,seconds,base,book}=recording;
+    const lines=signals.filter(s=>!opts[s.name]?.hidden&&Number.isInteger(s.id));
+    const format=t=>SF.traceData.scaled(t,seconds);
+    const alive=()=>entry===current&&recording.valid();
+    let scroll=0,scheduled=0,reading=false,queued=false,cache,geometry;
+    const local=t=>Number(t-base);
+    function schedule(){
+      if(!scheduled&&alive())scheduled=requestAnimationFrame(()=>{scheduled=0;draw();});
+    }
+    async function draw(){
+      if(!alive())return;
+      const width=canvas.clientWidth,height=canvas.clientHeight;
+      if(width<3||height<3)return;
+      const {a,b}=recording.view,span=b-a;if(!(span>0))return;
+      const label=Math.min(203,width*.39),dx=(width-label)/span;
+      const count=Math.max(1,Math.ceil((height-34)/32));
+      scroll=clamp(scroll,0,Math.max(0,lines.length-count));
+      const rows=lines.slice(scroll,scroll+count),ids=rows.map(r=>r.id),ratio=canvas.ownerDocument.defaultView.devicePixelRatio||1;
+      const signature=[scroll,count,width,ratio,a,b].join(':');
+      if(!cache||cache.signature!==signature){
+        if(reading){queued=true;return;}
+        reading=true;
+        try{
+          const columns=await recording.read(ids,a,b,Math.min(65536,Math.ceil(width*ratio)));
+          if(!alive())return;
+          cache={columns,signature};
+        }catch(e){
+          if(alive())status.textContent=SF.lab.reason(e);
+          return;
+        }finally{reading=false;if(queued){queued=false;schedule();}}
+      }
+      geometry={a,b,label,dx};
+      const c=canvas.getContext('2d');if(!c)return;
+      canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);
+      c.setTransform(ratio,0,0,ratio,0,0);
+      const style=getComputedStyle(canvas),ink=name=>style.getPropertyValue('--'+name).trim();
+      const x=t=>label+(t-a)*dx;
+      c.font='12px Consolas, monospace';c.textBaseline='middle';
+      c.fillStyle=ink('desk-head');c.fillRect(0,0,label,height);
+      c.fillStyle=ink('ink-soft');c.fillText('信号名称',12,17);
+      const step=Math.max(1,Math.round(span/Math.max(1,Math.floor((width-label)/90))));
+      for(let i=0;i<(width-label)/60+2;i++){
+        const t=Math.ceil(a/step)*step+i*step;if(t>b)break;
+        c.fillStyle=ink('line');c.fillRect(x(t),33,1,height);
+        c.fillStyle=ink('ink-soft');c.fillText(format(t),x(t)+3,17);
+      }
+      c.fillStyle=ink('line');c.fillRect(label-1,0,1,height);
+      for(let i=0;i<rows.length;i++){
+        const sig=rows[i],net=cache.columns.get(sig.id),y=49+i*32;
+        c.fillStyle=ink('ink');c.save();c.beginPath();c.rect(0,y-16,label-5,32);c.clip();c.fillText(sig.name,10,y);c.restore();
+        if(!net?.at?.length)continue;
+        const trace={...sig,net};c.strokeStyle=ink(sig.bits===1?'desk-mint':'desk-violet');
+        c.lineWidth=1.4;c.fillStyle=c.strokeStyle;
+        if(sig.bits===1)c.stroke(new Path2D(SF.vcd.bitPath(trace,0,a,b,label,dx,y-9,y+9,ratio)));
+        else SF.vcd.runs(trace,a,b,(left,right)=>{
+          const u=x(left),v=x(right),s=Math.min((v-u)*.3,6);
+          c.beginPath();c.moveTo(u,y);c.lineTo(u+s,y-9);c.lineTo(v-s,y-9);c.lineTo(v,y);
+          c.lineTo(v-s,y+9);c.lineTo(u+s,y+9);c.closePath();c.stroke();
+          if(v-u>29){
+            const text=SF.traceData.format(SF.vcd.word(trace,left),opts[sig.name]?.radix||'hex');
+            if(c.measureText(text).width<v-u-14)c.fillText(text,u+8,y);
+          }
+        });
+      }
+      const cursors=book?.order()||[];
+      for(const point of cursors){
+        const pos=x(local(point.t));if(pos<label||pos>width)continue;
+        c.fillStyle=ink(point.id==='A'?'desk-a':'desk-b');c.fillRect(pos,24,1,height);
+        c.fillRect(pos-10,4,20,21);c.fillStyle=ink('desk-marker-text');c.fillText(point.id,pos-4,14);
+      }
+      status.textContent=cursors.slice(0,2).map(p=>p.id+' '+format(local(p.t))).join('　')||format(span);
+    }
+    function range(a,span){
+      span=clamp(span,Math.min(4,extent),extent);a=clamp(a,0,Math.max(0,extent-span));
+      recording.view={a,b:a+span};schedule();
+    }
+    canvas.onwheel=e=>{
+      e.preventDefault();if(!geometry)return;
+      const {a,b,label,dx}=geometry;
+      if(e.offsetX<label){scroll+=Math.sign(e.deltaY)*3;schedule();return;}
+      const scale=e.deltaY>0?1.25:.8;
+      range(a+(e.offsetX-label)/dx*(1-scale),(b-a)*scale);
+    };
+    canvas.onpointerdown=e=>{
+      if(!geometry||e.button!==0||e.offsetX<geometry.label)return;
+      canvas.setPointerCapture(e.pointerId);
+      const {a,b,label,dx}=geometry,start=e.clientX;let moved=false;
+      canvas.onpointermove=ev=>{if(Math.abs(ev.clientX-start)>3)moved=true;if(moved)range(a-(ev.clientX-start)/dx,b-a);};
+      canvas.onpointerup=()=>{
+        if(!moved&&book&&alive()){
+          const key=e.shiftKey?'B':'A',t=base+BigInt(Math.round(clamp(a+(e.offsetX-label)/dx,0,extent)));
+          if(key==='B'&&!book.points.size)book.place('A',base);
+          book.place(key,t);
+          schedule();
+        }
+      };
+      canvas.onlostpointercapture=()=>{canvas.onpointerup=canvas.onpointermove=null;};
+    };
+    canvas.ondblclick=()=>range(0,extent);
+    const ro=new ResizeObserver(schedule);ro.observe(canvas);
+    entry.dispose=()=>{ro.disconnect();cancelAnimationFrame(scheduled);};schedule();
+  }
+  function sync(){
+    if(!current)return;
+    const {kind,key,host}=current;
+    if(!dock.contentMode()||!host.isConnected||dock.contentSplit()||
+      (kind==='doc'?!dock.isPanelVisible('editor'):!dock.isPanelVisible('hdl')||!SF.scope.info().active)||
+      (kind==='doc'?app.activeDocument()===key||!canCompare(key):!SF.traceNative.compare(key)))close();
+  }
+  document.addEventListener('sf:workspace-changed',close);
+  SF.deskPair={wave:waveform,document:documentPair,canCompare,sync,close,active:()=>!!current};
+})(window.SF);

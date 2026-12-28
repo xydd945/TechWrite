@@ -279,6 +279,7 @@
     if(loose)summary.textContent='工作区扫描 · '+(get('flow-scan-state').textContent||'未扫描')+'。在“视图 → 设计结构”查看层级和信号。';
   }
   function changed(){
+    SF.contentDesk?.syncFlow?.();
     if(!redraw)redraw=requestAnimationFrame(paint);
   }
   function opened(){
@@ -300,7 +301,7 @@
     {id:'make-output.copy',label:'复制输出',glyph:'copy',action:()=>navigator.clipboard.writeText(get('flow-log').textContent),core:2},
     {id:'make-output.project',label:'返回工程',glyph:'hdl',action:show,core:3}
   ]});
-  SF.projectDeck={active,changed,opened,tab,preview,openFile,output,profile,build,combined,all};
+  SF.projectDeck={active,changed,opened,tab,preview,openFile,output,profile,build,combined,all,popup};
   wb.provide('hdl',commands);
   if(window.ResizeObserver)new ResizeObserver(changed).observe(bar);
   document.addEventListener('sf:dock-panel-shown',e=>{if(e.detail?.id==='hdl')opened();});

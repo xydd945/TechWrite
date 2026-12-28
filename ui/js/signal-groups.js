@@ -12,7 +12,7 @@
   }
   function restore(){
     const trace=w.info(),version=trace.native&&SF.traceNative.active()?.version;
-    storage=project()&&!trace.stream&&trace.signals.length?
+    storage=project()&&trace.origin!=='desk-atlas'&&!trace.stream&&trace.signals.length?
       'collections.'+project()+'|'+(version||trace.name+'|'+trace.signals[0].name+'|'+trace.signals.length):'';
     const prefs=storage?read(storage,{}):{};
     sections=[];members.clear();rank.clear();

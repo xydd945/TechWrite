@@ -106,6 +106,7 @@
     return SF.codeNavigation.goto(item);
   }
   async function locateRtl(name,includeRefs=false){
+    if(wave.info().origin==='desk-atlas'&&!includeRefs)return SF.deskWave.rtl(name);
     const root=project(),design=await SF.codeNavigation.summary();
     if(root!==project())return;
     return choose(name+' · 选择模块',sources(design,name),describe,async target=>{
@@ -116,6 +117,10 @@
   }
   async function sourceForTransaction(t,r,explicit=false){
     if(wb.locked('editor'))return;
+    if(wave.info().origin==='desk-atlas'){
+      if(explicit)return SF.deskWave.rtl('atlas_top.csr_wdata');
+      return;
+    }
     const refs=registerRefs(t,r).map(x=>x.source).filter(x=>x?.module&&x.name);
     if(!refs.length&&explicit){
       return choose('定位参与本次传输的信号',[...t.signals],x=>x,name=>locateRtl(name,true));

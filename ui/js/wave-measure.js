@@ -38,6 +38,9 @@
     book.move(id,checked(t));update(id);
     w.setTime(Number(book.point(id).t-info().base));
   }
+  function place(id,t){
+    book.place(id,checked(t));update(id);w.setTime(Number(book.point(id).t-info().base));
+  }
   function remove(id){book.remove(id);update();}
   function clock(a,b,config){
     if(!info().signals.some(s=>s.name===config.signal&&s.bits===1))throw Error('请选择一条一位时钟');
@@ -76,7 +79,10 @@
     lastFrame=ctx;
     const {svg:node,labelW,dx,v,top,H,W}=ctx;
     node.querySelector('[data-measurements]')?.remove();
-    if(!book.points.size&&!book.edit)return;
+    if(!book.points.size&&!book.edit){
+      if(SF.dock?.contentMode?.())SF.deskWave?.readouts(ctx,book,null);
+      return;
+    }
     const group=svg(node,'g',{'data-measurements':'','pointer-events':'none'});
     const x=t=>labelW+(Number(t-info().base)-v.a)*dx;
     if(book.edit){
@@ -89,17 +95,22 @@
     for(const pin of book.order()){
       const t=drag?.id===pin.id?drag.at:pin.t;
       const xx=x(t);if(xx<labelW-1||xx>W+1)continue;
-      const width=14+pin.id.length*7,ink=color(pin);
+      const desk=SF.dock?.contentMode?.(),full=desk&&W-labelW>310;
+      const caption=pin.id+(full?'  '+fmt(t):'');
+      const width=14+caption.length*7;
+      const ink=desk&&pin.index<2?['var(--desk-a)','var(--desk-b)'][pin.index]:color(pin);
       const left=Math.max(labelW,Math.min(xx-width*.5,W-width));
       let r=0;while(r<4&&right[r]>left-2)r++;
-      const y=2+r*17;right[r]=left+width;
+      const y=(desk?6:2)+r*17;right[r]=left+width;
       const g=svg(group,'g',{'data-cursor':pin.id,class:'probe-marker',role:'button',tabindex:'0',
         'aria-label':'游标 '+pin.id+' · '+fmt(t),'pointer-events':'all'});
       svg(g,'title',{},pin.id+' · '+fmt(t)+' · 拖动调整，方向键微调，Delete 移除');
       svg(g,'line',{x1:xx,x2:xx,y1:top-4,y2:H,stroke:ink,'stroke-width':pin.id===book.active?1.7:1.25,'pointer-events':'none'});
-      svg(g,'rect',{x:left,y,width,height:16,rx:4,fill:ink});
-      svg(g,'text',{x:left+width/2,y:y+11.5,'text-anchor':'middle',fill:'#fff','font-size':10.5,'font-weight':700},pin.id);
+      svg(g,'rect',{x:left,y,width,height:desk?21:16,rx:4,fill:ink});
+      if(desk&&r===0)svg(g,'path',{d:'M'+(xx-4)+' 26h8L'+xx+' 37Z',fill:ink});
+      svg(g,'text',{x:left+width/2,y:y+(desk?14:11.5),'text-anchor':'middle',fill:desk&&pin.index<2?'var(--desk-marker-text)':'#fff','font-size':desk?11:10.5,'font-weight':700},caption);
     }
+    if(SF.dock?.contentMode?.())SF.deskWave?.readouts(ctx,book,drag);
   }
   w.when('overlay',draw);
   w.when('state',()=>{if(!info().active)lastFrame=null;});
@@ -312,6 +323,6 @@
   ];
   wb.define({id:panel,title:'波形测量',group:'data',glyph:'hdl',mount,actions});
   wb.provide('hdl',()=>[{id:'wave.measures',label:'波形测量与游标',glyph:'scopeMeasure',action:show},...actions().slice(0,3).map(a=>({...a,id:'wave.'+a.id,core:0}))]);
-  SF.measures={create,move,remove,mode,clock,count,interval,spectrum,clearSelection,show,bindDialog,down,restore:replace,
+  SF.measures={create,move,place,remove,mode,clock,count,interval,spectrum,clearSelection,show,bindDialog,down,restore:replace,
     book:()=>book,pair(a,b){book.pair(a,b);update();},cursor:()=>book.points.get(book.active)?.t??absolute(w.cursor()),ready:()=>before};
 })(window.SF);

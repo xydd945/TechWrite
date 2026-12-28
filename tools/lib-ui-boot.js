@@ -107,6 +107,8 @@ module.exports = function boot(opts) {
       window.addEventListener('error', (e) => state.errors.push('window.onerror: ' + e.message));
       try {
         window.localStorage.setItem('sf-desk-dock-enabled', opts.dock ? '1' : '0');
+        // Existing suites target a saved six-group workspace.
+        if(!opts.contentDesk)window.localStorage.setItem('sf-desk-workbench-mode','panels');
         window.localStorage.removeItem('sf-desk-dock-layout');
       } catch (err) { /* ignore */ }
     }

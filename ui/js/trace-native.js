@@ -157,19 +157,40 @@
     return {mode:s.type,transport:s.transport,sharedBytes:s.sharedBytes,fallback:s.fallback,indexedAt:s.indexedAt,progress:s.progress,received:s.bytes,roundtrips:s.requests,stale:s.stale,
       peakPending:s.peak,latency:s.latencies.slice(),error:s.lastError||null,displayed:s.displays};
   }
-  async function query(s,ids,from,to,pixels,mode,seq=0){
-    if(!alive(s))throw cancelled();
+  async function query(s,ids,from,to,pixels,mode,seq=0,valid=alive){
+    if(!valid(s))throw cancelled();
     const begin=performance.now();
     const revision=s.revision;
     const info={session:s.id,query:{version:s.version,revision,signals:ids,from:from.toString(),to:to.toString(),pixels,request:seq,mode}};
     const raw=await transfer(s,info);
-    if(!alive(s)||revision!==s.revision)throw cancelled();
+    if(!valid(s)||revision!==s.revision)throw cancelled();
     const received=performance.now(),batch=wire.decode(raw,s.base);
     if(batch.request!==seq||batch.from!==from)throw Error('波形响应与请求不匹配');
     s.bytes+=batch.bytes;s.requests++;
     if(s.latencies.length>=2048)s.latencies.splice(0,512);
     s.latencies.push([mode,Math.round(batch.queryMs*1000),Math.round((received-begin)*1000),Math.round((performance.now()-received)*1000),batch.bytes]);
     return batch;
+  }
+  // The comparison viewport borrows the parked reader. It owns no file or
+  // index and must never install its pixels into the primary signal cache.
+  function compare(id){
+    const item=parked.get(id);
+    if(!item)return null;
+    const {native:s,view}=item,record=view.record,valid=()=>!s.closed&&parked.get(id)===item;
+    return {
+      name:s.name,signals:record.signals,opts:record.opts,book:view.measures,
+      base:s.base,seconds:s.seconds,extent:record.trace.to,
+      get view(){return record.view||{a:0,b:record.trace.to};},
+      set view(value){if(valid())record.view=value;},
+      valid,
+      async read(ids,a,b,pixels){
+        const from=tick(s,a),last=BigInt(s.progress.last),limit=tick(s,b,true);
+        const to=limit>last?last:limit;
+        if(!valid()||from>to)throw cancelled();
+        const batch=await query(s,ids,from,to,pixels,'view',++s.seq,valid);
+        return batch.columns;
+      }
+    };
   }
   function install(s,batch,pixels){
     for(const id of s.visible)if(!batch.columns.has(id)){
@@ -562,5 +583,5 @@
     ]);
   }
   SF.traceNative={define,timeline,timeOf,indexOf,write,updated,open,pick,stats,close,active:()=>active,waitComplete:s=>s.complete.promise,values,lastRecord,range,raw,
-    frame,configure,inventory,absoluteWindow,overview,settled,settings,recordings,activate,closeParked};
+    frame,configure,inventory,absoluteWindow,overview,settled,settings,recordings,activate,closeParked,compare};
 })(window.SF);

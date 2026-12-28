@@ -1482,6 +1482,7 @@ window.SF.workspaceSearch = (function () {
   return {
     refresh: function(){ if (state.open) runSearch(); },
     TEXT_EXT: TEXT_EXT,
+    openInEditor,
     limits: limits,
     open: open,
     close: close,

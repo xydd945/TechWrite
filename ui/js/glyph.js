@@ -2,6 +2,14 @@
 (function(SF){
   'use strict';
   const paths={
+    deskRail:'M2 3h16v14H2ZM7 3v14',
+    deskSun:'M14 10a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM10 1v2m0 14v2M1 10h2m14 0h2M3.5 3.5 5 5m10 10 1.5 1.5M3.5 16.5 5 15M15 5l1.5-1.5',
+    deskFocus:'M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5',
+    deskWave:'M1 11h4V5h5v10h5V9h4',
+    deskBranch:'M5 2v12m10-8v1c0 4-10 3-10 7m2 2a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM17 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z',
+    deskDock:'M2 3h16v14H2ZM2 12h16',
+    deskPin:'M7 3h9l-2 3v4l3 3H4l3-3V6L5 3ZM10 13v5',
+    deskPop:'M10 3H3v14h14v-7m-7 0 7-7m-5 0h5v5',
     ethPort:'M2 4h16v11h-4v2H6v-2H2ZM5 8v3m3-3v3m4-3v3m3-3v3',
     serialPort:'M2 5h16l-2 10H4ZM6 8h.1M10 8h.1M14 8h.1M8 12h.1M12 12h.1',
     pciePort:'M2 3h2v12H2m2-10h14v8H4m2 0v3h4v-3m2 0v3h4v-3M8 7h4v4H8Z',

@@ -27,6 +27,13 @@
       this.serial++;this.active=id;this.points.set(id,entry);
       this.version++;return id;
     }
+    place(id,t){
+      if(this.points.has(id))return this.move(id,t);
+      if(id!=='A'&&id!=='B')throw Error('仅支持快速定位 A 和 B 游标');
+      const index=id==='A'?0:1;
+      this.points.set(id,{id,t:exact(t),index});
+      this.serial=Math.max(this.serial,index+1);this.active=id;this.version++;
+    }
     move(id,t){
       const pin=this.point(id);pin.t=exact(t);this.active=id;this.version++;
       if(this.edit&&!this.edit.locked)this.edit={...this.span(this.edit.a,this.edit.b),locked:false};

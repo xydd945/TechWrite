@@ -372,7 +372,9 @@
   };
   issues.onclick=()=>{field.value='';scope.value=scope.value==='error'?'all':'error';resetSearch();tree.focus();};
   $('rtl-analyze').onclick=()=>design.status().phase==='running'?design.cancel():design.open(true);
+  design.jump=jump;
   design.listen((status,result)=>{
+    SF.deskNav?.changed();
     const phase=status.phase,state=$('rtl-state');
     $('rtl-analyze').textContent=phase==='running'?'取消':'分析';
     state.dataset.phase=phase;

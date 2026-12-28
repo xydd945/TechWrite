@@ -10,7 +10,7 @@
   const status=document.getElementById('scope-status'),visibility=document.getElementById('scope-visibility');
   const list=()=>[...tracks.values()];
   const clock=t=>td.scaled(t,info().seconds);
-  const storageKey=()=>project()?'track-display.'+project():null;
+  const storageKey=()=>project()&&info().origin!=='desk-atlas'?'track-display.'+project():null;
   let enabled=true,uid=0,presentation=null,choice=null,ui=null,session=0,timer=0,focus=null;
   const brief=(r,compact=false)=>{
     const f=r.fields||{},label=r.label||'事务';
@@ -150,7 +150,7 @@
   async function restore(){
     clear();
     const data=info();
-    if(!project()||!data.signals.length)return;
+    if(!project()||!data.signals.length||data.origin==='desk-atlas')return;
     const trace={lookup:new Map(data.signals.map(s=>[s.name,s]))},items=api.templates();
     const prefs=read(storageKey(),{}),saved=session;
     // Untrusted project files cannot initiate plug-in decoding. An installed

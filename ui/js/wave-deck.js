@@ -162,7 +162,7 @@
     }
     root.dataset.small=String(width<406);
     const p=profile(),items=p.items(),keys=wb.profileItems(p,items);
-    const reserve=(compact?65:234)+(width<406?0:142)+48;
+    const reserve=(compact?65:234)+(SF.dock?.contentMode?.()?(width<470?46:width<900?116:266):(width<406?0:142))+48;
     const slots=Math.max(0,Math.min(8,Math.floor((width-reserve)/30)));
     const visible=keys.slice(0,Math.max(0,slots-(slots<keys.length?1:0)));
     overflow=keys.slice(visible.length);
