@@ -169,7 +169,7 @@
   }
   function complete(f){
     frame=f;
-    host.title='滚轮缩放，Shift 拖动或在标尺上 Shift 滚轮平移。选中信号后 Shift 滚轮调高，Esc 清除选择。单击放置 A，Shift 单击放置 B。';
+    host.title='左键拖框放大，Esc 取消，双击全览。Shift 拖动平移。选中信号后 Shift 滚轮调高。单击放置 A，Shift 单击放置 B。';
     overview();
   }
   function dragOn(node,e,move,end){
@@ -200,11 +200,14 @@
         if(pending){cancelAnimationFrame(pending);apply();}
         return;
       }
-      w.tap(e);
-      const key=e.shiftKey?'B':'A',book=SF.measures.book(),t=info().base+BigInt(Math.round(w.source.timeAt(e.clientX)));
-      if(key==='B'&&!book.points.size)SF.measures.place('A',info().base+BigInt(Math.round(v.a)));
-      SF.measures.place(key,t);
+      place(e,v);
     });
+  }
+  function place(e,v){
+    w.tap(e);
+    const key=e.shiftKey?'B':'A',book=SF.measures.book(),t=info().base+BigInt(Math.round(w.source.timeAt(e.clientX)));
+    if(key==='B'&&!book.points.size)SF.measures.place('A',info().base+BigInt(Math.round(v.a)));
+    SF.measures.place(key,t);
   }
   const wrap=el('div','desk-overview'),range=el('span'),canvas=el('canvas');
   wrap.append(range,canvas);get('wave-foot').before(wrap);
@@ -278,5 +281,5 @@
     const b=btn(title,icon,handle(run));b.id='desk-wave-'+id;b.append(el('span','',title));extras.append(b);
   }
   get('wave-deck').append(extras);
-  SF.deskWave={size,prepare,lane,color,analog,readouts,complete,pan,rtl,atlas};
+  SF.deskWave={size,prepare,lane,color,analog,readouts,complete,pan,place,rtl,atlas};
 })(window.SF);

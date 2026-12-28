@@ -561,6 +561,7 @@ window.SF.hdl = (function () {
   // stays sparse, including all four states, until that lane has been edited.
   let traceSerial=0;
   function newRecording() {
+    cancelWaveZoom?.();
     traceSerial++;
     SF.scope?.bind(traceSerial);
   }
@@ -1731,7 +1732,6 @@ window.SF.hdl = (function () {
     if (el.waveFit) el.waveFit.disabled=false;
     waveSvgEl=svg;
     if(desk)desk.complete(frame);
-    paintWaveSel();
   }
 
   var measureWave;
@@ -1833,38 +1833,15 @@ window.SF.hdl = (function () {
   }
 
   /* ---------- 波形交互：滚轮横向缩放、拖框选、双击回全览 ---------- */
-  var waveSel = null;
+  var cancelWaveZoom = null;
   var splitDrag = null;         /* 拖「信号名 / 波形」分隔线时的起点 */
 
   function isSplitTarget(node) {
     return !!(node && node.classList && node.classList.contains('hdl-wave-split-hit'));
-  }                  /* 拖拽中的框：{x0, x1} 客户区像素 */
-
-  function waveSelBox() {
-    if (!el.wave) return null;
-    var box = el.wave.querySelector('.hdl-wave-sel');
-    if (box) return box;
-    box = document.createElement('div');
-    box.className = 'hdl-wave-sel';
-    box.hidden = true;
-    el.wave.appendChild(box);
-    return box;
-  }
-  function paintWaveSel() {
-    var box = waveSelBox();
-    if (!box) return;
-    if (!waveSel) { box.hidden = true; return; }
-    var p = plotRect();
-    var a = Math.max(p.left, Math.min(waveSel.x0, waveSel.x1));
-    var b = Math.min(p.left + p.width, Math.max(waveSel.x0, waveSel.x1));
-    box.hidden = false;
-    box.style.left = Math.round(a - p.hostLeft) + 'px';
-    box.style.width = Math.max(1, Math.round(b - a)) + 'px';
-    box.style.top=(el.wave.scrollTop+wavePorts.TOP)+'px';
-    box.style.height=Math.max(0,el.wave.clientHeight-wavePorts.TOP)+'px';
   }
 
   function onWaveWheel(e) {
+    if(cancelWaveZoom){e.preventDefault();return;}
     if (!wave.samples.length) return;
     clearReadout();
     const delta=Math.abs(e.deltaX||0)>Math.abs(e.deltaY||0)?e.deltaX:e.deltaY;
@@ -1903,10 +1880,10 @@ window.SF.hdl = (function () {
 
   function onWaveDown(e) {
     clearReadout();
-    if (e.button !== 0 || !wave.samples.length) return;
+    if (e.button !== 0 || !wave.samples.length || cancelWaveZoom) return;
     const plotArea=plotRect();
     if(!e.target.closest?.('input,button,textarea,[contenteditable=true]'))el.wave.focus?.({preventScroll:true});
-    const navigate=SF.deskWave&&(SF.dock?.contentMode?.()||e.shiftKey) && e.clientX>=plotArea.left &&
+    const navigate=SF.deskWave&&e.shiftKey && e.clientX>=plotArea.left &&
       !e.ctrlKey&&!e.metaKey&&!e.altKey&&!isSplitTarget(e.target)&&
       !e.target.closest?.('[data-track-hit],[data-scope-command],[data-cursor],[data-collection]');
     if(navigate&&e.clientY-el.wave.getBoundingClientRect().top>=wave.model.top){
@@ -1939,9 +1916,21 @@ window.SF.hdl = (function () {
         return;
       }
     }
-    waveSel = { x0: e.clientX, x1: e.clientX };
-    try { el.wave.setPointerCapture(e.pointerId); } catch (err) { /* 老 WebView 没有就算了 */ }
-    paintWaveSel();
+    if(e.clientX<plotArea.left||e.clientX>plotArea.left+plotArea.width)return;
+    const view=waveWindow(),top=wave.model?.top??wavePorts.TOP;
+    const desk=SF.dock?.contentMode?.()&&e.clientY-hostRect.top>=top;
+    const seconds=wave.trace?.seconds;
+    cancelWaveZoom=wavePorts.boxZoom(e,{
+      host:el.wave,left:plotArea.left,width:plotArea.width,top,
+      height:Math.max(0,el.wave.clientHeight-top),view,
+      format:span=>seconds&&SF.traceData?SF.traceData.scaled(span,seconds,6):Number(span.toFixed(2))+' 点',
+      done:()=>{cancelWaveZoom=null;},
+      tap:ev=>{if(desk&&SF.deskWave)SF.deskWave.place(ev,view);else SF.scope?.tap(ev);},
+      commit:(first,last)=>{
+        wave.view=waveMath.select(waveSpanN(),view,first,last);
+        renderWave();setWaveHint();
+      }
+    });
   }
   var probeFrame=0, probePointer=null;
   function clearReadout() {
@@ -2014,9 +2003,7 @@ window.SF.hdl = (function () {
       }
       return;
     }
-    if (!waveSel) {readAtPointer(e);return;}
-    waveSel.x1 = e.clientX;
-    paintWaveSel();
+    if(!cancelWaveZoom)readAtPointer(e);
   }
   function onWaveUp(e) {
     if (splitDrag) {
@@ -2039,18 +2026,6 @@ window.SF.hdl = (function () {
       else if(!drag.moved)SF.scope?.pick(wave.signals[drag.from]?.name);
       return;
     }
-    if (!waveSel) return;
-    var sel = waveSel;
-    waveSel = null;
-    var box = waveSelBox();
-    if (box) box.hidden = true;
-    if (e && e.pointerId != null) {
-      try { el.wave.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-    }
-    if (Math.abs(sel.x1 - sel.x0) < 6) {SF.scope?.tap(e);return;}
-    wave.view = waveMath.select(waveSpanN(), wave.view, fracAt(sel.x0), fracAt(sel.x1));
-    renderWave();
-    setWaveHint();
   }
 
   function bindWaveView() {

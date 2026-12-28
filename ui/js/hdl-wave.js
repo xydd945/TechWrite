@@ -114,7 +114,64 @@
   // Scale the hexagon along with its lane, including on the comparison canvas.
   const busHalf=height=>Math.max(5,height*.5-Math.min(9,height*.25));
   const resizeHeight=(height,delta)=>Math.max(18,Math.min(240,height-6*Math.sign(delta)));
-  const api={TOP,BOTTOM,HEIGHT,busHalf,resizeHeight,oneBit,select,activeLow,busText,analogNorm,parseDrive,layout,rows,hit};
+  // Both the SVG viewer and the comparison canvas use the time window
+  // and plot bounds from pointerdown. Drag feedback never reads new samples.
+  function boxZoom(event,{host,container=host,left,width,top,height,view,format,commit,tap,done}){
+    const doc=host.ownerDocument,win=doc.defaultView;
+    let box=container.querySelector('.hdl-wave-sel');
+    if(!box){
+      box=doc.createElement('div');
+      box.className='hdl-wave-sel';box.setAttribute('aria-hidden','true');
+      container.appendChild(box);
+    }
+    box.hidden=true;
+    const local=left-container.getBoundingClientRect().left;
+    const scroll=container.scrollTop;
+    box.style.top=top+scroll+'px';
+    box.style.height=height+'px';
+    const x=ev=>Math.max(0,Math.min(width,ev.clientX-left));
+    const start=x(event),pointer=event.pointerId;
+    let moved=false,finished=false;
+    event.preventDefault();
+    try{host.setPointerCapture(pointer);}catch{}
+    function move(ev){
+      if(ev.pointerId!==pointer)return;
+      const end=x(ev),distance=Math.abs(end-start);
+      if(distance<6){box.hidden=true;return;}
+      moved=true;
+      const first=Math.min(start,end);
+      box.style.left=local+first+'px';
+      box.style.width=distance+'px';
+      box.dataset.duration='Δ '+format((view.b-view.a)*distance/width);
+      box.style.setProperty('--sel-label',Math.max(60-first,Math.min(distance/2,width-first-60))+'px');
+      box.hidden=false;
+    }
+    function finish(ev){
+      if(finished||(ev?.pointerId!==undefined&&ev.pointerId!==pointer))return;
+      finished=true;
+      host.removeEventListener('pointermove',move);
+      for(const type of ['pointerup','pointercancel','lostpointercapture'])host.removeEventListener(type,finish);
+      win.removeEventListener('keydown',escape,true);
+      win.removeEventListener('blur',cancel);
+      box.hidden=true;
+      try{host.releasePointerCapture(pointer);}catch{}
+      done();
+      if(ev?.type!=='pointerup')return;
+      const end=x(ev);
+      if(Math.abs(end-start)>=6)commit(Math.min(start,end)/width,Math.max(start,end)/width);
+      else if(!moved&&Math.abs(ev.clientY-event.clientY)<6)tap(ev);
+    }
+    function cancel(){finish();}
+    function escape(e){
+      if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();cancel();}
+    }
+    host.addEventListener('pointermove',move);
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])host.addEventListener(type,finish);
+    win.addEventListener('keydown',escape,true);
+    win.addEventListener('blur',cancel);
+    return cancel;
+  }
+  const api={boxZoom,TOP,BOTTOM,HEIGHT,busHalf,resizeHeight,oneBit,select,activeLow,busText,analogNorm,parseDrive,layout,rows,hit};
   if(typeof module==='object' && module.exports) module.exports=api;
   else (root.SF=root.SF||{}).hdlWave=api;
 })(globalThis);

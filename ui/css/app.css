@@ -2719,7 +2719,11 @@ body.editor-pane-dragging .dv-tab,body.editor-pane-dragging .tab{cursor:grabbing
 .hdl-pane-wave{overflow:hidden}
 .hdl-wave{position:relative;flex:1 1 auto;min-height:0;overflow:auto;background:var(--paper);padding:2px 4px 6px;cursor:crosshair;touch-action:none}
 /* 框选时那层半透明高亮：只画在绘图区，不盖信号名 */
-.hdl-wave-sel{position:absolute;top:0;bottom:6px;background:color-mix(in srgb,var(--accent) 22%,transparent);border-left:1px solid var(--accent);border-right:1px solid var(--accent);pointer-events:none;z-index:2}
+.hdl-wave-sel{position:absolute;box-sizing:border-box;background:color-mix(in srgb,var(--accent) 16%,transparent);
+  border-inline:1px solid var(--accent);pointer-events:none;z-index:3}
+.hdl-wave-sel::after{content:attr(data-duration);position:absolute;top:6px;left:var(--sel-label,0);transform:translateX(-50%);
+  padding:3px 7px;border-radius:4px;color:var(--accent);background:var(--paper);
+  box-shadow:0 0 0 1px var(--accent);white-space:nowrap;font:600 12px/1.35 var(--font-mono)}
 .hdl-wave-svg{display:block;width:100%;height:auto}
 .hdl-wave-label{fill:var(--ink-2);font:10.5px/1 var(--font-mono);cursor:grab;user-select:none;
   -webkit-user-select:none}

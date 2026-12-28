@@ -97,7 +97,7 @@
     if(!entry)return;
     const canvas=el('canvas','pair-canvas'),status=entry.surface.querySelector('small');
     entry.surface.append(canvas);
-    canvas.title='点击信号名称选择。Shift 滚轮平移，选中后调高。单击放置 A，Shift 单击放置 B，双击全览。';
+    canvas.title='左键拖框放大，Esc 取消，双击全览。Shift 拖动平移，Shift 滚轮平移或调高选中信号。单击放置 A，Shift 单击放置 B。';
     canvas.tabIndex=0;
     const {signals,opts,extent,seconds,base,book}=recording;
     const lines=signals.filter(s=>!opts[s.name]?.hidden&&Number.isInteger(s.id));
@@ -183,8 +183,9 @@
       span=clamp(span,Math.min(4,extent),extent);a=clamp(a,0,Math.max(0,extent-span));
       recording.view={a,b:a+span};schedule();
     }
+    let cancelZoom=null;
     canvas.onwheel=e=>{
-      e.preventDefault();if(!geometry)return;
+      e.preventDefault();if(!geometry||cancelZoom)return;
       const {a,b,label,dx}=geometry;
       const delta=e.deltaY||e.deltaX;
       if(!delta)return;
@@ -199,14 +200,34 @@
       range(a+(e.offsetX-label)/dx*(1-scale),(b-a)*scale);
     };
     canvas.onpointerdown=e=>{
-      if(!geometry||e.button!==0)return;
+      if(!geometry||e.button!==0||cancelZoom)return;
       canvas.focus({preventScroll:true});
       if(e.offsetX<geometry.label){
         const sig=geometry.bounds.find(r=>e.offsetY>=r.top&&e.offsetY<r.top+r.h)?.sig;
         selected=sig===selected?null:sig;schedule();return;
       }
+      const {a,b,label,dx}=geometry,start=e.clientX;
+      if(!e.shiftKey){
+        const r=canvas.getBoundingClientRect();
+        cancelZoom=SF.hdlWave.boxZoom(e,{
+          host:canvas,container:entry.surface,left:r.left+label,width:r.width-label,
+          top:r.top-entry.surface.getBoundingClientRect().top+33,height:Math.max(0,r.height-33),
+          view:{a,b},format,done:()=>{cancelZoom=null;},
+          commit:(first,last)=>{
+            if(!alive())return;
+            const v=SF.hdl.waveMath.select(extent,{a,b},first,last);
+            range(v.a,v.b-v.a);
+          },
+          tap:()=>{
+            if(!book||!alive())return;
+            book.place('A',base+BigInt(Math.round(clamp(a+(start-r.left-label)/dx,0,extent))));
+            schedule();
+          }
+        });
+        return;
+      }
       canvas.setPointerCapture(e.pointerId);
-      const {a,b,label,dx}=geometry,start=e.clientX;let moved=false;
+      let moved=false;
       canvas.onpointermove=ev=>{if(Math.abs(ev.clientX-start)>3)moved=true;if(moved)range(a-(ev.clientX-start)/dx,b-a);};
       canvas.onpointerup=()=>{
         if(!moved&&book&&alive()){
@@ -220,7 +241,7 @@
     };
     canvas.ondblclick=()=>range(0,extent);
     const ro=new ResizeObserver(schedule);ro.observe(canvas);
-    entry.dispose=()=>{ro.disconnect();cancelAnimationFrame(scheduled);};schedule();
+    entry.dispose=()=>{cancelZoom?.();ro.disconnect();cancelAnimationFrame(scheduled);};schedule();
   }
   function sync(){
     if(!current)return;

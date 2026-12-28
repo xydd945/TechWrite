@@ -13,7 +13,7 @@ $folder=if($tabs){'DigWriter-TabsPreview'}else{'DigWriter-DualPreview'}
 if($config.identifier -ne $identity){throw 'Not a preview binary'}
 $src=Get-Content -Raw -LiteralPath (Join-Path $source 'src-tauri/src/main.rs')
 if(!$src.Contains($mutex) -or !$src.Contains($folder) -or $src.Contains('    migrate_legacy_app_dirs();')){throw 'Preview identity checks failed'}
-$dest=if($tabs){Join-Path $repo 'dist/tabs-workbench-preview'}else{Join-Path $repo 'dist/dual-workbench-preview'}
+$dest=if($Label -eq 'tabszoom'){Join-Path $repo 'dist/wave-zoom-preview'}elseif($tabs){Join-Path $repo 'dist/tabs-workbench-preview'}else{Join-Path $repo 'dist/dual-workbench-preview'}
 if(Test-Path -LiteralPath $dest){throw 'Preview already exists'}
 [void](New-Item -ItemType Directory -Path $dest)
 foreach($item in 'dig-writer.exe','ai-tools','billion-context','digwriter-server','xorg','xserver'){
