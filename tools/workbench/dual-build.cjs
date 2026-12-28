@@ -22,11 +22,11 @@ function patch(file,find,replace){
   const next=text.replace(find,replace);if(next===text)throw Error('Missing isolation anchor '+file);
   fs.writeFileSync(full,next);
 }
-const tabs=label.startsWith('tabs'),tiers=label.startsWith('tiers'),reports=label.startsWith('reports');
-patch('tauri.conf.json','com.digwriter.desk',reports?'com.digwriter.reportsdesk':tiers?'com.digwriter.tiersdesk':tabs?'com.digwriter.tabsdesk':'com.digwriter.dualtest');
-patch('src/main.rs','DigWriter.SingleInstance',reports?'DigWriter.ReportsDesk':tiers?'DigWriter.TiersDesk':tabs?'DigWriter.TabsDesk':'DigWriter.DualTest');
+const workspace=label.startsWith('reportsremote'),tabs=label.startsWith('tabs'),tiers=label.startsWith('tiers'),reports=label.startsWith('reports');
+patch('tauri.conf.json','com.digwriter.desk',workspace?'com.digwriter.workspacepreview':reports?'com.digwriter.reportsdesk':tiers?'com.digwriter.tiersdesk':tabs?'com.digwriter.tabsdesk':'com.digwriter.dualtest');
+patch('src/main.rs','DigWriter.SingleInstance',workspace?'DigWriter.WorkspacePreview':reports?'DigWriter.ReportsDesk':tiers?'DigWriter.TiersDesk':tabs?'DigWriter.TabsDesk':'DigWriter.DualTest');
 patch('src/main.rs','    migrate_legacy_app_dirs();','    // Preview uses a private profile. Do not migrate production data.');
-patch('src/main.rs','home.join("Documents").join("DigWriter");',reports?'home.join("Documents").join("DigWriter-ReportPreview");':tiers?'home.join("Documents").join("DigWriter-TiersPreview");':tabs?'home.join("Documents").join("DigWriter-TabsPreview");':'home.join("Documents").join("DigWriter-DualPreview");');
+patch('src/main.rs','home.join("Documents").join("DigWriter");',workspace?'home.join("Documents").join("DigWriter-WorkspacePreview");':reports?'home.join("Documents").join("DigWriter-ReportPreview");':tiers?'home.join("Documents").join("DigWriter-TiersPreview");':tabs?'home.join("Documents").join("DigWriter-TabsPreview");':'home.join("Documents").join("DigWriter-DualPreview");');
 console.log('Snapshot',label,cp.execFileSync('git',['rev-parse','--short','HEAD'],{cwd:root,encoding:'utf8'}).trim());
 // Reuse the local test dependencies for UI checks without overwriting
 // a development or release executable belonging to the project.

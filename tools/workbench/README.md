@@ -2,6 +2,12 @@
 
 本目录只生成测试副本，在本机的 Tauri + WebView2 Release 应用中运行。测试入口、截图命令与内部控制接口不会链接到正式程序。不启动调试服务器。仅在本地生成的 AtlasProject 工作区操作，测试用户目录、写入和输出均位于仓库下被忽略的 `.tmp-workbench`。需要本仓库的 Windows 编译环境、WebView2、Node 及已下载的 Cargo 依赖。
 
+## 统一远程工作区验收
+
+从仓库根目录执行 `node tools/workbench/dual-browser.cjs --remote-workspace`，使用两个模拟会话验证同路径标签、大小写、混合目录、远端搜索、创建文件与本地恢复。真实主机检查只在已明确授权的新临时目录中运行。预先核对 OpenSSH known_hosts 里的主机身份，准备隔离的 reportsremote 前缀构建，再执行 `python tools/workbench/verification-live.py reportsremotefinal --host 主机 --user 账户 --tree`。仅通过密码提示输入，禁止在命令行或文件中传递密码。测试会启动临时工作区服务、创建独立 Git 仓库、读写测试文件、运行测试目标、断开重连并清理。服务复用策略需另行授权验证。
+
+可分别设置 `DW_CHECK_WINDOW=1`、`DW_CHECK_SYMBOLS=1` 和 `DW_CHECK_FOREGROUND=1`，增加独立窗口、跨文件定义定位与随连接任务检查。不要在其他工程运行测试配方。
+
 ## 磁盘和隔离数据
 
 测试程序构建前要求所在卷至少剩余 28 GiB。场景启动前检查 22 GiB，运行中每两秒检查一次，低于 20 GiB 终止测试进程并进入清理。此预留只适用于本机测试工具。

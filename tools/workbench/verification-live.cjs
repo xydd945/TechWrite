@@ -8,6 +8,7 @@ async function run({page,ev,pause}){
   const {folder,host,user,port,keys,password}=JSON.parse(data);
   assert(/^\/tmp\/dw-verify-[a-zA-Z0-9]{10}$/.test(folder));
   page.setDefaultTimeout(15000);
+  if(process.env.DW_VERIFY_TREE==='1')return require('./remote-workspace-live.cjs')({page,ev,pause,host,user,port,folder,keys,password});
   await page.evaluate(({host,user,port,folder})=>SF.remote.connectProfile({host,user,port,sftpOnly:true,auth:'password',openShell:false,x11:false},null,folder),{host,user,port,folder});
   await page.locator('#remote-auth-pass').fill(password);
   assert(!await page.locator('#remote-auth-remember').isChecked());
@@ -24,7 +25,7 @@ async function run({page,ev,pause}){
     await page.evaluate(path=>SF.hdlWorkflow.loadRemote(SF.remote.sessionInfo(),path),folder+'/Makefile');
     const submit=async (target,fail=false)=>{
       const count=await ev('SF.hdlWorkflow.tasks().length');
-      await page.evaluate(target=>{SF.hdlWorkflow.pickTarget(target);SF.hdlWorkflow.configure({SEED:'88321'})},target);
+      await page.evaluate(target=>{SF.hdlWorkflow.pickTarget(target);SF.hdlWorkflow.configure({SEED:'88321'},false)},target);
       await page.locator('#vf-run').click();
       const modal=page.locator('dialog.make-review[open]');
       await modal.waitFor();

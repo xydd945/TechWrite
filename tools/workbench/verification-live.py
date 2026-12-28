@@ -44,6 +44,7 @@ def main():
     parser.add_argument('--user',required=True)
     parser.add_argument('--port',type=int,default=22)
     parser.add_argument('--fsdb',action='store_true')
+    parser.add_argument('--tree',action='store_true')
     args=parser.parse_args()
     if not re.fullmatch(r'reports[a-z0-9-]+',args.label):
         raise ValueError('Expected an isolated reports preview')
@@ -72,10 +73,17 @@ def main():
                     contents=VCD if filename=='tiny.vcd' else (ROOT/'tools'/'workbench'/'vcs'/filename).read_bytes().replace(b'\r\n',b'\n')
                     if filename=='Makefile':
                         contents+=b'\nSEED ?= 1\ntrace:\n\tvcd2fsdb tiny.vcd -o tiny.fsdb\n\t@echo "DW_ARTIFACT tiny.fsdb"\n'
+                        if args.tree:
+                            contents+=b'\nattached:\n\t@echo DW_FOREGROUND\ndurable:\n\t@echo DW_START\n\t@sleep 12\n\t@echo DW_END\n'
                     with ftp.open(folder+'/'+filename,'wb') as target:
                         target.write(contents)
+                if args.tree:
+                    with ftp.open(folder+'/Board.pdf','wb') as target:
+                        target.write((ROOT/'docs/example/Atlas/Board.pdf').read_bytes())
+            if args.tree:
+                run('cd '+shlex.quote(folder)+' && git -c init.templateDir= init --quiet')
             payload=json.dumps(dict(host=args.host,port=args.port,user=args.user,password=password,folder=folder,keys=keys))
-            env=dict(os.environ,DW_DUAL_CHECK='verification-live',DW_VERIFY_FSDB='1' if args.fsdb else '0')
+            env=dict(os.environ,DW_DUAL_CHECK='verification-live',DW_VERIFY_TREE='1' if args.tree else '0',DW_VERIFY_FSDB='1' if args.fsdb else '0')
             subprocess.run([shutil.which('pwsh') or 'powershell','-NoProfile','-File','tools/workbench/dual-desktop.ps1',args.label],
                            cwd=ROOT,input=payload.encode(),env=env,check=True)
         finally:

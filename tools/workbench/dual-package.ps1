@@ -9,13 +9,14 @@ $config=Get-Content -Raw -LiteralPath (Join-Path $source 'src-tauri/tauri.conf.j
 $tabs=$Label.StartsWith('tabs')
 $tiers=$Label.StartsWith('tiers')
 $reports=$Label.StartsWith('reports')
-$identity=if($reports){'com.digwriter.reportsdesk'}elseif($tiers){'com.digwriter.tiersdesk'}elseif($tabs){'com.digwriter.tabsdesk'}else{'com.digwriter.dualtest'}
-$mutex=if($reports){'DigWriter.ReportsDesk'}elseif($tiers){'DigWriter.TiersDesk'}elseif($tabs){'DigWriter.TabsDesk'}else{'DigWriter.DualTest'}
-$folder=if($reports){'DigWriter-ReportPreview'}elseif($tiers){'DigWriter-TiersPreview'}elseif($tabs){'DigWriter-TabsPreview'}else{'DigWriter-DualPreview'}
+$workspace=$Label.StartsWith('reportsremote')
+$identity=if($workspace){'com.digwriter.workspacepreview'}elseif($reports){'com.digwriter.reportsdesk'}elseif($tiers){'com.digwriter.tiersdesk'}elseif($tabs){'com.digwriter.tabsdesk'}else{'com.digwriter.dualtest'}
+$mutex=if($workspace){'DigWriter.WorkspacePreview'}elseif($reports){'DigWriter.ReportsDesk'}elseif($tiers){'DigWriter.TiersDesk'}elseif($tabs){'DigWriter.TabsDesk'}else{'DigWriter.DualTest'}
+$folder=if($workspace){'DigWriter-WorkspacePreview'}elseif($reports){'DigWriter-ReportPreview'}elseif($tiers){'DigWriter-TiersPreview'}elseif($tabs){'DigWriter-TabsPreview'}else{'DigWriter-DualPreview'}
 if($config.identifier -ne $identity){throw 'Not a preview binary'}
 $src=Get-Content -Raw -LiteralPath (Join-Path $source 'src-tauri/src/main.rs')
 if(!$src.Contains($mutex) -or !$src.Contains($folder) -or $src.Contains('    migrate_legacy_app_dirs();')){throw 'Preview identity checks failed'}
-$dest=if($reports){Join-Path $repo 'dist/html-reader-preview'}elseif($tiers){Join-Path $repo 'dist/two-level-preview'}elseif($Label -eq 'tabszoom'){Join-Path $repo 'dist/wave-zoom-preview'}elseif($tabs){Join-Path $repo 'dist/tabs-workbench-preview'}else{Join-Path $repo 'dist/dual-workbench-preview'}
+$dest=if($workspace){Join-Path $repo 'dist/remote-workspace-preview'}elseif($reports){Join-Path $repo 'dist/html-reader-preview'}elseif($tiers){Join-Path $repo 'dist/two-level-preview'}elseif($Label -eq 'tabszoom'){Join-Path $repo 'dist/wave-zoom-preview'}elseif($tabs){Join-Path $repo 'dist/tabs-workbench-preview'}else{Join-Path $repo 'dist/dual-workbench-preview'}
 if(Test-Path -LiteralPath $dest){throw 'Preview already exists'}
 [void](New-Item -ItemType Directory -Path $dest)
 foreach($item in 'dig-writer.exe','ai-tools','billion-context','digwriter-server','xorg','xserver'){
@@ -27,9 +28,15 @@ foreach($item in 'LICENSE','THIRD_PARTY_NOTICES.md','licenses'){
 $guide=[IO.File]::ReadAllText((Join-Path $repo 'docs/guide/dual-workbench.md'))
 $guide=$guide.Substring($guide.IndexOf('# ')).Replace('../images/guide/','images/')
 $guide=$guide.Substring(0,$guide.LastIndexOf([char]10,$guide.LastIndexOf('](../engineering/')))
+if($workspace){
+  $guide=[IO.File]::ReadAllText((Join-Path $repo 'docs/guide/terminals.md'))
+  $guide=$guide.Substring($guide.IndexOf('## 在文件侧栏打开 Linux 工程'))
+  $guide=$guide.Substring(0,$guide.IndexOf('### 主机与会话')).Replace('../images/guide/','images/')
+}
 [IO.File]::WriteAllText((Join-Path $dest 'GUIDE.md'),$guide)
 $images=New-Item -ItemType Directory -Path (Join-Path $dest 'images')
-foreach($file in 'dual-layout.png','dual-narrow.png','wave-box-zoom.png','html-report.png'){
+$figures=if($workspace){@('remote-connect.webp')}else{@('dual-layout.png','dual-narrow.png','wave-box-zoom.png','html-report.png')}
+foreach($file in $figures){
   Copy-Item -LiteralPath (Join-Path $repo "docs/images/guide/$file") -Destination $images.FullName
 }
 $exe=Join-Path $dest 'dig-writer.exe'
