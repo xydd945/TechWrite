@@ -111,7 +111,10 @@
   function hit(model,y) {
     return y<TOP?null:rows(model,y,y+1)[0]?.lane||null;
   }
-  const api={TOP,BOTTOM,HEIGHT,oneBit,select,activeLow,busText,analogNorm,parseDrive,layout,rows,hit};
+  // Scale the hexagon along with its lane, including on the comparison canvas.
+  const busHalf=height=>Math.max(5,height*.5-Math.min(9,height*.25));
+  const resizeHeight=(height,delta)=>Math.max(18,Math.min(240,height-6*Math.sign(delta)));
+  const api={TOP,BOTTOM,HEIGHT,busHalf,resizeHeight,oneBit,select,activeLow,busText,analogNorm,parseDrive,layout,rows,hit};
   if(typeof module==='object' && module.exports) module.exports=api;
   else (root.SF=root.SF||{}).hdlWave=api;
 })(globalThis);

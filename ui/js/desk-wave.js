@@ -38,7 +38,7 @@
     Object.assign(SF.hdl.laneOpts('atlas_top.adc_data'),{analog:true,radix:'dec'});
     for(const id of ['source','count'])SF.hdl.laneOpts('atlas_top.'+id).radix='dec';
     for(const [title,keys] of groups)SF.collections.create(title,keys.map(k=>'atlas_top.'+k));
-    SF.measures.create(120n);SF.measures.create(220n);w.pick('atlas_top.csr_wdata');
+    SF.measures.create(120n);SF.measures.create(220n);
     const mapping={clk:'adc_clk',reset_n:'rst_n',wr:'csr_wr',addr:'csr_addr',data:'csr_wdata'};
     const bits={};
     for(const [id,key] of Object.entries(mapping)){bits[id]=widths[key];mapping[id]='atlas_top.'+key;}
@@ -48,13 +48,11 @@
   }
   function size(model,opts,H){
     model.top=40;
-    let weight=0,used=0;
-    for(const g of model.groups){
-      if(opts[g.signal.name]?.height)used+=g.count*g.step;
-      else weight+=g.count*(g.kind==='analog'?2.55:1);
-    }
+    // Default geometry is independent of manually sized rows.
+    let weight=0;
+    for(const g of model.groups)weight+=g.count*(g.kind==='analog'?2.55:1);
     const extra=SF.collections.get().length*26+(SF.tracks.enabled()?SF.tracks.list().filter(t=>!t.hidden).length*33:0);
-    const h=clamp(Math.floor((H-model.top-extra-used-8)/Math.max(1,weight)),26,54);
+    const h=clamp(Math.floor((H-model.top-extra-8)/Math.max(1,weight)),26,54);
     let y=model.top;
     for(const g of model.groups){
       if(!opts[g.signal.name]?.height)g.step=g.kind==='analog'?Math.round(h*2.55):h;
@@ -171,7 +169,7 @@
   }
   function complete(f){
     frame=f;
-    host.title='滚轮缩放，拖动平移，单击放置 A，Shift 单击放置 B。拖动标尺框选缩放，信号列滚轮浏览，Shift 滚轮调整行高。';
+    host.title='滚轮缩放，Shift 拖动或在标尺上 Shift 滚轮平移。选中信号后 Shift 滚轮调高，Esc 清除选择。单击放置 A，Shift 单击放置 B。';
     overview();
   }
   function dragOn(node,e,move,end){
@@ -198,7 +196,10 @@
       }
     },ev=>{
       if(id!==info().id||ev.type!=='pointerup')return;
-      if(moved)return;
+      if(moved){
+        if(pending){cancelAnimationFrame(pending);apply();}
+        return;
+      }
       w.tap(e);
       const key=e.shiftKey?'B':'A',book=SF.measures.book(),t=info().base+BigInt(Math.round(w.source.timeAt(e.clientX)));
       if(key==='B'&&!book.points.size)SF.measures.place('A',info().base+BigInt(Math.round(v.a)));
@@ -256,7 +257,7 @@
   };
   canvas.ondblclick=()=>SF.hdl.resetWaveView();
   w.when('bind',()=>{frame=null;lastKey='';cache=null;request++;});
-  async function rtl(name=w.names().at(-1)){
+  async function rtl(name=w.names().at(-1)||(info().origin===dataKey?'atlas_top.csr_wdata':'')){
     if(!name){SF.toast('请先点击一行信号');return;}
     if(SF.workbench.locked('editor')){SF.toast('源码编辑区已锁定');return;}
     SF.deskPair.close();

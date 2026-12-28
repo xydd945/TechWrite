@@ -1541,7 +1541,7 @@ window.SF.hdl = (function () {
       var label = document.createElementNS(ns, 'text');
       label.setAttribute('class', 'hdl-wave-label');
       label.setAttribute('x', '4');
-      label.setAttribute('y', String(yLow));
+      label.setAttribute('y', String((yHigh+yLow)/2+4));
       label.setAttribute('clip-path', 'url(#hdl-wave-labelclip)');
       label.textContent = lane.name+(traceSig?.unsubscribed?' · 已停采':'');
       if(desk)desk.lane(frame,row,traceSig,label);
@@ -1594,7 +1594,7 @@ window.SF.hdl = (function () {
            交接处自然收成一个 X。x/z 段不画（没有稳定值）。
            窄到 3px 以下的段退化成一段平线。 */
         var yMid = (yHigh + yLow) / 2;
-        const half=desk?Math.max(5,Math.min(12,rowH*.29)):6;
+        const half=wavePorts.busHalf(rowH);
         var yTop = yMid - half;
         var yBot = yMid + half;
         var busRuns = [];
@@ -1623,7 +1623,7 @@ window.SF.hdl = (function () {
           }
         }
         var busKnown = function (r) { return r.val !== 'x' && r.val !== 'z'; };
-        var busSlant = function (r) { return Math.max(2, Math.min(9, (r.x1 - r.x0) / 4)); };
+        var busSlant = function (r) { return Math.max(2, Math.min(6+half*.36, (r.x1 - r.x0) / 4)); };
 
         /* 单元格轮廓 */
         var dBus = '';
@@ -1867,27 +1867,35 @@ window.SF.hdl = (function () {
   function onWaveWheel(e) {
     if (!wave.samples.length) return;
     clearReadout();
-    if (e.shiftKey && !e.ctrlKey && !e.metaKey) {
-      const lane=laneAt(e.clientY);
-      if(lane){
-        e.preventDefault();
-        const name=wave.signals[lane.sig].name,o=laneOpts(name);
-        const row=wave.rows.find(r=>r.lane.sig===lane.sig && r.lane.bit===lane.bit);
-        const old=o.height||wavePorts.HEIGHT[lane.kind], next=Math.max(18,Math.min(240,old+(e.deltaY>0?-6:6)));
-        o.height=next;
-        const anchor=row?el.wave.scrollTop+(next-old)*((row.lane.bit>0?row.lane.bit:0)+(e.clientY-el.wave.getBoundingClientRect().top+el.wave.scrollTop-row.top)/old):0;
-        renderWave();
-        if(row)el.wave.scrollTop=anchor;
-        return;
+    const delta=Math.abs(e.deltaX||0)>Math.abs(e.deltaY||0)?e.deltaX:e.deltaY;
+    if(!delta)return;
+    const sideways=Math.abs(e.deltaX||0)>Math.abs(e.deltaY||0);
+    if(e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+      const lane=laneAt(e.clientY),names=SF.scope?.names()||[];
+      if(lane&&names.length&&wave.model){
+        const selected=new Set(names);
+        const targets=wave.model.groups.filter(g=>selected.has(g.signal.name));
+        if(targets.length){
+          e.preventDefault();
+          const host=el.wave,local=e.clientY-host.getBoundingClientRect().top;
+          const group=wave.model.groups.find(g=>g.sig===lane.sig);
+          const offset=group?(host.scrollTop+local-group.top)/group.step:0;
+          for(const g of targets)laneOpts(g.signal.name).height=wavePorts.resizeHeight(g.step,delta);
+          renderWave();
+          const after=wave.model.groups.find(g=>g.sig===lane.sig);
+          if(group&&after)host.scrollTop=after.top+offset*after.step-local;
+          return;
+        }
       }
     }
     const desk=SF.dock?.contentMode?.();
-    if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey &&
+    if (!sideways && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey &&
         (desk ? e.clientX<plotRect().left : el.wave.scrollHeight>el.wave.clientHeight+1)) return;
     e.preventDefault();
     var n = waveSpanN();
     var v = waveWindow();
-    if (e.shiftKey||e.altKey) wave.view = waveMath.pan(n, wave.view, (e.deltaY > 0 ? 1 : -1) * (v.b - v.a) * 0.15);
+    if (e.shiftKey||e.altKey||sideways) wave.view = waveMath.pan(n,wave.view,
+      Math.sign(delta)*(v.b-v.a)*(e.deltaMode?0.15:Math.min(.18,Math.abs(delta)*.0015)));
     else wave.view = waveMath.zoom(n, wave.view, fracAt(e.clientX), e.deltaY < 0 ? 0.8 : 1.25);
     renderWave();
     setWaveHint();
@@ -1897,7 +1905,8 @@ window.SF.hdl = (function () {
     clearReadout();
     if (e.button !== 0 || !wave.samples.length) return;
     const plotArea=plotRect();
-    const navigate=SF.dock?.contentMode?.() && e.clientX>=plotArea.left &&
+    if(!e.target.closest?.('input,button,textarea,[contenteditable=true]'))el.wave.focus?.({preventScroll:true});
+    const navigate=SF.deskWave&&(SF.dock?.contentMode?.()||e.shiftKey) && e.clientX>=plotArea.left &&
       !e.ctrlKey&&!e.metaKey&&!e.altKey&&!isSplitTarget(e.target)&&
       !e.target.closest?.('[data-track-hit],[data-scope-command],[data-cursor],[data-collection]');
     if(navigate&&e.clientY-el.wave.getBoundingClientRect().top>=wave.model.top){
@@ -2053,6 +2062,11 @@ window.SF.hdl = (function () {
     $('trace-live')?.addEventListener('click',()=>liveWave());
     lab=SF.createWaveLab?.({wave,valueAt,stop:stopSim,render:()=>{renderWave();setWaveHint();}});
     host.addEventListener('wheel', onWaveWheel, { passive: false });
+    host.addEventListener('keydown',e=>{
+      if(e.key==='Escape'&&!e.defaultPrevented&&!SF.actionMenu?.isOpen()&&SF.scope?.names().length){
+        e.preventDefault();e.stopPropagation();SF.scope.selectMany([]);
+      }
+    });
     var frame=0;
     function redrawWave(){
       if (frame || cur!=='wave') return;

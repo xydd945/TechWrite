@@ -97,12 +97,15 @@
     if(!entry)return;
     const canvas=el('canvas','pair-canvas'),status=entry.surface.querySelector('small');
     entry.surface.append(canvas);
-    canvas.title='单击设置 A，Shift 单击设置 B，滚轮缩放，拖动平移。信号名称列滚动，双击全览。';
+    canvas.title='点击信号名称选择。Shift 滚轮平移，选中后调高。单击放置 A，Shift 单击放置 B，双击全览。';
+    canvas.tabIndex=0;
     const {signals,opts,extent,seconds,base,book}=recording;
     const lines=signals.filter(s=>!opts[s.name]?.hidden&&Number.isInteger(s.id));
     const format=t=>SF.traceData.scaled(t,seconds);
     const alive=()=>entry===current&&recording.valid();
-    let scroll=0,scheduled=0,reading=false,queued=false,cache,geometry;
+    let scroll=0,scheduled=0,reading=false,queued=false,cache,geometry,selected=null;
+    const rowHeight=s=>opts[s.name]?.height||32;
+    canvas.onkeydown=e=>{if(e.key==='Escape'){selected=null;schedule();}};
     const local=t=>Number(t-base);
     function schedule(){
       if(!scheduled&&alive())scheduled=requestAnimationFrame(()=>{scheduled=0;draw();});
@@ -113,10 +116,15 @@
       if(width<3||height<3)return;
       const {a,b}=recording.view,span=b-a;if(!(span>0))return;
       const label=Math.min(203,width*.39),dx=(width-label)/span;
-      const count=Math.max(1,Math.ceil((height-34)/32));
-      scroll=clamp(scroll,0,Math.max(0,lines.length-count));
-      const rows=lines.slice(scroll,scroll+count),ids=rows.map(r=>r.id),ratio=canvas.ownerDocument.defaultView.devicePixelRatio||1;
-      const signature=[scroll,count,width,ratio,a,b].join(':');
+      scroll=clamp(scroll,0,Math.max(0,lines.length-1));
+      const rows=[],bounds=[];
+      let top=33;
+      for(let i=scroll;i<lines.length&&top<height;i++){
+        const sig=lines[i],h=rowHeight(sig);
+        rows.push(sig);bounds.push({sig,top,h});top+=h;
+      }
+      const ids=rows.map(r=>r.id),ratio=canvas.ownerDocument.defaultView.devicePixelRatio||1;
+      const signature=[scroll,rows.length,width,ratio,a,b].join(':');
       if(!cache||cache.signature!==signature){
         if(reading){queued=true;return;}
         reading=true;
@@ -129,7 +137,7 @@
           return;
         }finally{reading=false;if(queued){queued=false;schedule();}}
       }
-      geometry={a,b,label,dx};
+      geometry={a,b,label,dx,bounds};
       const c=canvas.getContext('2d');if(!c)return;
       canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);
       c.setTransform(ratio,0,0,ratio,0,0);
@@ -146,16 +154,17 @@
       }
       c.fillStyle=ink('line');c.fillRect(label-1,0,1,height);
       for(let i=0;i<rows.length;i++){
-        const sig=rows[i],net=cache.columns.get(sig.id),y=49+i*32;
-        c.fillStyle=ink('ink');c.save();c.beginPath();c.rect(0,y-16,label-5,32);c.clip();c.fillText(sig.name,10,y);c.restore();
+        const {sig,top,h}=bounds[i],net=cache.columns.get(sig.id),y=top+h/2,half=SF.hdlWave.busHalf(h);
+        if(sig===selected){c.fillStyle=ink('accent-bg');c.fillRect(0,top,width,h);}
+        c.fillStyle=ink('ink');c.save();c.beginPath();c.rect(0,top,label-5,h);c.clip();c.fillText(sig.name,10,y);c.restore();
         if(!net?.at?.length)continue;
         const trace={...sig,net};c.strokeStyle=ink(sig.bits===1?'desk-mint':'desk-violet');
         c.lineWidth=1.4;c.fillStyle=c.strokeStyle;
-        if(sig.bits===1)c.stroke(new Path2D(SF.vcd.bitPath(trace,0,a,b,label,dx,y-9,y+9,ratio)));
+        if(sig.bits===1)c.stroke(new Path2D(SF.vcd.bitPath(trace,0,a,b,label,dx,y-half,y+half,ratio)));
         else SF.vcd.runs(trace,a,b,(left,right)=>{
           const u=x(left),v=x(right),s=Math.min((v-u)*.3,6);
-          c.beginPath();c.moveTo(u,y);c.lineTo(u+s,y-9);c.lineTo(v-s,y-9);c.lineTo(v,y);
-          c.lineTo(v-s,y+9);c.lineTo(u+s,y+9);c.closePath();c.stroke();
+          c.beginPath();c.moveTo(u,y);c.lineTo(u+s,y-half);c.lineTo(v-s,y-half);c.lineTo(v,y);
+          c.lineTo(v-s,y+half);c.lineTo(u+s,y+half);c.closePath();c.stroke();
           if(v-u>29){
             const text=SF.traceData.format(SF.vcd.word(trace,left),opts[sig.name]?.radix||'hex');
             if(c.measureText(text).width<v-u-14)c.fillText(text,u+8,y);
@@ -177,12 +186,25 @@
     canvas.onwheel=e=>{
       e.preventDefault();if(!geometry)return;
       const {a,b,label,dx}=geometry;
-      if(e.offsetX<label){scroll+=Math.sign(e.deltaY)*3;schedule();return;}
+      const delta=e.deltaY||e.deltaX;
+      if(!delta)return;
+      if(e.shiftKey||e.altKey||!e.deltaY){
+        if(selected&&e.shiftKey&&!e.altKey&&e.offsetY>=33){
+          (opts[selected.name]??={}).height=SF.hdlWave.resizeHeight(rowHeight(selected),delta);schedule();
+        }else range(a+Math.sign(delta)*(b-a)*.15,b-a);
+        return;
+      }
+      if(e.offsetX<label){scroll+=Math.sign(delta)*3;schedule();return;}
       const scale=e.deltaY>0?1.25:.8;
       range(a+(e.offsetX-label)/dx*(1-scale),(b-a)*scale);
     };
     canvas.onpointerdown=e=>{
-      if(!geometry||e.button!==0||e.offsetX<geometry.label)return;
+      if(!geometry||e.button!==0)return;
+      canvas.focus({preventScroll:true});
+      if(e.offsetX<geometry.label){
+        const sig=geometry.bounds.find(r=>e.offsetY>=r.top&&e.offsetY<r.top+r.h)?.sig;
+        selected=sig===selected?null:sig;schedule();return;
+      }
       canvas.setPointerCapture(e.pointerId);
       const {a,b,label,dx}=geometry,start=e.clientX;let moved=false;
       canvas.onpointermove=ev=>{if(Math.abs(ev.clientX-start)>3)moved=true;if(moved)range(a-(ev.clientX-start)/dx,b-a);};
