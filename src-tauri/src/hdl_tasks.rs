@@ -2,20 +2,21 @@
 use crate::{display_path, ensure_inside, AppState};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashMap,
     path::{Path, PathBuf},
     process::Stdio,
-    sync::Mutex,
 };
 use tauri::{ipc::Channel, State};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
     process::Command,
-    sync::oneshot,
 };
 
-#[derive(Default)]
-pub struct Runs(Mutex<HashMap<String, oneshot::Sender<()>>>);
+use crate::build_queue::Policy;
+pub use crate::build_queue::Runs;
+#[tauri::command]
+pub fn hdl_limit(limit: usize, runs: State<'_, Runs>) -> Result<(), String> {
+    runs.limit(limit)
+}
 
 #[derive(Serialize)]
 pub struct Tools {
@@ -81,10 +82,7 @@ pub async fn hdl_info(directory: String, state: State<'_, AppState>) -> Result<T
 }
 #[tauri::command]
 pub fn hdl_stop(id: String, runs: State<'_, Runs>) -> Result<(), String> {
-    if let Some(cancel) = runs.0.lock().map_err(|e| e.to_string())?.remove(&id) {
-        let _ = cancel.send(());
-    }
-    Ok(())
+    runs.stop(&id)
 }
 fn valid_target(s: &str) -> bool {
     !s.is_empty()
@@ -269,10 +267,14 @@ pub async fn hdl_run(
     target: String,
     id: String,
     log: Channel<String>,
+    policy: Policy,
+    status: Channel<String>,
     state: State<'_, AppState>,
     runs: State<'_, Runs>,
 ) -> Result<i32, String> {
     let dir = ensure_inside(Path::new(&directory), &state)?;
+    let owner = crate::canonical_workspace(&state)?;
+    policy.verify(&owner, &dir, &file)?;
     let mut cmd = prepare(&dir, &file, &target)?;
     let mut scratch = Scratch::default();
     // MSYS Make spools "-" into TMPDIR. Its global /tmp can be read-only.
@@ -292,19 +294,25 @@ pub async fn hdl_run(
             &state,
         )?)
     } else {
-        let path = ensure_inside(&dir.join(file), &state)?;
+        let path = ensure_inside(&dir.join(&file), &state)?;
         if path.parent() != Some(&dir) || !path.is_file() {
             return Err("无效的工程文件".into());
         }
         None
     };
-    let (tx, rx) = oneshot::channel();
-    {
-        let mut guard = runs.0.lock().map_err(|e| e.to_string())?;
-        if !guard.is_empty() {
-            return Err("已有构建任务，请先停止".into());
-        }
-        guard.insert(id.clone(), tx);
+    let (_lease, mut rx) = runs
+        .acquire(
+            id,
+            owner.clone(),
+            dir.clone(),
+            &policy,
+            file.is_empty(),
+            Some(status),
+        )
+        .await?;
+    policy.verify(&owner, &dir, &file)?;
+    if rx.try_recv().is_ok() {
+        return Err("构建已停止".into());
     }
     let result = async {
         let mut child = cmd.spawn().map_err(|e| format!("启动 GNU Make 失败 {e}"))?;
@@ -331,7 +339,6 @@ pub async fn hdl_run(
         result
     }
     .await;
-    runs.0.lock().map_err(|e| e.to_string())?.remove(&id);
     result
 }
 #[cfg(test)]

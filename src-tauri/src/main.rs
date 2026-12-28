@@ -24,6 +24,7 @@ mod wave_service;
 mod file_import;
 mod device_archive;
 mod git;
+mod build_queue;
 mod hdl_tasks;
 mod skill_git;
 #[cfg(windows)]
@@ -2874,6 +2875,7 @@ fn main() {
             agent::agent_answer,
             agent::agent_workspace_context,
             skill_git::skill_git_scan,
+            hdl_tasks::hdl_limit,
             hdl_tasks::hdl_run,
             hdl_tasks::hdl_stop,
             hdl_tasks::hdl_info,
