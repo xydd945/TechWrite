@@ -25,7 +25,7 @@
       "date": "2026-12-28",
       "channel": "stable",
       "status": "available",
-      "statusLabel": "已构建",
+      "statusLabel": "已发布",
       "gitTag": "v3.2.0",
       "summary": "内容工作台把源码、波形、终端和分析工具放在同一条标签栏中。可切回多面板工作台，分别保存布局。波形支持左键框选放大，Make 构建可在切换工程后继续运行。",
       "highlights": [
@@ -46,11 +46,27 @@
           "statusLabel": "已构建",
           "sha256": "93b2bbc5b2dc4711ab6bc7ecd5c3a6f2a0a067067f837ed0679e4ae15fbd833b",
           "sizeBytes": 117714432,
-          "url": null,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v3.2.0/DigWriter_3.2.0_x64-setup.exe",
           "giteeUrl": null,
           "localPath": "dist/DigWriter_3.2.0_x64-setup.exe",
           "note": "Rust/WebView2 向导内嵌 Inno Setup 7 引擎，包含离线手册和许可证。程序版本 3.2.0。",
-          "giteeNote": "待发布回填"
+          "giteeNote": "已按文件名顺序合并分卷并核对 SHA-256。",
+          "giteeParts": [
+            {
+              "name": "DigWriter_3.2.0_x64-setup.exe.001",
+              "size": 67108864,
+              "sha256": "e0dee84a0b7f49de1c5168115ed3e55273c9480195df4523c712d0d8a4120f1c",
+              "id": 4410442,
+              "url": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v3.2.0/DigWriter_3.2.0_x64-setup.exe.001"
+            },
+            {
+              "name": "DigWriter_3.2.0_x64-setup.exe.002",
+              "size": 50605568,
+              "sha256": "2169ba7070b38c9e96155b7fb51e220511ce509c7efe41d8e691fde46c5eab76",
+              "id": 4410446,
+              "url": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v3.2.0/DigWriter_3.2.0_x64-setup.exe.002"
+            }
+          ]
         },
         {
           "kind": "portable",
@@ -61,11 +77,27 @@
           "statusLabel": "已构建",
           "sha256": "e2a1e5db8c917b847eca6604f8463fad7ee14ee8062e14ed8de81976e0360b0a",
           "sizeBytes": 109666675,
-          "url": null,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v3.2.0/DigWriter_3.2.0_x64-portable.zip",
           "giteeUrl": null,
           "localPath": "dist/DigWriter_3.2.0_x64-portable.zip",
           "note": "内含桌面程序、图标、离线图文手册、Atlas 工程、许可及三个运行资源目录。已逐项校验压缩包内容。需要随附 X Server 时请使用安装版。",
-          "giteeNote": "待发布回填"
+          "giteeNote": "已按文件名顺序合并分卷并核对 SHA-256。",
+          "giteeParts": [
+            {
+              "name": "DigWriter_3.2.0_x64-portable.zip.001",
+              "size": 67108864,
+              "sha256": "ca29a2ae6ec6f3b3b9077e89ec7063c14649df85e93caa043ae63b1a2218d9a1",
+              "id": 4410468,
+              "url": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v3.2.0/DigWriter_3.2.0_x64-portable.zip.001"
+            },
+            {
+              "name": "DigWriter_3.2.0_x64-portable.zip.002",
+              "size": 42557811,
+              "sha256": "7e90679ed9f8f32e55c57007fe5ef8f2cd96f4cb48b6df5524fb7f00e8ff9908",
+              "id": 4410478,
+              "url": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v3.2.0/DigWriter_3.2.0_x64-portable.zip.002"
+            }
+          ]
         },
         {
           "kind": "checksums",
@@ -76,15 +108,24 @@
           "statusLabel": "已生成",
           "sha256": "b0d5f511fc133c17052fd914e330144e3124628de4ecad589635dffc7732abbd",
           "sizeBytes": 315,
-          "url": null,
-          "giteeUrl": null,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v3.2.0/SHA256SUMS-v3.2.0.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v3.2.0/SHA256SUMS-v3.2.0.txt",
           "localPath": "dist/SHA256SUMS-v3.2.0.txt",
           "note": "3 行（安装版 / 便携版 / 独立可执行文件），格式 `sha256  name  size`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF），逐项与发布说明 §5 一致。",
-          "giteeNote": "待发布回填"
+          "giteeNote": "Gitee Release 1531678 附件 id 4410424（2026-12-28 上传，体积与本地实测一致）。"
         }
       ],
-      "assetNote": "本地安装版、便携包和校验清单已生成。独立主程序 dig-writer.exe 随便携包分发。发布校验完成后提供下载链接。",
-      "published": null,
+      "assetNote": "GitHub 提供完整安装包和便携包。Gitee 的大文件按顺序分卷，下载后选择同一组的全部分卷，在本页合并并校验。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v3.2.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v3.2.0/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v3.2.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v3.2.0/",
+        "verifyMethod": "GitHub 核对上传状态及 SHA-256。Gitee 回读各附件，校验分卷和合并后的安装程序、便携包及清单的 SHA-256。",
+        "publishedAt": "12/28/2026 10:25:21",
+        "verifiedAt": "2026-12-28",
+        "giteeNote": "Gitee 发行版 1531678 已核对 5 个附件的体积。附件编号为 SHA256SUMS-v3.2.0.txt 4410424 / DigWriter_3.2.0_x64-setup.exe.001 4410442 / DigWriter_3.2.0_x64-setup.exe.002 4410446 / DigWriter_3.2.0_x64-portable.zip.001 4410468 / DigWriter_3.2.0_x64-portable.zip.002 4410478。"
+      },
       "verification": [
         {
           "label": "发布与校验",
