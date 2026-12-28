@@ -1,3 +1,10 @@
+#desk-mode {
+  color:var(--accent);background:var(--accent-bg);border:0;border-radius:5px;cursor:pointer;
+  font:inherit;font-size:12px;padding:0 9px;height:26px;white-space:nowrap;flex:none;
+}
+#desk-mode::after{content:"";display:inline-block;width:5px;height:5px;transform:translateY(-2px) rotate(45deg);border:solid currentColor;border-width:0 1.5px 1.5px 0;margin-left:9px}
+#desk-mode:hover,#desk-mode:focus-visible{outline:1px solid var(--accent)}
+@media(max-width:1120px){#desk-mode{font-size:0}#desk-mode::before{content:"工作台";font-size:12px}}
 /* Preserve all existing theme and per-panel variables, including light and
    high-contrast palettes. This mode changes density, not saved preferences. */
 body:not(.content-desk) :is(.desk-action,.desk-brand,.desk-nav,.desk-strip,.desk-tools,.desk-time,.desk-drop),

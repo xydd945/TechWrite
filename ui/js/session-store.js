@@ -112,8 +112,12 @@
   }
   const stores=['sessions','previous','projects'];
   async function read(root) {
-    const id=key(root);
-    const primary=await transaction(['sessions'],'readonly',s=>s.get(id));
+    let id='dual:'+key(root);
+    let primary=await transaction(['sessions'],'readonly',s=>s.get(id));
+    if(primary==null){
+      id=key(root);
+      primary=await transaction(['sessions'],'readonly',s=>s.get(id));
+    }
     if (primary==null) return null;
     if (primary.version>1) throw Error('工作区记录来自更高版本');
     const checked=decode(root,primary);
@@ -123,7 +127,7 @@
     return Object.assign(backup,{recovered:true});
   }
   function save(data) {
-    const value=record(data), id=key(value.root);
+    const value=record(data), id='dual:'+key(value.root);
     if (!value.root) throw Error('工作区为空');
     return transaction(stores,'readwrite',(main,previous,projects)=>{
       const request=main.get(id);
@@ -138,12 +142,13 @@
   }
   async function list() {
     const items=await transaction(['projects'],'readonly',s=>s.getAll());
-    return items.filter(item=>typeof item?.root==='string' && item.root).sort((a,b)=>b.time-a.time);
+    items.sort((a,b)=>(a?.time||0)-(b?.time||0));
+    return [...new Map(items.map(p=>[key(p?.root),p])).values()].filter(item=>typeof item?.root==='string' && item.root).sort((a,b)=>b.time-a.time);
   }
   function forget(root) {
     return transaction(stores,'readwrite',(...all)=>{
       for (const store of all) {
-        if (root) store.delete(key(root));
+        if (root) {store.delete(key(root));store.delete('dual:'+key(root));}
         else store.clear();
       }
     });

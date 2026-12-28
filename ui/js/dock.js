@@ -22,11 +22,19 @@ window.SF.dock = (function () {
   // Independent of panel visibility. Layout records created before the
   // document desk can be restored intact when switching back.
   const deskChoice='sf-desk-workbench-mode';
+  let undoLayouts={};
+  const defaultKey='sf-desk-default-mode';
+  function saveUndo(){undoLayouts[SF.deskState.mode()]=collectRecord();}
+  function undoLayout(){
+    const id=SF.deskState.mode(),layout=undoLayouts[id];
+    if(!layout||!restoreWorkspaceLayout(layout))return false;
+    delete undoLayouts[id];return true;
+  }
   function preferredDesk(){
-    try{return localStorage.getItem(deskChoice)!=='panels';}catch{return true;}
+    try{return (localStorage.getItem(defaultKey)||localStorage.getItem(deskChoice))!=='panels';}catch{return true;}
   }
   function rememberMode(mode){
-    try{localStorage.setItem(deskChoice,mode);}catch{}
+    localStorage.setItem(defaultKey,mode);
   }
   var LAYOUT_BAK = 'sf-desk-dock-layout.bak';
   var CUSTOM_KEY = 'sf-desk-dock-layouts';   /* 用户命名的布局方案集合 */
@@ -1172,15 +1180,25 @@ window.SF.dock = (function () {
   function resetLayout(opts) {
     if (!state.active || !state.api) return false;
     var silent = opts && opts.silent;
-    rebuild('writing');
+    saveUndo();
+    if(state.contentReturn)rebuild('custom',{stock:true});else rebuild('writing');
     if (!silent) toast('已重置停靠布局');
     focusEditor();
     return true;
   }
   function applyPreset(name) {
+    if(state.contentReturn&&['read','wave','debug'].includes(name)){
+      saveUndo();rebuild('custom',{stock:true});
+      revealPanel(name==='read'?'editor':'hdl');
+      if(name!=='read')SF.hdl.show('wave');
+      if(name==='debug'){arrangeContent('right');toggleDeskTool('lab-transactions');}
+      return true;
+    }
     if (PRESET_ORDER.indexOf(name) < 0) return false;
+    if(state.contentReturn&&!useContentDesk())return false;
+    saveUndo();
     if (!(state.active ? rebuild(name) : enable(name))) return false;
-    rememberMode('panels');
+
     toast('已切换到「' + PRESETS[name].label + '」预设');
     return true;
   }
@@ -2552,20 +2570,21 @@ window.SF.dock = (function () {
   }
 
   /* ---------- 命名布局方案（自定义预设） ---------- */
+  function customStore(){
+    return SF.layoutRecords(localStorage,CUSTOM_KEY+'.2.'+SF.deskState.mode(),obj=>Array.isArray(obj?.items)&&[1,2].includes(obj.version),CUSTOM_KEY);
+  }
   function readCustoms() {
     try {
-      var raw = localStorage.getItem(CUSTOM_KEY);
-      if (!raw) return [];
-      var obj = JSON.parse(raw);
+      var obj = customStore().read();
       if (!obj || !Array.isArray(obj.items)) return [];
       return obj.items.filter(function (it) {
-        return it && typeof it.name === 'string' && it.name && it.rec && it.rec.grid;
+        return it && typeof it.name === 'string' && it.name && it.rec?.grid && !!it.rec.contentReturn===!!state.contentReturn;
       });
     } catch (err) { return []; }
   }
   function writeCustoms(items) {
     try {
-      localStorage.setItem(CUSTOM_KEY, JSON.stringify({ version: 1, items: items }));
+      customStore().write({version:2,items});
       return true;
     } catch (err) { warn('写命名布局失败', err); toast('布局保存失败：存储空间不足'); return false; }
   }
@@ -2600,6 +2619,7 @@ window.SF.dock = (function () {
     // 老的命名布局可能没有版本号与 hidden。与工作区恢复共用校验和失败回退。
     var rec = Object.assign({ hidden: [] }, hit.rec);
     if (!rec.v || rec.v < SCHEMA) rec.v = SCHEMA;
+    saveUndo();
     if (!restoreWorkspaceLayout(rec)) { toast('布局「' + hit.name + '」恢复失败'); return false; }
     state.custom = hit.id;
     refreshMenus();
@@ -2856,7 +2876,9 @@ window.SF.dock = (function () {
     isActive: function () { return state.active; },
     available: available,
     resetLayout: resetLayout,
-    applyPreset: applyPreset,
+    applyPreset,undoLayout,saveUndo,canUndoLayout:()=>!!undoLayouts[SF.deskState.mode()],
+    defaultMode:()=>preferredDesk()?'content':'panels',setDefaultMode:rememberMode,
+    modePresets:()=>state.contentReturn?[{id:'read',label:'文档阅读'},{id:'wave',label:'波形分析'},{id:'debug',label:'源码与事务'}]:SF.dock.presetList(),
     presetList: function () {
       return PRESET_ORDER.map(function (id) { return { id: id, label: PRESETS[id].label }; });
     },
@@ -2875,7 +2897,7 @@ window.SF.dock = (function () {
     captureWorkspaceLayout: ()=>{const rec=collectRecord();return rec?SF.deskState.pack(rec):null;},
     storedDocuments:SF.deskState.documents,
     beginWorkspace(rec){
-      SF.deskState.begin(rec);
+      undoLayouts={};SF.deskState.begin(rec);
       if(rec)return restoreWorkspaceLayout(rec);
       if(!state.active)return;
       if(preferredDesk())return rebuild('custom',{stock:true});

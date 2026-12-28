@@ -39,6 +39,18 @@ const boot=require('./lib-ui-boot');
     assert(dock.restoreWorkspaceLayout(original));
     assert(dock.contentMode());assert.equal(dock.getLayoutSnapshot().groups.length,2);
     assert(!h.cmds.some(c=>['write_doc','hdl_run','write_text_file'].includes(c.cmd)));
+    win.document.querySelector('#desk-mode').click();
+    assert.match(win.document.querySelector('#desk-mode-list').textContent,/多面板工作台/);
+    win.SF.actionMenu.hide();
+    assert(dock.saveLayoutAs('Atlas'));
+    assert(dock.useContentDesk());
+    assert.equal(dock.listCustoms().length,0);
+    assert(dock.saveLayoutAs('Atlas'));
+    assert(dock.useContentDesk());
+    assert.equal(dock.listCustoms().length,1);
+    assert(dock.applyPreset('debug'));
+    assert(dock.contentSplit());assert(dock.undoLayout());
+    assert(!dock.contentSplit());
     assert.deepEqual(h.errors,[]);
     console.log('PASS fresh workspace, Atlas, CSR, cursor replacement, shared dock, rollback and restore');
   }finally{win.close();}

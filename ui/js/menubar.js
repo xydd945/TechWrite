@@ -146,7 +146,7 @@ window.SF = window.SF || {};
   function dockActive() { return !!window.SF?.dock?.isActive?.(); }
 
   function presetItems() {
-    return (window.SF?.dock?.presetList?.() || []).map(function (preset) {
+    return (window.SF?.dock?.modePresets?.() || []).map(function (preset) {
       return {
         id: 'preset-' + preset.id, label: preset.label,
         run: function () { SF.dock.applyPreset(preset.id); }
@@ -756,6 +756,36 @@ window.SF = window.SF || {};
     });
   }
 
+  function installModeButton(bar){
+    const button=document.createElement('button');
+    button.type='button';button.id='desk-mode';button.setAttribute('aria-haspopup','menu');
+    const sync=()=>{
+      const text=SF.dock.contentMode()?'内容工作台':'多面板工作台';
+      if(button.dataset.mode!==text){button.dataset.mode=text;button.textContent=text;}
+      button.title=text+' · 切换工作台与布局';
+    };
+    button.onmousedown=e=>e.preventDefault();
+    button.onclick=e=>{
+      close();const box=button.getBoundingClientRect(),d=SF.dock;
+      const modes=[['content','内容工作台'],['panels','多面板工作台']];
+      const current=SF.deskState.mode();
+      const items=modes.map(([id,label])=>({id:'desk-'+id,label,check:id===current,run:()=>{if(current!==id)d.useContentDesk();sync();}}));
+      items.push({sep:true},{id:'presets',label:'内置布局',sub:presetItems},
+        {id:'universal',label:'通用布局',sub:customLayoutItems},
+        ...(SF.deskPresets?.items()||[]),
+        {id:'save-layout',label:'保存通用布局…',run:askSaveLayout},
+        {id:'undo-layout',label:'撤销上次布局变更',enabled:d.canUndoLayout,run:d.undoLayout},
+        {id:'reset',label:'重置当前布局',run:()=>d.resetLayout()},
+        {sep:true},{id:'mode-default',label:'新工程默认模式',sub:()=>modes.map(([id,label])=>({
+          id:'default-'+id,label,check:d.defaultMode()===id,run:()=>d.setDefaultMode(id)}))});
+      const pop=document.createElement('div');pop.className='mb-pop open';pop.id='desk-mode-list';
+      document.body.append(pop);
+      SF.actionMenu.show({root:pop,onClose:()=>pop.remove(),zone:'menubar',trigger:button,keyboard:e.detail===0,x:box.left,y:box.bottom+4,groups:actionGroups(items)});
+    };
+    bar.after(button);
+    for(const name of ['sf:desk-changed','sf:panels-changed','sf:workspace-changed'])document.addEventListener(name,sync);
+    requestAnimationFrame(sync);
+  }
   function build() {
     var bar = document.createElement('div');
     bar.id = 'menubar';
@@ -804,6 +834,7 @@ window.SF = window.SF || {};
     var tabbar = $('tabbar');
     if (tabbar) {
       tabbar.insertBefore(bar, $('doc-meta') || tabbar.firstChild);
+      installModeButton(bar);
     } else {
       document.body.appendChild(bar);
     }

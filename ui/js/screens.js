@@ -6,8 +6,22 @@
   const layout=SF.screenLayout,dock=SF.dock;
   const pending=new Map(),active=new Map();
   const desktop=()=>SF.api.invoke('panel_desktop');
-  const key=()=> 'screens.'+(project()||'default');
-  const saved=()=>read(key(),{});
+  const legacy=()=> 'screens.'+(project()||'default');
+  const key=(mode=SF.deskState.mode())=>legacy()+'.mode.'+mode;
+  const saved=()=>read(key(),read(legacy(),{}));
+  const sharedKey=()=>legacy()+'.resident';
+  function beforeDesk(){
+    if(pending.size){SF.toast('请等待独立窗口完成加载');return false;}
+    const slots=[...active.values()].filter(s=>!s.resident);
+    if(slots.some(s=>s.returning||s.id==='ziro'&&SF.ziro?.state.opened||
+      s.id==='editor'&&SF.surfaces.id('viewer-pane')?.querySelector('iframe'))){
+      SF.toast('独立画布正在使用，请先停靠或设为跨模式常驻');return false;
+    }
+    ++task;
+    for(const s of slots){saveOne(s,s.rect);collect(s.id,false,true);}
+    return true;
+  }
+  function afterDesk(){restore(project(),true).catch(abort);}
   const has=id=>active.has(id);
   const command=(slot,action,options={})=>SF.api.invoke('panel_window_action',{label:slot.label,action,...options});
   const focus=id=>{const child=active.get(id);return child&&command(child,'focus').catch(()=>collect(id));};
@@ -59,7 +73,7 @@
     wb.refresh();
   }
   function saveOne(s,record){
-    const previous=read(s.storage,{});
+    const previous=read(s.storage,read(legacy(),{}));
     previous[s.id]={...previous[s.id],...record,pin:s.pin,detached:active.has(s.id),placement:s.placement};
     save(s.storage,previous);
   }
@@ -128,11 +142,20 @@
       pin.setAttribute('aria-pressed',String(s.pin));saveOne(s,s.rect);
     },abort));
     pin.setAttribute('aria-pressed',String(s.pin));
+    const stay=btn('跨模式常驻',null,()=>{
+      s.resident=!s.resident;
+      stay.setAttribute('aria-pressed',String(s.resident));
+      const all=read(sharedKey(),{});
+      if(s.resident)all[s.id]=s.storage;
+      else{delete all[s.id];s.storage=key();}
+      save(sharedKey(),all);saveOne(s,s.rect);
+    });
+    stay.setAttribute('aria-pressed',String(s.resident));
     const home=btn('停靠回来',null,()=>collect(s.id),'dw-out-home');
     const tools=wb.header({element:header,activePanel:{id:s.id}});
     s.header=tools;
     const more=btn('窗口管理','window',()=>manage(s.win.document));
-    header.append(title,tools.element,pin,more,home);body.append(header);tools.init();
+    header.append(title,tools.element,stay,pin,more,home);body.append(header);tools.init();
   }
   async function detach(id,opts={}){
     if(!can())throw Error('需要桌面版独立窗口支持');
@@ -142,12 +165,12 @@
     const initial=dock.externalSlot(id);
     if(!initial?.body?.firstElementChild)throw Error('请先打开此面板');
     if(!opts.silent&&!allowCanvasMove(id))return false;
-    const idRoot=key(),prior=read(idRoot,{})[id]||{};
+    const idRoot=key(),prior=opts.prior||saved()[id]||{};
     const [label,desk]=await Promise.all([SF.api.invoke('panel_window_reserve'),desktop()]);
     const screen=layout.destination(desk,prior,opts.point,opts.display);
     const rect={...prior,width:prior.width||(id==='editor'||id==='hdl'?1010:680),height:prior.height||680};
     const bounds=layout.fit(screen,rect,opts.point,prior.display?0:active.size);
-    const s={id,label,storage:idRoot,rect,title:initial.title,placement:opts.restore&&prior.placement||initial.placement,pin:!!prior.pin};
+    const s={id,label,storage:idRoot,resident:!!read(sharedKey(),{})[id],rect,title:initial.title,placement:opts.restore&&prior.placement||initial.placement,pin:!!prior.pin};
     let timeout,resumeCanvas;
     try{
       const loaded=new Promise((resolve,reject)=>{
@@ -245,9 +268,12 @@
     if(!tracking)tracking=setInterval(()=>ensureVisible().catch(()=>{}),3500);
   }
   const toggle=handle(id=>has(id)?collect(id):detach(id),abort);
-  async function restore(root){
-    if(!can()||!root||root!==project()||!read('screen-restore',true))return;
+  async function restore(root,switching=false){
+    if(!can()||!root||root!==project()||!switching&&!read('screen-restore',true))return;
     const token=++task,items=saved();
+    for(const [id,home] of Object.entries(read(sharedKey(),{}))){
+      if(home===key('content')||home===key('panels'))items[id]=read(home,{})[id]||items[id];
+    }
     if(!dock.isActive())await new Promise(r=>requestAnimationFrame(r));
     for(const [id,config] of Object.entries(items)){
       if(task!==token||root!==project())return;
@@ -256,7 +282,7 @@
         if(!dock.isPanelOpen(id))wb.open(id);
         await new Promise(r=>requestAnimationFrame(r));
         if(task!==token||root!==project())return;
-        await detach(id,{silent:true,restore:true});
+        await detach(id,{silent:true,restore:true,prior:config});
       }catch(err){dock.revealPanel(id);abort(err);}
     }
   }
@@ -342,6 +368,6 @@
     window.addEventListener('focus',()=>ensureVisible().catch(()=>{}));
     window.addEventListener('pagehide',()=>{for(const s of active.values())saveOne(s,s.rect);});
   }
-  SF.screens={toggle,collectAll,manage,rescue,place,restore,dragOutside:handle(dragOutside,abort),chooseScreen,has,focus,collect,detach,nativeEvent,ready,desktop,can,list:()=>Array.from(active.keys()),
+  SF.screens={beforeDesk,afterDesk,toggle,collectAll,manage,rescue,place,restore,dragOutside:handle(dragOutside,abort),chooseScreen,has,focus,collect,detach,nativeEvent,ready,desktop,can,list:()=>Array.from(active.keys()),
     document:id=>active.get(id)?.win.document,label:id=>active.get(id)?.label};
 })(window.SF);
