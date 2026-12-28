@@ -1,3 +1,5 @@
+.make-review .make-location,.make-review .make-command{display:block;overflow-wrap:anywhere;user-select:text}
+.make-review .make-command{padding:10px 12px;color:var(--accent);background:var(--accent-bg);border-radius:5px;white-space:pre-wrap}
 .desk-build-log{max-height:50vh;min-height:12rem;overflow:auto;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;background:color-mix(in srgb,var(--ink) 5%,transparent);font:13px/1.6 Consolas,monospace;user-select:text}
 #desk-mode {
   color:var(--accent);background:var(--accent-bg);border:0;border-radius:5px;cursor:pointer;

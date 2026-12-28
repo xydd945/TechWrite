@@ -296,6 +296,26 @@
     }});
     dlg.body.append(label(limit),label(scope),label(parallel),label(resources));dlg.show(limit);
   }
+  // Keep the WebView message pump running while the operator checks the
+  // recipe. Native synchronous confirm() could stall subsequent async IPC.
+  let reviewPending=false;
+  function reviewBuild({target,directory,command,notice,builtin}){
+    if(reviewPending)return Promise.resolve(false);
+    const {modal,note,el}=SF.lab;
+    return new Promise((resolve,reject)=>{
+      let accepted=false;
+      const dialog=modal('确认构建 · '+target,{apply:'运行 '+target,
+        text:builtin?'内置 Verilator 流程会读取磁盘上已保存的源码。':
+          'Makefile 及其包含文件可以执行命令。请核对路径，只运行可信流程。',
+        submit(){accepted=true;}});
+      dialog.dialog.classList.add('make-review');
+      dialog.body.append(el('strong','make-location',directory),el('code','make-command',command),note(notice));
+      dialog.dialog.addEventListener('close',()=>{reviewPending=false;resolve(accepted);},{once:true});
+      reviewPending=true;
+      try{dialog.show(dialog.foot.querySelector('button'));}
+      catch(e){reviewPending=false;dialog.dialog.remove();reject(e);}
+    });
+  }
   async function run(target,{enqueue=false}={}){
     if(buildId&&!enqueue)throw Error('已有构建在运行，可从运行菜单追加排队');
     if(!await ensure()||!flow)throw Error(loadError||'请先选择 Makefile');
@@ -319,9 +339,10 @@
     }
     const command='make -f '+(builtin?'-':JSON.stringify(file))+' -- '+target;
     const notice=(builtin||policy.parallel?'允许跨工程并行':'独占执行')+(policy.resources.length?' · '+policy.resources.join('、'):'');
-    if(!confirm('运行 '+target+'？\n\n'+directory+'\n'+command+'\n'+notice+'\n\n'+(builtin?
-      '使用预装 Verilator 流程。示例临时展开，工程文件读取磁盘上已保存的内容。':
-      '将执行所选 Makefile 的命令，请确认它和包含的文件均可信。所有输入以磁盘内容为准。')))return false;
+    if(!await reviewBuild({target,directory,command,notice,builtin}))return false;
+    const latestPolicy=policyFor(active,target);
+    if(stale||policy.parallel!==latestPolicy.parallel||JSON.stringify(policy.resources)!==JSON.stringify(latestPolicy.resources))
+      throw Error('流程或资源声明已更改，请重新确认');
     if(active!==flow||owner!==workspace()||buildId&&!enqueue)return false;
     if(!buildId)setTarget(target,true);
     const id=buildId=crypto.randomUUID(),log=new window.__TAURI__.core.Channel();
