@@ -170,7 +170,7 @@
  document.addEventListener('DOMContentLoaded',setup);
  document.addEventListener('sf:dock-panel-shown',e=>selectedView(e.detail?.id));
  SF.scope.when('selection',pins=>{
-   if(pins.length===1&&d.isPanelVisible('lab-objects')&&!wb.locked('lab-objects'))SF.hdlDesign.matchSignal?.(pins[0]);
+   if(pins.length===1&&((d.isPanelVisible('lab-objects')&&!wb.locked('lab-objects'))||(d.isPanelVisible('lab-design')&&!wb.locked('lab-design'))))SF.hdlDesign.matchSignal?.(pins[0]);
  });
  for(const event of ['selection','time','bind','sample'])SF.scope.when(event,schedule);
  SF.hdlPanels={ready:()=>ready,focus,instance,decorate,addSignals};

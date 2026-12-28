@@ -246,7 +246,7 @@
       group(byId('wave.overview'),byId('wave.copy'),sub('colors','波形配色','tune',choose('scheme')))
     ];
     if(sig)groups.push({items:[{id:'wave.definition',label:'按实例定位到 RTL',glyph:'code',action:()=>{
-      if(!SF.hdlDesign.matchSignal(sig.name,true).length)SF.deskWave?.rtl(sig.name);
+      if(!SF.hdlDesign.matchSignal(sig.name,true).length&&!wb.locked('editor'))SF.deskWave?.rtl(sig.name);
     }}]});
     if(SF.orb)groups.push({title:'AI 助手',items:SF.orb.suggestions('wave',()=>SF.orb.waveData(sig))});
     const node=openedContext=el('div','dw-menu wave-context');

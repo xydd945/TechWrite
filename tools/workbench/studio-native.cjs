@@ -122,6 +122,8 @@ module.exports=async function({page,root,ev,wait,shot}){
     assert(await page.locator('.run-chunk[data-source=stdout]').filter({hasText:'output_done'}).count());
     await shot('large-workspace');
   }
+  await apply('hdl');
+  await require('./studio-hierarchy.cjs')(page);
   if(!process.env.DW_NO_FLOAT){
     await page.evaluate(()=>SF.orb.desktop());await wait(380);
     await ev('window.__TAURI__.window.getCurrentWindow().minimize()');

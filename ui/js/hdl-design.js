@@ -64,7 +64,7 @@
     };
   }
 
-  let model=null,selected=null,open=new Set(),rows=[],paths=[],searchText=[],cursor=0;
+  let model=null,selected=null,inspected=null,open=new Set(),rows=[],paths=[],searchText=[],cursor=0;
   const read=id=>model?.nodes[id];
   const address=p=>model?.files[p?.file];
   const location=p=>address(p)?address(p).rel+':'+(p.line||1):'';
@@ -87,26 +87,35 @@
   }
   const phrase=s=>[s.name,s.type,s.net,s.dir].filter(Boolean).join(' ').toLowerCase();
   function adopt(result) {
-    const previous=paths[selected],expanded=new Set([...open].map(id=>paths[id]));
-    model=result;paths=[];searchText=[];open=new Set();selected=null;
+    const previous=paths[selected],priorObject=paths[inspected],expanded=new Set([...open].map(id=>paths[id]));
+    model=result;paths=[];searchText=[];open=new Set();selected=inspected=null;
     if (!model) return;
     model.nodes.forEach((node,id)=>{
       const name=node.parent==null?node.name:paths[node.parent]+'.'+node.name;
       paths.push(name);
       searchText.push((name+' '+node.type+' '+(address(node.def)?.rel||'')).toLowerCase());
       if (name===previous) selected=id;
+      if (name===priorObject) inspected=id;
       if (expanded.has(name)||(!previous&&node.parent==null)) open.add(id);
     });
     SF.hdlWorkflow?.roots(result);
     const top=SF.hdlWorkflow?.top() ?? $('hdl-top')?.value.trim();
     selected??=model.roots.find(id=>read(id).type===top)??model.roots.find(id=>read(id).kind==='instance')??model.roots[0]??null;
+    inspected??=selected;
   }
 
   function toggle(id) {
     if (open.has(id)) open.delete(id); else open.add(id);
     renderTree(false);
   }
-  function inspect(id,signal,focus=false) {
+  // A direct gesture can always navigate its source view. Following a
+  // selection in another view respects each destination's independent lock.
+  function inspect(id,signal,focus=false,origin='objects') {
+    if(origin==='objects'||!SF.workbench?.locked('lab-objects')){
+      inspected=id;
+      renderInspector(signal);
+    }
+    if(origin!=='design'&&SF.workbench?.locked('lab-design'))return;
     selected=id;
     if (focus) {
       let p=read(id)?.parent;
@@ -114,7 +123,6 @@
       scope.value='all';field.value='';
     }
     renderTree(false);
-    renderInspector(signal);
     const index=rows.findIndex(r=>r.id===id && (!signal||r.signal?.name===signal||!r.signal));
     if (index>=0) moveCursor(index);
   }
@@ -129,7 +137,7 @@
   }
   function choose(row) {
     if (row.diag) {jump(row.diag);return;}
-    if (row.id!=null&&!SF.workbench?.locked('lab-objects')) inspect(row.id,row.signal?.name);
+    if (row.id!=null) inspect(row.id,row.signal?.name,false,'design');
   }
 
   function treeRow(row,i) {
@@ -222,7 +230,7 @@
     else if (ev.key==='F12'&&node) jump(row.signal||node.def,row.signal?.name||node.type);
     else if (ev.key==='ArrowLeft'&&node) {
       if (open.has(row.id)) toggle(row.id);
-      else if (node.parent!=null) inspect(node.parent,null,true);
+      else if (node.parent!=null) inspect(node.parent,null,true,'design');
     } else if (ev.key==='ArrowRight'&&node?.children.length) {
       if (!open.has(row.id)) toggle(row.id); else moveCursor(Math.min(rows.length-1,cursor+1));
     } else return;
@@ -235,7 +243,7 @@
     if (!signal.net) return null;
     const name=signal.net.match(/^[a-zA-Z_][\w$]*(?=\[|$)/)?.[0];
     if (!name) return null;
-    for (let id=read(selected).parent;id!=null;id=read(id).parent) {
+    for (let id=read(inspected).parent;id!=null;id=read(id).parent) {
       const parent=read(id);
       if (parent.signals.some(s=>s.name===name)) return {id,name};
       if (parent.kind!=='group') break;
@@ -251,7 +259,7 @@
       pin.dataset.side=side;
       pin.dataset.pin=s.name;
       pin.title=s.dir+' '+s.type+' '+s.name;
-      const at=endpoint(s),caption=s.net||(read(selected).parent==null?label(s):'未连接');
+      const at=endpoint(s),caption=s.net||(read(inspected).parent==null?label(s):'未连接');
       const net=at?button(caption,'追踪 '+paths[at.id]+'.'+caption,()=>inspect(at.id,at.name,true),'rtl-wire')
         :small('rtl-wire',caption);
       net.title=at?net.title:caption;
@@ -303,13 +311,13 @@
 
   const signalList=list(members,48,signalRow);
   function renderInspector(highlight) {
-    const node=read(selected),crumbs=$('rtl-crumbs'),title=$('rtl-module');
+    const node=read(inspected),crumbs=$('rtl-crumbs'),title=$('rtl-module');
     crumbs.replaceChildren();title.replaceChildren();
     inspector.hidden=!node;
     if (!node) {SF.hdlPanels?.instance('',null);signalList.set([]);pinList.set([]);return;}
     connectivity(node);
     const route=[];
-    for (let id=selected;id!=null;id=read(id).parent) route.unshift(id);
+    for (let id=inspected;id!=null;id=read(id).parent) route.unshift(id);
     for (const id of route) {
       if (crumbs.childElementCount) crumbs.append(small('','/'));
       crumbs.append(button(read(id).name,paths[id],()=>inspect(id,null,true)));
@@ -334,7 +342,7 @@
         SF.hdl.show('project');
       },'hdl-btn'));
     }
-    SF.hdlPanels?.instance(paths[selected],node);
+    SF.hdlPanels?.instance(paths[inspected],node);
     const signals=node.signals.map(signal=>({signal,match:signal.name===highlight}));
     signalList.set(signals,true);
     signalList.ensure(signals.findIndex(s=>s.match));
@@ -345,11 +353,11 @@
   // local members and direct children. No source file bodies or disk paths.
   design.focusTop=type=>{
     const id=model?.roots.find(i=>read(i).type===type);
-    if(id!=null)inspect(id,null,true);
+    if(id!=null)inspect(id,null,true,'design');
   };
   design.reference=()=>{
     const n=read(selected);
-    if (!n || design.status().phase!=='ok') throw Error('先在 HDL IDE 的结构页完成分析，选中要引用的实例');
+    if (!n || design.status().phase!=='ok') throw Error('先在设计结构面板完成分析，选中要引用的实例');
     const f=address(n.def),lines=['实例 '+paths[selected]+' · 模块 '+n.type];
     for (const sig of n.signals) {
       const pieces=[sig.dir||sig.kind,sig.type,sig.name];
@@ -391,7 +399,7 @@
       if(score===best)hits.push({path:p,name,signal:match,id:i});
     });
     const select=hit=>{
-      if(!SF.workbench.locked('lab-design')&&!SF.workbench.locked('lab-objects'))inspect(hit.id,hit.name,true);
+      inspect(hit.id,hit.name,true,'wave');
       if(locate&&!SF.workbench.locked('editor'))jump(hit.signal,hit.name);
     };
     if(hits.length===1&&(!scope||best>0))select(hits[0]);
