@@ -47,7 +47,7 @@
 |`Ctrl+Alt+←` / `Ctrl+Alt+→`|组内切换面板|
 |`Ctrl+Alt+M`|最大化或还原当前组|
 |`Ctrl+Alt+F`|浮动或收回当前面板|
-|`Ctrl+Alt+R`|重置为写作布局|
+|`Ctrl+Alt+R`|重置当前模式的布局|
 
 ## 图纸和长列表
 

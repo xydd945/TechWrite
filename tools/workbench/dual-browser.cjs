@@ -52,6 +52,32 @@ const data=await page.evaluate(()=>{
 assert(data.first?.includes('local unsaved edit'));assert(data.second?.includes('local unsaved edit'));
 assert.deepEqual(data.writes,[]);
 console.log('PASS mode-local close/reopen, menu and dirty editor without implicit write');
+const migration=await page.evaluate(async()=>{
+  const store=SF.sessionStore,root='C:/mock/Legacy',id=store.key(root);
+  await store.read(root);
+  const db=await new Promise((resolve,reject)=>{
+    const req=indexedDB.open('digwriter-project-views',1);
+    req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+  });
+  const transact=(write,fn)=>new Promise((resolve,reject)=>{
+    const tx=db.transaction('sessions',write?'readwrite':'readonly'),request=fn(tx.objectStore('sessions'));
+    tx.oncomplete=()=>resolve(request.result);tx.onabort=()=>reject(tx.error);
+  });
+  const legacy=store.record({root,tabs:[{file:'Legacy.md'}],layout:SF.dock.captureWorkspaceLayout(),time:100});
+  delete legacy.layout.dual;
+  await transact(true,s=>s.put(legacy,id));
+  const loaded=await store.read(root);
+  await store.save({...loaded,time:200});
+  await store.save({...loaded,time:300});
+  await transact(true,s=>s.put({version:1,tabs:'broken'},'dual:'+id));
+  const backup=await store.read(root),prior=await transact(false,s=>s.get(id));
+  await transact(true,s=>s.put({version:99},'dual:'+id));
+  let refused=false;
+  try{await store.save(loaded);}catch{refused=true;}
+  db.close();return [loaded.time,backup.time,backup.recovered,prior.time,refused];
+});
+assert.deepEqual(migration,[100,200,true,100,true]);
+console.log('PASS IndexedDB legacy, fallback generation, read-only source and future version guard');
 
 assert.deepEqual(errors,[]);console.log('OK')
 }finally{await browser.close()}

@@ -7,9 +7,12 @@ const root=path.resolve(__dirname,'../..');
 const label=process.argv[2];
 if(!/^[a-z][a-z0-9-]{0,35}$/.test(label||''))throw Error('Choose a fresh test label');
 guard();
+const target=path.join(root,'.tmp-build','dual-target');
+if(path.resolve(process.env.CARGO_TARGET_DIR||'')!==target)throw Error('Set CARGO_TARGET_DIR to .tmp-build/dual-target');
 const staging=path.join(root,'.tmp-build','dual-'+label);
 if(fs.existsSync(staging))throw Error('This test copy already exists');
 fs.mkdirSync(staging);
+fs.writeFileSync(path.join(staging,'.owner'),'DigWriter dual build '+label,{flag:'wx'});
 const copy=name=>fs.cpSync(path.join(root,name),path.join(staging,name),{recursive:true});
 for(const dir of ['ui','sdk/hdl','sdk/simulation','vendor/portable-pty','remote-proto/src','wave-core/src','device-core/src',
   'src-tauri/src','src-tauri/resources','src-tauri/icons','src-tauri/capabilities','src-tauri/build.rs','src-tauri/Cargo.lock','src-tauri/tauri.conf.json'])copy(dir);

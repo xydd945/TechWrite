@@ -66,7 +66,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
 
 
  const info=await ev('({viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,ua:navigator.userAgent})');
- const report={label,info,startedMs:Math.round(performance.now()-start),errors};
+ const report={label,pid:run.pid,info,startedMs:Math.round(performance.now()-start),errors};
  const switchTo=folder=>page.evaluate(p=>SF.appActions.switchWorkspace(p),folder);
  assert(await switchTo(root));await pause(500);
  await ev('SF.dock.revealPanel("hdl");SF.hdl.show("wave")');
@@ -76,7 +76,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    assert.deepEqual(errors,[]);return;
  }
  if(check==='stress'){
-   await require('./dual-stress.cjs')({root,other,output,page,switchTo,pause,large});
+   await require('./dual-stress.cjs')({root,other,output,page,switchTo,pause,large,pid:run.pid});
    assert.deepEqual(errors,[]);return;
  }
  report.waves=await page.evaluate(async p=>{

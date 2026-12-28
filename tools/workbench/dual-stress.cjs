@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-module.exports=async function({root,other,output,page,switchTo,pause,large}){
+module.exports=async function({root,other,output,page,switchTo,pause,large,pid}){
   const minutes=Number(process.env.DW_DUAL_SOAK_MINUTES||0);
   const filename=path.join(output,minutes?'soak.jsonl':'inputs.jsonl');
   const write=data=>fs.appendFileSync(filename,JSON.stringify(data)+'\n');
@@ -30,7 +30,7 @@ module.exports=async function({root,other,output,page,switchTo,pause,large}){
     const result={samples,frames,tasks,requests:s.requests,reads:s.displays,stale:s.stale};
     await t.close();return result;
   },{large,n});
-  write(data);
+  write({...data,pid});
   console.log('interaction samples',n,'max gap',Math.round(Math.max(...data.frames)));
   if(!minutes)return;
   const start=performance.now(),make=path.join(root,'Makefile');
@@ -48,9 +48,19 @@ module.exports=async function({root,other,output,page,switchTo,pause,large}){
       const s=await SF.traceNative.open(root+'\\sim.vcd');
       await SF.traceNative.waitComplete(s);
       if(!await f.load(make,'build'))throw Error('Makefile not loaded');
+      window.__previous=f.tasks().at(-1)?.id;
       window.__soakRun=f.run('build').catch(e=>String(e));
     },{root,make});
-    await page.waitForFunction(()=>SF.hdlWorkflow.tasks().at(-1)?.text.includes('begin')&&SF.hdlWorkflow.tasks().at(-1).live,null,{timeout:8000});
+    // Observe the exact ticket, including when WebView frame callbacks are throttled.
+    // The script verifies tick-5 and the exit status after the root switches.
+    await page.waitForFunction(()=>{
+      const task=SF.hdlWorkflow.tasks().at(-1);
+      return task&&task.id!==window.__previous&&(task.text.includes('begin')||!task.live);
+    },null,{polling:100,timeout:45000}).catch(async error=>{
+      console.log('Task state',await page.evaluate(()=>SF.hdlWorkflow.tasks().slice(-2).map(j=>[j.live,j.stage,j.text.slice(-200)])));
+      throw error;
+    });
+    const live=await page.evaluate(()=>SF.hdlWorkflow.tasks().at(-1).live);
     assert(await switchTo(other));
     await page.evaluate(async other=>{
       await SF.appActions.openDocAtLine(other+'\\Atlas.md',0,{kind:'file'});
@@ -64,7 +74,7 @@ module.exports=async function({root,other,output,page,switchTo,pause,large}){
       return {status,finished:tasks.at(-1).text.includes('tick-5'),active:tasks.filter(t=>t.live).length,
         readers:SF.traceNative.recordings().length+Number(!!SF.traceNative.active()),heap:performance.memory?.usedJSHeapSize};
     });
-    write({loop:++loops,elapsed:(performance.now()-start)/1000,...record});
+    write({loop:++loops,live,elapsed:(performance.now()-start)/1000,...record});
     assert.equal(record.status,0);assert(record.finished&&!record.active&&!record.readers);
     if(loops%10===0)console.log('soak',loops);
     await pause(1000);

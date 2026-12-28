@@ -11,7 +11,7 @@ label = sys.argv[2]
 assert re.fullmatch("[a-z][a-z0-9-]{0,35}", label)
 root = psutil.Process(int(sys.argv[1]))
 assert Path(root.exe()).resolve() == (repo / ".tmp-build" / ("dual-" + label) / "bin/dig-writer.exe").resolve()
-output = repo / ".tmp-workbench/results" / ("dual-" + label) / ("samples-" + str(root.pid) + ".jsonl")
+output = repo / ".tmp-workbench/results" / ("dual-" + label) / ("samples-" + str(root.pid) + "-" + str(time.time_ns()) + ".jsonl")
 start = time.monotonic()
 with output.open("x", encoding="utf-8", buffering=1) as fh:
     while root.is_running():

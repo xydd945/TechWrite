@@ -29,6 +29,27 @@ module.exports=async function({root,other,output,page,switchTo,pause}){
     const clean=!s.revision&&!s.byName.has('test_copy');await t.close();return clean;
   },file));
   console.log('PASS version mismatch isolation');
+  const doc=path.join(root,'Atlas.md');
+  const enter=async (doc,panel)=>page.evaluate(async({doc,panel})=>{
+    if(SF.dock.contentMode()===panel)SF.dock.useContentDesk();
+    return SF.appActions.openDocAtLine(doc,0,{kind:'file'});
+  },{doc,panel});
+  assert(await enter(doc,false));
+  await pause(280);
+  await page.evaluate(()=>SF.dock.useContentDesk());await pause(220);
+  await page.evaluate(()=>SF.appActions.closeDocument(SF.appActions.activeDocument()));
+  assert.equal(await page.evaluate(()=>SF.appActions.documentTabs().length),0);
+  assert(await switchTo(other));assert(await enter(path.join(other,'Atlas.md'),false));
+  await pause(300);
+  assert(await switchTo(root));await pause(300);
+  const restored=await page.evaluate(()=>({mode:SF.deskState.mode(),files:SF.appActions.documentTabs().length}));
+  assert.deepEqual(restored,{mode:'panels',files:0});
+  await page.evaluate(()=>SF.dock.useContentDesk());await pause(380);
+  await page.waitForFunction(()=>SF.appActions.activeDocument()?.endsWith('Atlas.md'),null,{timeout:5000});
+  assert.equal(await page.evaluate(()=>SF.appActions.activeDocument().replaceAll('\\','/')),doc.replaceAll('\\','/'));
+  assert(await switchTo(other));await pause(300);
+  assert(await page.evaluate(()=>SF.dock.contentMode()));
+  console.log('PASS mode-local close, project-specific mode, same-name file isolation');
   const make=(dir,seconds)=>fs.writeFileSync(path.join(dir,'Makefile'),
     'build:\n\t@echo '+path.basename(dir)+'-start\n\t@sleep '+seconds+'\n\t@echo '+path.basename(dir)+'-end\n');
   const submit=async(dir,resources=[],parallel=true)=>{

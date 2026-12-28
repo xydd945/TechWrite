@@ -2,6 +2,8 @@
 
 # DigWriter 使用手册
 
+[双工作台预览 · 布局切换、波形草稿与跨工程运行](dual-workbench.md)
+
 [产品首页](../../README.md) · [安装及第一次使用](getting-started.md) · [快捷键](shortcuts.md) · [故障排查](troubleshooting.md) · [开发者指南](development.md)
 
 如果只有一个问题，先看下表。如果想试完整流程，复制 [Atlas 工程](../example/Atlas/)，把这个目录作为工作区打开。工程里有 4 页图纸、3 份 RTL、9 个寄存器和一份可运行的自检。截图中的板卡、信号和会话都用演示材料构建。
