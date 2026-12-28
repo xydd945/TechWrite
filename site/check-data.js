@@ -208,7 +208,7 @@ if (data) {
 
     /* The tag records measured build outputs. Only enable public links
        after the publication step validates both sets of remote assets. */
-    const HOSTED = false;
+    const HOSTED = true;
     const CURRENT = '3.3.0';
     const CURRENT_TAG = 'v' + CURRENT;
     const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
@@ -261,7 +261,13 @@ if (data) {
           if (String(asset.url) !== GH_ASSET + expected.fileName) {
             fail('v' + CURRENT + ' GitHub 直链不是该 tag 下的正式资产地址', expected.fileName + ' → ' + String(asset.url));
           }
-          if (!asset.giteeParts && String(asset.giteeUrl) !== GITEE_ASSET + expected.fileName) {
+          if (asset.giteeIncomplete) {
+            const part=asset.giteeIncomplete.first;
+            if(asset.kind!=='portable'||asset.giteeIncomplete.reason!=='quota'||asset.giteeUrl!==null||asset.giteeParts||
+               part?.name!==expected.fileName+'.001'||!Number.isSafeInteger(part.size)||part.size<=0||
+               part.size>=expected.sizeBytes||!SHA256.test(part.sha256)||!String(asset.giteeNote).includes('不完整'))
+              fail('便携镜像状态或已上传首卷无效',expected.fileName);
+          } else if (!asset.giteeParts && String(asset.giteeUrl) !== GITEE_ASSET + expected.fileName) {
             fail('v' + CURRENT + ' Gitee 直链不是该 tag 下的正式资产地址', expected.fileName + ' → ' + String(asset.giteeUrl));
           }
           } else if (asset.url != null || asset.giteeUrl != null || asset.giteeParts) {

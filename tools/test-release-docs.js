@@ -105,6 +105,18 @@ try{
     both.gitee.verified.records[p.name]=p.sha256;
   }
   assert.throws(()=>publish(both));
+  const partial=structuredClone(both);
+  partial.gitee.portableIncomplete=partial.gitee.portableParts.slice(0,1);
+  delete partial.gitee.portableParts;
+  partial.gitee.attachments.pop();
+  const broken=structuredClone(partial);
+  broken.gitee.portableIncomplete[0].sha256='1'.repeat(64);
+  assert.throws(()=>publish(broken));
+  publish(partial);check();
+  const available=listing()[0].assets.find(a=>a.kind==='portable');
+  assert.equal(available.giteeUrl,null);assert(!available.giteeParts);
+  assert(available.url.endsWith(assets.portable.fileName));
+  assert(read(doc).includes('无法解压'));
   both.gitee.verified.portableMerged=zipParts.sha256;
   publish(both);check();
   assert.equal(listing()[0].assets.find(a=>a.kind==='portable').giteeParts.length,2);

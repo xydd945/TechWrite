@@ -86,7 +86,7 @@ function publishRecordLines(m, pub) {
   const v = m.version;
   const gh = pub.github || {};
   const ge = pub.gitee || {};
-  const lines = [`两端均已发布。发布核对日期为 ${m.date}，使用北京时间。`];
+  const lines = [ge.portableIncomplete ? `GitHub 已完整发布。Gitee 已发布安装版和校验清单，便携版附件不全。核对日期为 ${m.date}。` : `两端均已发布。发布核对日期为 ${m.date}，使用北京时间。`];
   const ghAssets = Array.isArray(gh.assets) && gh.assets.length
     ? gh.assets.map((a) => `${a.name} ${fmt(a.size)} B（digest \`${a.digest}\`）`).join('、')
     : '见 GitHub Release 资产列表';
@@ -95,7 +95,8 @@ function publishRecordLines(m, pub) {
     ? ge.attachments.map((a) => `${a.name} id ${a.id}（${fmt(a.size)} B）`).join('、')
     : '见 Gitee Release 附件列表';
   lines.push(`- [Gitee Release](${GITEE_TAG(v)}) 编号为 ${ge.id}，创建时间为 ${ge.createdAt || m.date}。接口回读确认 ${ge.attachments.length} 个附件的名称、编号和大小。`, `  ${geAssets}`);
-  if(ge.verified)lines.push('- Gitee 公开下载文件的 SHA-256 已逐项核对，安装版与便携版均与 GitHub 完整文件一致。');
+  if(ge.portableIncomplete)lines.push('- 已校验 Gitee 上现有附件的 SHA-256 和完整安装程序的合并摘要。仓库附件配额不足，便携版请下载 GitHub 完整包。');
+  else if(ge.verified)lines.push('- Gitee 公开下载文件的 SHA-256 已逐项核对，安装版与便携版均与 GitHub 完整文件一致。');
   if(m.keepHistory)lines.push('- 本次发布保留之前的发行版和标签。');
   lines.push(`- 下载页与内嵌数据已同步至 v${v}。使用 \`node site/check-data.js\` 可核对文件名、字节数及 SHA-256。`);
   return lines;
@@ -120,7 +121,7 @@ function releaseDocText(m, knownIssues, pub) {
   lines.push('', '## 4. 兼容性与已知限制', '');
   for (const k of knownIssues) lines.push(`- ${k}`);
   lines.push('', '## 5. 产物清单（实测）', '');
-  lines.push(`**状态：已构建**（${m.date}，北京时间）。下表数值来自本次构建产物的 \`Get-FileHash -Algorithm SHA256\` 与 \`Get-Item\` 实测输出。`, '');
+  lines.push(`**状态：${pub?'已发布':'已构建'}**（${m.date}，北京时间）。下表数值来自本次构建产物的 \`Get-FileHash -Algorithm SHA256\` 与 \`Get-Item\` 实测输出。`, '');
   lines.push('| 产物 | 文件名 | 体积（字节） | SHA256 |', '| --- | --- | --- | --- |');
   lines.push(`| 安装版（三卡片向导） | \`${a.installer.fileName}\` | ${fmt(a.installer.sizeBytes)} | \`${a.installer.sha256}\` |`);
   lines.push(`| 便携版（zip） | \`${a.portable.fileName}\` | ${fmt(a.portable.sizeBytes)} | \`${a.portable.sha256}\` |`);
@@ -257,6 +258,15 @@ function updateInlineSnapshot() {
 function giteeFiles(m,ge,kind) {
   const parts=ge[kind+'Parts'];
   const file=m.assets[kind];
+  if (kind==='portable'&&ge.portableIncomplete!==undefined) {
+    const partial=ge.portableIncomplete;
+    if(parts!==undefined||!Array.isArray(partial)||partial.length!==1||
+       partial[0]?.name!==file.fileName+'.001'||!Number.isSafeInteger(partial[0].size)||
+       partial[0].size<=0||partial[0].size>=file.sizeBytes||!/^[a-f0-9]{64}$/.test(partial[0].sha256)||
+       !ge.verified?.records||ge.verified.portableMerged||!ge.installerParts)
+      throw Error('便携版镜像缺卷记录无效');
+    return partial.map(p=>({fileName:p.name,sizeBytes:p.size,sha256:p.sha256}));
+  }
   if (parts===undefined) return [file];
   if(!Array.isArray(parts) || parts.length<2 || parts.length>999 ||
      parts.reduce((sum,a)=>sum+a.size,0)!==file.sizeBytes)throw Error('分卷长度不符');
@@ -293,9 +303,14 @@ function validatePublication(m,pub) {
 function volumeNote(m,ge) {
   const lines=['## Windows x64 下载','',
     '[GitHub 完整安装版]('+GH_ASSET(m.version)+m.assets.installer.fileName+') · [GitHub 完整便携版]('+GH_ASSET(m.version)+m.assets.portable.fileName+') · [SHA-256 清单]('+GH_ASSET(m.version)+m.assets.checksums.fileName+')','',
+    ge.portableIncomplete?'Gitee 仅安装版分卷完整。便携版请直接从 GitHub 下载。将安装版两卷放到同一空文件夹中，在 Windows 命令提示符执行下方合并与校验命令。':
     '使用 Gitee 时，按需下载同一组的全部分卷。放到空文件夹中，用 Windows 命令提示符合并并核对 SHA-256。不要直接运行或解压单独的分卷。',''];
   for(const [kind,label] of [['installer','安装版'],['portable','便携版']]){
     const parts=ge[kind+'Parts'],file=m.assets[kind];
+    if(kind==='portable'&&ge.portableIncomplete){
+      lines.push('### 便携版下载','', 'Gitee 附件配额不足，便携版只有第一卷，无法解压。请使用上方的 GitHub 完整便携版。','');
+      continue;
+    }
     if(!parts){lines.push('[Gitee '+label+']('+GITEE_ASSET(m.version)+file.fileName+')','');continue;}
     lines.push('### Gitee '+label,'',...parts.map(p=>'- ['+p.name+']('+GITEE_ASSET(m.version)+p.name+')　'+fmt(p.size)+' 字节，SHA-256 为 `'+p.sha256+'`'),
       '','```bat','copy /b '+parts.map(p=>p.name).join('+')+' '+file.fileName,'certutil -hashfile '+file.fileName+' SHA256','```','',
@@ -377,8 +392,21 @@ if (cmd === 'readme') {
     rel.published.giteeNote = `Gitee 发行版 ${ge.id} 已核对 ${atts.length} 个附件的体积。附件编号为 ${atts.map((x) => `${x.name} ${x.id}`).join(' / ')}。`;
     if(ge.verified)rel.published.verifyMethod='GitHub 核对上传状态及 SHA-256。Gitee 回读各附件，校验分卷和合并后的安装程序、便携包及清单的 SHA-256。';
   }
+  if(ge.portableIncomplete){
+    rel.assetNote='GitHub 提供完整安装版和便携版。Gitee 可下载两卷安装包和校验清单。便携版镜像缺卷，请从 GitHub 获取完整文件。';
+    rel.published.verifyMethod='GitHub 三个附件及 Gitee 已上传的附件均已核对 SHA-256，安装版已核对分卷合并摘要。';
+  }
   for (const asset of rel.assets || []) {
+    asset.statusLabel='已发布';
     asset.url=GH_ASSET(m.version)+asset.fileName;
+    delete asset.giteeIncomplete;
+    if(asset.kind==='portable'&&ge.portableIncomplete){
+      asset.giteeUrl=null;
+      delete asset.giteeParts;
+      asset.giteeIncomplete={reason:'quota',first:ge.portableIncomplete[0]};
+      asset.giteeNote='Gitee 便携版不完整，请使用 GitHub 完整便携包。';
+      continue;
+    }
     const volumes=ge[asset.kind+'Parts'];
     if(volumes){
       asset.giteeUrl=null;

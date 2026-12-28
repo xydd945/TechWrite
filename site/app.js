@@ -260,6 +260,7 @@
         linkCell.appendChild(gitee);
       }
       if(asset.giteeParts)linkCell.appendChild(el('span','cell-note','Gitee 分卷见上方'));
+      if(asset.giteeIncomplete)linkCell.appendChild(el('span','cell-note','Gitee 缺卷，请使用 GitHub 完整包'));
       if (!asset.url && !asset.giteeUrl) {
         linkCell.appendChild(el('span', 'muted', asset.status === 'pending-build' ? '待构建' : '未上传'));
       }
