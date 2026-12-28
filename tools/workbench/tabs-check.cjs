@@ -13,10 +13,13 @@ module.exports=async function({page,ev,shot,wait,native=false}){
     await page.keyboard.up('Shift');await wait(180);
   };
   const signal=async name=>{
-    const rows=page.locator('#hdl-wave .hdl-wave-label');
-    const loc=rows.filter({hasText:new RegExp('^'+name+'$')}).first();
-    const r=await loc.boundingBox({timeout:3000});
-    assert(r,'missing signal '+name);
+    const find=key=>{
+      const match=Array.from(document.querySelectorAll('#hdl-wave .hdl-wave-label')).find(n=>n.textContent===key);
+      const r=match?.getBoundingClientRect();
+      return r?.height>0?{x:r.x,y:r.y,height:r.height}:null;
+    };
+    const handle=await page.waitForFunction(find,name,{timeout:8000});
+    const r=await handle.jsonValue();await handle.dispose();
     const box=await plot.boundingBox();
     return {x:r.x+8,y:r.y+r.height/2,waveX:box.x+box.width*.65};
   };
@@ -101,4 +104,26 @@ module.exports=async function({page,ev,shot,wait,native=false}){
   await ev('SF.dock.useContentDesk()');await wait();
   assert.equal(await ev('SF.dock.deskGroups().length'),1);
   console.log('PASS grouped pages, chooser, split/merge, fixed toolbar, create document, mode roundtrip');
+  if(!native){
+    const items=await page.evaluate(async()=>{
+     const test=[];
+     const wait=ms=>new Promise(r=>setTimeout(r,ms));
+     for(const name of ['figures','refs','annex','terms','git','registers']){
+       SF.dock.revealPanel(name);await wait(150);
+       const panel=document.getElementById(name+'-panel'),head=panel.querySelector('.panel-commands-fixed,.panel-head,.git-repo-head');
+       if(!head)continue;
+       const item=document.createElement('div');item.style.cssText='min-height:3000px;flex:none';panel.appendChild(item);
+       const before=head.getBoundingClientRect().top;panel.scrollTop=240;await wait(50);
+       test.push([name,before,head.getBoundingClientRect().top,panel.scrollTop]);item.remove();panel.scrollTop=0;
+     }
+     return test;
+    });
+    assert.equal(items.length,6);
+    for(const [id,before,after,top] of items){
+      assert(top>0,id+' did not scroll');
+      assert(Math.abs(before-after)<2,id+' header moved');
+    }
+    assert.equal(await ev('SF.dock.deskGroups().length'),1);
+    console.log('PASS six additional fixed panel headers');
+  }
 };

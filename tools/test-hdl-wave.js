@@ -57,6 +57,15 @@ layout=w.layout(bank,opts,true);
 assert.equal(layout.rows,5);
 assert.equal(w.hit(layout,w.TOP+40+24).kind,'analog');
 assert.equal(w.hit(layout,layout.height-6),null);
+// Keep the original 24px bus geometry, then scale both rails when a
+// manually-sized bus or the desk's automatic row is taller.
+assert.equal(w.busHalf(24),6);
+assert(w.busHalf(60)>w.busHalf(40));
+assert(w.busHalf(240)>w.busHalf(180));
+assert.equal(w.resizeHeight(42,-120),48);
+assert.equal(w.resizeHeight(42,120),36);
+assert.equal(w.resizeHeight(18,120),18);
+assert.equal(w.resizeHeight(240,-120),240);
 const long=w.layout([pin('__proto__',131072),pin('tail',1,'out')],opts,true);
 assert.equal(long.groups.length,2);
 assert.equal(long.rows,131073);
