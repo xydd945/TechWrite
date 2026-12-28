@@ -4,7 +4,7 @@ module.exports=async function({page,ev,shot,wait,native=false}){
   const click=sel=>page.locator(sel).first().click({timeout:4000});
   const ready=async()=>{await page.waitForFunction('SF.scope.info().origin==="desk-atlas"');await wait(230);};
   await ready();
-  const byId=id=>'[data-desk-panel="'+id+'"]';
+  const byId=id=>id==='hdl'?'.desk-page[data-desk-type="wave"]':'[data-desk-panel="'+id+'"]';
   const viewport=()=>ev('SF.hdl.waveView()');
   const plot=page.locator('#hdl-wave');
   const shift=async (x,y,delta)=>{
@@ -109,10 +109,11 @@ module.exports=async function({page,ev,shot,wait,native=false}){
   const open=async id=>{await page.evaluate(id=>SF.workbench.open(id),id);await wait(240);};
   for(const id of ['lab-measure','lab-transactions','lab-spectrum','terminal','lab-make-output','kb'])await open(id);
   assert.equal(await ev('SF.dock.deskGroups().length'),1);
-  const groups=await ev(`Array.from(document.querySelectorAll('.desk-page-count span'),n=>n.textContent)`);
-  assert.deepEqual(groups,['3','2']);
-  await click(byId('lab-spectrum')+' .desk-page-count');
-  await click('.wb-more [data-command="desk.open.lab-measure"],.wb-more button:has-text("测量")');
+  const groups=await ev(`Array.from(document.querySelectorAll('.desk-page-count'),n=>n.textContent)`);
+  assert.deepEqual(groups,['3']);
+  await click('.desk-page[data-kind="分析"] .desk-page-title');
+  assert.equal(await page.locator('.desk-members .desk-page:visible').count(),3);
+  await click('.desk-members '+byId('lab-measure')+' .desk-page-title');
   await wait();assert(await ev('SF.dock.isPanelVisible("lab-measure")'));
   await click('[data-desk-action=split]');await wait();assert.equal(await ev('SF.dock.deskGroups().length'),2);
   await click('[data-desk-action=split]');await wait();assert.equal(await ev('SF.dock.deskGroups().length'),1);
@@ -140,7 +141,7 @@ module.exports=async function({page,ev,shot,wait,native=false}){
   await click(byId('kb')+' .desk-page-title');await wait();
   await page.keyboard.press('Control+w');await wait();
   assert(await ev('!SF.dock.isPanelOpen("kb")&&SF.appActions.activeDocument().endsWith("atlas_top.sv")'));
-  await click('.desk-mirror .tab');await wait();
+  await click('[data-desk-file] .desk-page-title');await wait();
   await click('[data-desk-action=new]');await wait(120);
   assert(await page.locator('#new-file-editor').isVisible());await page.keyboard.press('Escape');await wait();
   if(!native)await page.setViewportSize({width:940,height:710});await wait();await shot('tabs-source');
@@ -149,7 +150,7 @@ module.exports=async function({page,ev,shot,wait,native=false}){
   assert.equal(await ev('SF.dock.getLayoutSnapshot().groups.length'),6);
   await ev('SF.dock.useContentDesk()');await wait();
   assert.equal(await ev('SF.dock.deskGroups().length'),1);
-  console.log('PASS grouped pages, chooser, split/merge, fixed toolbar, create document, mode roundtrip');
+  console.log('PASS category and member rows, split/merge, fixed toolbar, create document, mode roundtrip');
   if(!native){
     const items=await page.evaluate(async()=>{
      const test=[];

@@ -2896,6 +2896,12 @@
       }
       return;
     }
+    // The second click can arrive before the first read or draft lookup
+    // completes. Promote that request instead of racing two tab creators.
+    if(currentOpen?.file===path&&currentOpen.seq===openProgressSeq&&!currentOpen.cancelled){
+      if(!options?.preview){currentOpen.retain=true;retainTab(path);}
+      return currentOpen.result;
+    }
     var existing = findTab(path);
     if (existing) {
       if(!options?.preview)retainTab(path);
@@ -2910,6 +2916,11 @@
     var readScope = tabScopeSeq;
     var openSeq = beginOpenProgress(path);
     const loading=currentOpen;
+    loading.file=path;
+    loading.result=loadNewTab(path,kind,options,readScope,openSeq,loading);
+    return loading.result;
+  }
+  async function loadNewTab(path,kind,options,readScope,openSeq,loading){
     try {
       var tab = { path: path, title: SF.basename(path), kind: kind, md: '', savedMd: '', dirty: false };
       if (kind === 'md' || kind === 'code') {
@@ -2938,7 +2949,7 @@
       if (openSeq !== openProgressSeq || findTab(path)) { finishOpenProgress(openSeq); return; }
       captureCurrent();
       updateOpenProgress(openSeq, '绘制',true);
-      const preview=options?.preview && SF.dock?.contentMode?.() &&
+      const preview=options?.preview && !loading.retain && SF.dock?.contentMode?.() &&
         !tab.temp && !tab.remote && !tab.dirty && !['drawio','circuit','pdf'].includes(kind);
       const previous=preview && visibleTabs().find(t=>t.kind===kind&&t.preview&&!t.temp&&!t.remote&&!t.dirty&&!t.edited);
       tab.preview=!!preview;
@@ -17621,7 +17632,7 @@
       }
       renderTabs();
     },
-    documentTabs:()=>visibleTabs().map(t=>({path:t.path,title:t.title||SF.basename(t.path),kind:t.kind,dirty:t.dirty,preview:t.preview,temp:!!t.temp,remote:!!t.remote,suspended:!!t.suspended,atlas:t.atlas})),
+    documentTabs:()=>visibleTabs().map(t=>({path:t.path,title:t.title||SF.basename(t.path),kind:t.kind,dirty:t.dirty,preview:t.preview,temp:!!t.temp,remote:t.remote?{mode:t.remote.mode,label:t.remote.label}:null,suspended:!!t.suspended,atlas:t.atlas})),
     activateDocument:activateTab,closeDocument:closeTab,closeFileViews,moveDocument:moveTab,retainDocument:retainTab,
     openSettings: openSettings,
     withVisibleEditor: withVisibleEditor,

@@ -10,6 +10,7 @@ try{
  await page.addInitScript(({files,many})=>{
  window.__writes=[];
  const root='C:/test/Atlas',names=['atlas_top.sv','atlas_csr.sv','capture_lane.sv','Atlas.md','Makefile'];
+ names.push('Board.pdf','Power.pdf','Interfaces.pdf');
  if(many)for(let i=0;i<10000;i++)names.push('test_'+String(i).padStart(5,'0')+'.sv');
  window.__TAURI__={core:{invoke:async (c,args)=>{
  if(c==='write_doc')window.__writes.push({path:args.path,stack:new Error().stack});
@@ -20,6 +21,9 @@ try{
  const wait=(n=430)=>page.waitForTimeout(n),ev=s=>page.evaluate(s),shot=async n=>{await wait();await page.screenshot({path:'.tmp-workbench/results/dual-ui/'+n+'.png'})};
  await page.goto('http://localhost/index.html');await page.waitForFunction('!!window.SF?.dock?.isActive()',{},{timeout:10000});await wait(700);
 
+if(process.argv.includes('--tiers')){
+  await require('./tiers-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
+}
 if(process.argv.includes('--tabs')){
   await require('./tabs-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
 }

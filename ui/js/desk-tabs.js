@@ -38,7 +38,7 @@
   }
 
   // Bucket keys are typed so a plug-in cannot collide with a file kind.
-  function model(group){
+  function model(group,bar){
     const rows=new Map(),active=group.active,selected=app.activeDocument();
     function add(key,name,icon,member){
       let row=rows.get(key);
@@ -87,7 +87,13 @@
         type:'panel',id,label:title(id),active:active===id,
         open:()=>d.isPanelOpen(id)&&d.revealPanel(id),close:()=>d.closePanel(id)});
     }
-    return [...rows.values()];
+    if(!bar)return [...rows.values()];
+    // Closing the earliest file must not move the category under the pointer.
+    const order=bar.order.filter(key=>rows.has(key));
+    for(const key of rows.keys())if(!order.includes(key))order.push(key);
+    const file=key=>key==='editor'||key.startsWith('file:');
+    bar.order=order.sort((a,b)=>Number(file(b))-Number(file(a)));
+    return bar.order.map(key=>rows.get(key));
   }
   let waveOrder=[];
   function remembered(b,row){
@@ -120,7 +126,13 @@
       checked:!!m.active,action:m.open};
   }
   function all(b){
-    menu(b.list,b.rows.map(row=>({title:row.name,items:row.items.map(option)})));
+    const groups=b.rows.map(row=>({title:row.name,items:row.items.map(option)}));
+    if(SF.scope.info().origin==='desk-atlas'&&b.group.ids.includes('editor')){
+      groups.push({title:'Atlas 示例源码',items:['atlas_top.sv','atlas_csr.sv','capture_lane.sv'].map(name=>({
+        id:'desk.example.'+name,label:name,glyph:'code',action:()=>app.openAtlasSource(name)
+      }))});
+    }
+    menu(b.list,groups);
   }
   function context(b,row,m,trigger,e,grouped){
     e.preventDefault();e.stopPropagation();
@@ -196,14 +208,18 @@
       box.append(btn('关闭 '+name,'close',m.close,'desk-page-close'));
       box.addEventListener('auxclick',e=>{if(e.button===1){e.preventDefault();m.close();}});
     }
-    if(!m.doc||grouped)box.addEventListener('contextmenu',e=>context(b,row,m,tab,e,grouped));
+    if(!m.doc||grouped){
+      // Dockview's capture handler otherwise substitutes the active panel.
+      box.setAttribute('data-own-context-menu','1');
+      box.addEventListener('contextmenu',e=>context(b,row,m,tab,e,grouped));
+    }
     return box;
   }
   function build(header){
     const rail=el('div','desk-pages'),pages=el('div','desk-page-set');
     const secondary=el('div','desk-pages desk-members'),docs=el('div','desk-mirror'),leaves=el('div','desk-page-set');
     const controls=el('div','desk-page-tools');
-    const b={header,rail,pages,controls,secondary,strip:docs,leaves,last:new Map(),byPath:new Map()};
+    const b={header,rail,pages,controls,secondary,strip:docs,leaves,order:[],last:new Map(),byPath:new Map()};
     for(const [node,label] of [[pages,'类别'],[docs,'当前分类中的文件'],[leaves,'当前分类中的工具']]){
       node.setAttribute('role','tablist');node.setAttribute('aria-label',label);
     }
@@ -248,7 +264,7 @@
   }
   function paint(b,group,count){
     b.group=group;
-    const rows=b.rows=model(group),current=rows.find(r=>r.selected);
+    const rows=b.rows=model(group,b),current=rows.find(r=>r.selected);
     const split=count>1||SF.deskPair.active();
     b.split.title=split?'合并分屏':'左右分屏';
     b.split.setAttribute('aria-label',b.split.title);
@@ -283,7 +299,7 @@
   function cycle(delta){
     const group=activeGroup();
     if(!group)return false;
-    const pages=model(group).flatMap(row=>row.items);
+    const pages=model(group,bars.get(group.header)).flatMap(row=>row.items);
     if(!pages.length)return false;
     const index=pages.findIndex(p=>p.active);
     pages[(index+delta+pages.length)%pages.length].open();

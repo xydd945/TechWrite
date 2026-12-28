@@ -9,6 +9,10 @@ module.exports=async function({root,page,pause,shot}){
     SF.deskPair.wave(id);
     return {id,primary:reader.active().id};
   },['sim.vcd','comparison.vcd'].map(n=>path.join(root,n)));
+  const category=page.locator('.desk-pages:not(.desk-members) [data-kind="波形"]');
+  assert.equal(await category.count(),1);
+  assert.equal(await category.locator('.desk-page-count').textContent(),'2');
+  assert.equal(await page.locator('.desk-members .desk-page:visible').count(),2);
   const canvas=page.locator('.pair-canvas');
   await canvas.waitFor({timeout:5500});await pause(700);
   const box=await canvas.boundingBox();

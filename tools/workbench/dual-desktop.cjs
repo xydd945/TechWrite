@@ -36,7 +36,9 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  fs.mkdirSync(other);fs.writeFileSync(path.join(other,'Atlas.md'),'# Orion');
  fs.writeFileSync(path.join(other,'Makefile'),'build:\n\t@echo Orion\n');
  const large=path.join(root,'board1g.vcd');
- if(process.env.DW_DUAL_CHECK==='tabs'){
+ if(process.env.DW_DUAL_CHECK==='tiers'){
+   for(const name of ['Power.pdf','Interfaces.pdf'])fs.copyFileSync(path.join(root,'Board.pdf'),path.join(root,name));
+ }else if(process.env.DW_DUAL_CHECK==='tabs'){
    for(let i=0;i<900;i++)fs.writeFileSync(path.join(root,'test_'+String(i).padStart(4,'0')+'.md'),'# Test '+i);
  }else if(!['integration','pair'].includes(process.env.DW_DUAL_CHECK))fs.linkSync(path.resolve('.tmp-workbench/wave-fixtures-v1/board1g.vcd'),large);
  const output=path.resolve('.tmp-workbench/results/dual-'+label);
@@ -70,6 +72,11 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const info=await ev('({viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,ua:navigator.userAgent})');
  const report={label,pid:run.pid,info,startedMs:Math.round(performance.now()-start),errors};
  const switchTo=folder=>page.evaluate(p=>SF.appActions.switchWorkspace(p),folder);
+ if(process.env.DW_DUAL_CHECK==='tiers'){
+   const shot=async name=>{await pause(350);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
+   await require('./tiers-check.cjs')({page,ev,shot,wait:(ms=400)=>pause(ms),native:true});
+   await require('./tabs-pair.cjs')({root,page,pause,shot});assert.deepEqual(errors,[]);return;
+ }
  if(['tabs','pair'].includes(process.env.DW_DUAL_CHECK)){
    const shot=async name=>{await pause(300);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
    if(process.env.DW_DUAL_CHECK==='tabs')await require('./tabs-check.cjs')({page,ev,shot,wait:(ms=420)=>pause(ms),native:true});
