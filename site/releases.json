@@ -122,7 +122,7 @@
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v3.2.0",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v3.2.0/",
         "verifyMethod": "GitHub 核对上传状态及 SHA-256。Gitee 回读各附件，校验分卷和合并后的安装程序、便携包及清单的 SHA-256。",
-        "publishedAt": "12/28/2026 10:25:21",
+        "publishedAt": "2026-12-28T10:25:21Z",
         "verifiedAt": "2026-12-28",
         "giteeNote": "Gitee 发行版 1531678 已核对 5 个附件的体积。附件编号为 SHA256SUMS-v3.2.0.txt 4410424 / DigWriter_3.2.0_x64-setup.exe.001 4410442 / DigWriter_3.2.0_x64-setup.exe.002 4410446 / DigWriter_3.2.0_x64-portable.zip.001 4410468 / DigWriter_3.2.0_x64-portable.zip.002 4410478。"
       },

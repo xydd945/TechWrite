@@ -320,7 +320,10 @@ try {
   $ghViewRaw = (& gh release view $tag --repo $RepoGh --json tagName,url,publishedAt,assets | Out-String)
   Check-Last 'gh release view'
   Write-Utf8 (Join-Path $TmpDir 'gh-view.json') $ghViewRaw
-  $ghView = $ghViewRaw | ConvertFrom-Json
+  # Keep the API timezone when newer PowerShell versions infer DateTime.
+  $releaseDates = @{}
+  if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) { $releaseDates['DateKind'] = 'String' }
+  $ghView = $ghViewRaw | ConvertFrom-Json @releaseDates
   $localSizes = @{}
   $localSizes[(Split-Path $setupPath -Leaf)] = [long]$setupSize
   $localSizes[(Split-Path $zipPath -Leaf)] = [long]$portableSize
@@ -364,7 +367,7 @@ try {
   Check-Last 'gitee upload'
   $listRaw = (& node tools\gitee-release.mjs list $RepoGitee $geId @tokArg | Select-Object -Last 1 | Out-String).Trim()
   Check-Last 'gitee list'
-  $ge = $listRaw | ConvertFrom-Json
+  $ge = $listRaw | ConvertFrom-Json @releaseDates
   if (@($ge.assets).Count -ne $mirrorFiles.Count) { throw "Gitee 附件数量异常: $(@($ge.assets).Count)" }
   foreach ($a in $ge.assets) {
     if (-not $localSizes.ContainsKey($a.name)) { throw "Gitee 出现未知附件: $($a.name)" }

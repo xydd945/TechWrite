@@ -95,7 +95,7 @@ function publishRecordLines(m, pub) {
     ? ge.attachments.map((a) => `${a.name} id ${a.id}（${fmt(a.size)} B）`).join('、')
     : '见 Gitee Release 附件列表';
   lines.push(`- [Gitee Release](${GITEE_TAG(v)}) 编号为 ${ge.id}，创建时间为 ${ge.createdAt || m.date}。接口回读确认 ${ge.attachments.length} 个附件的名称、编号和大小。`, `  ${geAssets}`);
-  if(ge.verified)lines.push('- Gitee 公开下载文件的 SHA-256 已逐项核对，合并后的安装程序与 GitHub 完整版一致。');
+  if(ge.verified)lines.push('- Gitee 公开下载文件的 SHA-256 已逐项核对，安装版与便携版均与 GitHub 完整文件一致。');
   if(m.keepHistory)lines.push('- 本次发布保留之前的发行版和标签。');
   lines.push(`- 下载页与内嵌数据已同步至 v${v}。使用 \`node site/check-data.js\` 可核对文件名、字节数及 SHA-256。`);
   return lines;
