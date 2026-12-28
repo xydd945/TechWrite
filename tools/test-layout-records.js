@@ -1,0 +1,21 @@
+'use strict';
+const assert=require('node:assert/strict'),records=require('../ui/js/layout-records');
+const map=new Map([['old','{"v":7,"id":0}']]);
+let fail=false;
+const slot=records({getItem:k=>map.get(k)??null,setItem(k,v){
+  if(fail&&k==='next')throw Error('quota');
+  map.set(k,v);
+}},'next',x=>x?.v===7,'old');
+assert.equal(slot.read().id,0);
+slot.write({v:7,id:1});
+fail=true;
+assert.throws(()=>slot.write({v:7,id:2}),/quota/);
+assert.equal(slot.read().id,1);
+fail=false;
+slot.write({v:7,id:2});
+map.set('next','{');
+assert.equal(slot.read().id,1);
+assert.throws(()=>slot.write({v:7,id:3}));
+assert.equal(map.get('next'),'{');
+assert.equal(JSON.parse(map.get('old')).id,0);
+console.log('PASS legacy fallback, quota, readback and corrupt primary preservation');

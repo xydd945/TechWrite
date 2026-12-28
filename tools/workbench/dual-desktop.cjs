@@ -1,0 +1,99 @@
+
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),cp=require('child_process'),net=require('net');
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{
+ const label=process.argv[2];assert(/^[a-z][a-z0-9-]{0,35}$/.test(label));
+ const base=process.env.DW_UI_TEST_PROFILE, bins=path.resolve('.tmp-build/dual-'+label+'/bin'), root=path.join(base,'Atlas');
+ const env={...process.env};
+ for(const k of ['USERPROFILE','APPDATA','LOCALAPPDATA','DSH_HOME','TEMP','WEBVIEW2_USER_DATA_FOLDER']){
+   env[k]=path.join(base,k);fs.mkdirSync(env[k],{recursive:true});
+ }
+ env.LOCALAPPDATA=path.join(env.USERPROFILE,'AppData','Local');env.APPDATA=path.join(env.USERPROFILE,'AppData','Roaming');
+ for (const k of ['APPDATA','LOCALAPPDATA'])fs.mkdirSync(env[k],{recursive:true});
+ env.TMP=env.TEMP;env.HOME=env.USERPROFILE;
+ fs.mkdirSync(root);const atlas=path.resolve('docs/example/Atlas');
+ for(const name of ['Atlas.md','Timing.md','Board.pdf'])fs.copyFileSync(path.join(atlas,name),path.join(root,name));
+ for(const name of fs.readdirSync(path.join(atlas,'rtl')).filter(n=>n.endsWith('.sv')))fs.copyFileSync(path.join(atlas,'rtl',name),path.join(root,name));
+ fs.copyFileSync('sdk/hdl/Makefile',path.join(root,'Makefile'));
+ for(const name of ['sim.vcd','comparison.vcd']){
+ let text='$timescale 1 ns $end\n$scope module atlas_top $end\n$var wire 1 ! adc_clk $end\n$var wire 1 x enable $end\n$var wire 16 # adc_data $end\n$var wire 1 v adc_valid $end\n$var wire 1 w csr_wr $end\n$var wire 16 a csr_addr $end\n$var wire 8 d csr_wdata $end\n$var wire 1 e sample_valid $end\n$var wire 8 f sample $end\n$var wire 8 c count $end\n$var wire 1 g irq $end\n$upscope $end\n$enddefinitions $end\n';
+ const alt=name.startsWith('comp');let count=0;
+ for(let i=0;i<=512;i++){
+   const t=i*4,valid=(i%13<=7),en=i>(alt?19:25),wr=(i%28)<5;
+   if(i%2===1&&en&&valid)count++;
+   const vector=(k,n)=>'b'+n.toString(2)+' '+k+'\n';
+   text+='#'+t+'\n'+(i%2)+'!\n'+Number(en)+'x\n'+vector('#',((i>>3)*15)%65536);
+   text+=+valid+'v\n'+(+wr)+'w\n'+vector('a',Math.floor(t/100)*4)+vector('d',wr?(alt?11:5):0);
+   text+=+(valid&&en)+'e\n'+vector('f',alt?count%256:(count*3)%256)+vector('c',count%256)+Number(en&&i%19>12)+'g\n';
+ }
+ fs.writeFileSync(path.join(root,name),text);
+ }
+ const other=path.join(base,'Orion');
+ fs.mkdirSync(other);fs.writeFileSync(path.join(other,'Atlas.md'),'# Orion');
+ fs.writeFileSync(path.join(other,'Makefile'),'build:\n\t@echo Orion\n');
+ const large=path.join(root,'board1g.vcd');
+ fs.linkSync(path.resolve('.tmp-workbench/wave-fixtures-v1/board1g.vcd'),large);
+ const output=path.resolve('.tmp-workbench/results/dual-'+label);
+ fs.mkdirSync(output,{recursive:true});
+ const srv=net.createServer();await new Promise(r=>srv.listen(0,'127.0.0.1',r));const port=srv.address().port;await new Promise(r=>srv.close(r));
+ env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port='+port+' --remote-debugging-address=127.0.0.1 --disable-background-timer-throttling';
+ const guard=()=>{const v=fs.statfsSync(base);if(v.bavail*v.bsize<20*1024**3)throw Error('Disk reserve');};
+ guard();const start=performance.now();
+ const run=cp.spawn(path.join(bins,'dig-writer.exe'),[],{env,cwd:root,windowsHide:true,stdio:['ignore','ignore','pipe']});
+ const monitor=setInterval(()=>{try{guard()}catch{run.kill();clearInterval(monitor)}},2000);
+ let log='';run.stderr.on('data',b=>log=(log+b.toString()).slice(-1800));let browser,page;const errors=[];
+ try{
+ for(let i=0;i<80&&run.exitCode===null;i++){
+   try{const res=await fetch('http://127.0.0.1:'+port+'/json/version');if(res.ok)break}catch{}
+   await pause(220);
+ }
+ if(run.exitCode!=null)throw Error('Exited early '+run.exitCode+' '+log.slice(-480));
+ browser=await chromium.connectOverCDP('http://127.0.0.1:'+port,{timeout:8000});
+ for(let i=0;i<75&&!page;i++){page=browser.contexts()[0].pages().find(p=>/tauri\.localhost/.test(p.url()));if(!page)await pause(150)}
+ if(!page)throw Error('Missing local app');
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.waitForFunction('window.SF?.dock?.isActive()',null,{timeout:14000});await page.evaluate(()=>SF.workspaceReady);
+ const ev=s=>page.evaluate(s),click=s=>page.locator(s).first().click({timeout:4000});
+
+
+ const info=await ev('({viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,ua:navigator.userAgent})');
+ const report={label,info,startedMs:Math.round(performance.now()-start),errors};
+ const switchTo=folder=>page.evaluate(p=>SF.appActions.switchWorkspace(p),folder);
+ assert(await switchTo(root));await pause(500);
+ await ev('SF.dock.revealPanel("hdl");SF.hdl.show("wave")');
+ report.waves=await page.evaluate(async p=>{
+   const samples=[],t=SF.traceNative;
+   for(let i=0;i<2;i++){
+     const start=performance.now(),s=await t.open(p);
+     const sig=s.signals[0].name;
+     const value=(await t.values([sig],0,s))[sig];
+     if(value==null)throw Error('missing readout');
+     await new Promise(requestAnimationFrame);
+     const first=Math.round(performance.now()-start);
+     await t.waitComplete(s);
+     samples.push({first,full:Math.round(performance.now()-start),sig,value,cache:s.cached});
+     if(!i)await t.close();
+   }
+   return samples;
+ },large);
+ report.interactions=await page.evaluate(async count=>{
+   const id=SF.traceNative.active()?.id, times=[],frame=()=>new Promise(requestAnimationFrame);
+   const run=async fn=>{await frame();const start=performance.now();fn();await frame();await frame();return Math.round(performance.now()-start)};
+   for(let i=0;i<count;i++)times.push(await run(()=>{if(!SF.dock.useContentDesk())throw Error('switch failed')}));
+   return {times,readerRetained:!!id&&SF.traceNative.active()?.id===id};
+ },Number(process.argv[3]||10));
+ await page.screenshot({path:path.join(output,'desktop.png'),scale:'css'});
+ await ev('SF.traceNative.close()');
+ assert(await switchTo(other));
+ report.invalidSwitch=await switchTo(path.join(base,'missing'));
+ assert.equal(report.invalidSwitch,false);
+ fs.appendFileSync(path.join(output,'runs.jsonl'),JSON.stringify(report)+'\n');
+ console.log(JSON.stringify(report));assert.deepEqual(errors,[]);
+ }catch(e){if(page)await page.screenshot({path:path.join(output,'debug.png')}).catch(()=>{});throw e}
+ finally{
+   clearInterval(monitor);
+   if(page)await page.locator('#wc-close').click({timeout:700}).catch(()=>{});
+   if(browser)await browser.close().catch(()=>{});await pause(1250);
+   if(run.exitCode===null)run.kill();
+ }
+})().catch(e=>{console.error(String(e.stack||e).slice(0,950));process.exitCode=1})

@@ -1,0 +1,33 @@
+// Build the same UI in an isolated application identity. Never reuse the
+// production single-instance mutex or the operator's WebView data directory.
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
+const {guard}=require('./wave-input.cjs');
+const root=path.resolve(__dirname,'../..');
+const label=process.argv[2];
+if(!/^[a-z][a-z0-9-]{0,35}$/.test(label||''))throw Error('Choose a fresh test label');
+guard();
+const staging=path.join(root,'.tmp-build','dual-'+label);
+if(fs.existsSync(staging))throw Error('This test copy already exists');
+fs.mkdirSync(staging);
+const copy=name=>fs.cpSync(path.join(root,name),path.join(staging,name),{recursive:true});
+for(const dir of ['ui','sdk/hdl','sdk/simulation','vendor/portable-pty','remote-proto/src','wave-core/src','device-core/src',
+  'src-tauri/src','src-tauri/resources','src-tauri/icons','src-tauri/capabilities','src-tauri/build.rs','src-tauri/Cargo.lock','src-tauri/tauri.conf.json'])copy(dir);
+for(const lib of ['src-tauri','wave-core','device-core','remote-proto'])copy(lib+'/Cargo.toml');
+function patch(file,find,replace){
+  const full=path.join(staging,'src-tauri',file),text=fs.readFileSync(full,'utf8');
+  const next=text.replace(find,replace);if(next===text)throw Error('Missing isolation anchor '+file);
+  fs.writeFileSync(full,next);
+}
+patch('tauri.conf.json','com.digwriter.desk','com.digwriter.dualtest');
+patch('src/main.rs','DigWriter.SingleInstance','DigWriter.DualTest');
+console.log('Snapshot',label,cp.execFileSync('git',['rev-parse','--short','HEAD'],{cwd:root,encoding:'utf8'}).trim());
+const build=cp.spawnSync('cargo',['build','--offline','--locked','--release','--manifest-path',path.join(staging,'src-tauri','Cargo.toml')],{cwd:staging,stdio:'inherit'});
+if(build.status!==0)process.exit(build.status||1);
+const dest=path.join(staging,'bin');
+fs.mkdirSync(dest);
+const release=path.join(process.env.CARGO_TARGET_DIR,'release');
+for(const name of ['dig-writer.exe','digwriter-server','xserver','xorg','ai-tools','billion-context']){
+  fs.cpSync(path.join(release,name),path.join(dest,name),{recursive:true});
+}
+console.log('Ready',dest);
