@@ -164,6 +164,10 @@ DigWriter 只使用其中的配色数值，不包含 VS Code 的程序代码。
 - [getrandom 0.4.3](https://docs.rs/crate/getrandom/0.4.3) 用于生成临时授权数据。本项目采用其 [MIT 许可](licenses/getrandom-MIT.txt)。
 - [subtle 2.6.1](https://docs.rs/crate/subtle/2.6.1) 用于校验会话标记，随附 [BSD-3-Clause 许可](licenses/subtle-BSD-3-Clause.txt)。
 
+## 桌面 WebView
+
+桌面 WebView 使用 Wry 0.57.3。Copyright (c) 2020-2023 Ngo Iok Ui & Tauri Programme within The Commons Conservancy。保留 [MIT 许可](licenses/wry-MIT.txt)。本地 Windows 适配限制了原生 IPC 和主框架初始化代码的注入范围。源码和修改说明见 `vendor/wry/PATCHES.md`。
+
 ## 终端宿主
 
 桌面终端和远端服务使用 [portable-pty 0.9.0](https://github.com/wezterm/wezterm/tree/f8921727a11b9f8b073e8c24821d72fd41283500/pty)，Copyright (c) 2018 Wez Furlong。保留 [MIT 许可](licenses/portable-pty-MIT.txt)。`vendor/portable-pty/` 内的 Windows 实现调整了独立控制台的初始光标模式和结束返回值判断。源码出处、补丁范围和测试见该目录的 README。

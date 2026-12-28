@@ -21,7 +21,7 @@ if(Test-Path -LiteralPath $dest){throw 'Preview already exists'}
 foreach($item in 'dig-writer.exe','ai-tools','billion-context','digwriter-server','xorg','xserver'){
   Copy-Item -Recurse -LiteralPath (Join-Path $bin $item) -Destination $dest
 }
-foreach($item in 'LICENSE','THIRD_PARTY_NOTICES.md','docs/licenses'){
+foreach($item in 'LICENSE','THIRD_PARTY_NOTICES.md','licenses'){
   Copy-Item -Recurse -LiteralPath (Join-Path $repo $item) -Destination $dest
 }
 $guide=[IO.File]::ReadAllText((Join-Path $repo 'docs/guide/dual-workbench.md'))
@@ -29,7 +29,7 @@ $guide=$guide.Substring($guide.IndexOf('# ')).Replace('../images/guide/','images
 $guide=$guide.Substring(0,$guide.LastIndexOf([char]10,$guide.LastIndexOf('](../engineering/')))
 [IO.File]::WriteAllText((Join-Path $dest 'GUIDE.md'),$guide)
 $images=New-Item -ItemType Directory -Path (Join-Path $dest 'images')
-foreach($file in 'dual-layout.png','dual-narrow.png','wave-box-zoom.png'){
+foreach($file in 'dual-layout.png','dual-narrow.png','wave-box-zoom.png','html-report.png'){
   Copy-Item -LiteralPath (Join-Path $repo "docs/images/guide/$file") -Destination $images.FullName
 }
 $exe=Join-Path $dest 'dig-writer.exe'

@@ -10,6 +10,7 @@
 
 |我想做什么|从哪里开始|练习或检查点|
 |---|---|---|
+|查看本地或远端 HTML|[内嵌报告阅读器](dual-workbench.md#在工作台中阅读-html-报告)|点击目录跳转，在页内查找信号并核对脚本权限|
 |在不同任务间切换|[文件、面板、预设、快速打开、命令](workspace.md)|把写规格书和看波形分别存成布局|
 |追踪一条跨页网络|[PDF 图纸、书签、标签、OCR 和校对](pdf.md)|在 [Board.pdf](../example/Atlas/Board.pdf) 找到 ADC_CLK 的 3 个图页|
 |把设计写成可复核的规格|[Markdown、表格、公式、图表、标注、术语和文献](writing.md)|打开 [图表索引](../example/Atlas/Figures.md)，从正文编号定位采样条件|

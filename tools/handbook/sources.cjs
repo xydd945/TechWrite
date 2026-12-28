@@ -61,7 +61,7 @@ const notices = [
   'ui/vendor/hdl/yosys2digitaljs.LICENSE.txt','ui/vendor/hdl/digitaljs/LICENSE',
   'ui/vendor/hdl/digitaljs/main.js.LICENSE.txt','ui/vendor/hdl/digitaljs/285.main.js.LICENSE.txt',
   ...['SandboxScience-AGPL-3.0','mermaid-MIT','wavedrom-MIT','circuitjs-GPL-2.0','elkjs-EPL',
-      'fmt-MIT','getrandom-MIT','portable-pty-MIT','subtle-BSD-3-Clause','reqwest-MIT','slang-MIT','sv-elab-ISC','yosys-ISC'].map(name=>'licenses/'+name+'.txt')
+      'fmt-MIT','getrandom-MIT','portable-pty-MIT','wry-MIT','subtle-BSD-3-Clause','reqwest-MIT','slang-MIT','sv-elab-ISC','yosys-ISC'].map(name=>'licenses/'+name+'.txt')
 ];
 const samplePanel = [
   'sdk/hdl/Makefile',
