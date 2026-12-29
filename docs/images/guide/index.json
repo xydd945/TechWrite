@@ -514,22 +514,22 @@
     "name": "studio-preview.png",
     "width": 1500,
     "height": 946,
-    "bytes": 149982,
-    "sha256": "aacd17b6299e5395d5035978786ad82b615a048c82660d820c257c76253c9f0d"
+    "bytes": 131554,
+    "sha256": "e288b568fa294bb6a0baacbbc6bf6c73243573f259f6b94a7ca22f06aafcde7b"
   },
   {
     "name": "studio-companion.png",
     "width": 1500,
     "height": 946,
-    "bytes": 211712,
-    "sha256": "8754f8303e1b5b28208b96f52deedbb1f06f7e8929c350aef50203bf30d319c8"
+    "bytes": 178874,
+    "sha256": "3c4519ee27882b60304075bd50399c1dcd14aa2ec4a10107d3e5a1334abb6778"
   },
   {
     "name": "studio-quick.png",
     "width": 1500,
     "height": 946,
-    "bytes": 160983,
-    "sha256": "063cf3d69dee88c603c39158259ae563bb033fe48bd26bf80c436a51594a9d40"
+    "bytes": 143498,
+    "sha256": "dae4f5c65b34c5a012dc9ea9b2a59182a680a48bf360c48bc1f4b3e4b6f33268"
   },
   {
     "name": "map-hdl.png",
@@ -565,5 +565,26 @@
     "height": 940,
     "bytes": 148926,
     "sha256": "3f683f8438978fd43f094a38e3843a101ccf696ff60212904bfc4563a1c9d7f9"
+  },
+  {
+    "name": "fsdb-interactive.png",
+    "width": 1500,
+    "height": 946,
+    "bytes": 178648,
+    "sha256": "1648120eab3ff75e4dae60c2789f9c79dd04eb9e7d48af431d116cd974ab3375"
+  },
+  {
+    "name": "find-replace.png",
+    "width": 1500,
+    "height": 946,
+    "bytes": 162720,
+    "sha256": "76e491e5525a8a7c7a7f9527a979cbfe69b24316d293938fba528850318e8ead"
+  },
+  {
+    "name": "assistant-follow.png",
+    "width": 1500,
+    "height": 946,
+    "bytes": 192803,
+    "sha256": "2a61c7326b7890d8a02cdb86bbc3a8e7a96132555cc8af10437a2545d8736da6"
   }
 ]

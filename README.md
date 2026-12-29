@@ -79,6 +79,12 @@ DigWriter 面向 FPGA、数字电路和嵌入式团队。可以先在 PDF 定位
 
 按 `Ctrl+Alt+M` 最大化当前组，再按一次还原。`Ctrl+Alt+F` 浮动或收回。`Ctrl+Alt+R` 恢复当前预设的默认布局。可在 18 套主题中选择工程深浅色或高对比配色，并分别调整面板字号、代码字体、背景与动效。[面板、布局和快捷操作](docs/guide/workspace.md)
 
+### 在聚焦面板内查找
+
+单击需要查找的分栏，按 `Ctrl+F`。查找栏位于该区域右上角，切换到另一侧时保留关键词。用 `Ctrl+H` 展开替换，`Enter` 和 `Shift+Enter` 前后跳转。在终端中按 `Ctrl+Shift+F` 查找当前会话历史。
+
+![查找与替换位于源码编辑区右上角](docs/images/guide/find-replace.png)
+
 ### 让高频操作靠近手边
 
 设置支持分类导航和搜索。在较长的右键菜单中按 `/` 查找操作，也能查到「更多操作」中的命令。按住 `Alt` 点击可固定的命令可将其置顶或取消固定。
@@ -132,7 +138,7 @@ DigWriter 面向 FPGA、数字电路和嵌入式团队。可以先在 PDF 定位
 
 ## HDL IDE
 
-选择 **预设 → HDL IDE**，从内置模板、本地 Makefile 或远端 SSH 主机加载验证流程。运行记录支持比较参数和产物，回归脚本可输出 DW_CASE 数据用于矩阵分析和相同 Seed 重跑。已安装授权转换器的环境可以按时间和层级提取 FSDB。[操作指南](docs/guide/hdl.md)
+选择 **预设 → HDL IDE**，从内置模板、本地 Makefile 或远端 SSH 主机加载验证流程。运行记录支持比较参数和产物，回归脚本可输出 DW_CASE 数据用于矩阵分析和相同 Seed 重跑。打开远端 FSDB 时，先检测 `fsdb2vcd`。可切换到交互式 Bash 或输入程序绝对路径，再选择时间和信号层级提取波形。[操作指南](docs/guide/hdl.md)
 
 ![Windows 客户端中的回归矩阵，使用 Atlas 测试配方生成的样例记录](docs/images/guide/verification-matrix.png)
 
@@ -178,7 +184,7 @@ DigWriter 面向 FPGA、数字电路和嵌入式团队。可以先在 PDF 定位
 
 ## AI 助手
 
-单击右下角精灵打开对话，右键可切换外观、管理本地模型或设置桌面常驻。公开版提供工程精灵和本地导入入口。可选离线模型包独立存放，使用前请确认素材和运行库的授权范围。
+单击右下角精灵打开对话，右键可切换外观、管理本地模型或设置桌面常驻。对话框会跟随精灵移动，靠近边缘时自动换侧。拖动任意边或角调整尺寸，点击图钉可固定位置。公开程序内置灵核球，在兼容的本机精选包中默认选择 Izumi。模型包独立存放，使用前请确认素材和运行库的授权范围。
 
 ![本机回环问答演示，使用 Review.md 核对固定码采样步骤](docs/images/guide/assistant.webp)
 
@@ -206,7 +212,7 @@ DigWriter 面向 FPGA、数字电路和嵌入式团队。可以先在 PDF 定位
 
 ![同一帧的协议字段、原始数据与双通道 ADC](docs/images/guide/network-lab.webp)
 
-**联调范围**　Windows 与 Linux 回环已测试。PCIe 的 DMA、事务、链路和测试生成命令分别按适配器的能力启用。物理串口、网卡采集和 PCIe 板卡仍需配套驱动、授权和实机验收。商业 FSDB 通过外部读取器接口接入，当前用公开数字波形验证了读取器协议。
+**联调范围**　Windows 与 Linux 回环已测试。PCIe 的 DMA、事务、链路和测试生成命令分别按适配器的能力启用。物理串口、网卡采集和 PCIe 板卡仍需配套驱动、授权和实机验收。FSDB 支持授权转换工具和外部读取器。已在一台 Linux 主机用合成样例核对真实 FSDB 的四态读数。
 
 [连接与记录操作](docs/guide/devices.md) · [串口测试](docs/images/guide/serial-lab.webp) · [PCIe 虚拟设备](docs/images/guide/pcie-lab.webp) · [分层验收表](docs/engineering/验收.md#设备分层验收)
 
