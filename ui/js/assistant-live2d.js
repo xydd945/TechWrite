@@ -84,7 +84,8 @@
             if(!paused&&pending){const next=pending;pending=null;window.requestAnimationFrame(next)}
           }else if(!paused&&['mousemove','mouseup','mousedown','click','mouseleave'].includes(data.type)){
             const dest=data.type==='mouseleave'?document:window;
-            dest.dispatchEvent(new MouseEvent(data.type,{clientX:data.x*innerWidth,clientY:data.y*innerHeight}));
+            const x=Number.isFinite(data.x)?data.x:.5,y=Number.isFinite(data.y)?data.y:.36;
+            dest.dispatchEvent(new MouseEvent(data.type,{clientX:x*innerWidth,clientY:y*innerHeight}));
           }
         };
         await scripts();
@@ -170,11 +171,11 @@
   function attach(button,changed){
     let live=null,loading=null,selected=null,failed=false,version=0,pause=true;
     function stop(){
-      ++version;live?.dispose();loading?.dispose();
+      rest();++version;live?.dispose();loading?.dispose();
       live=loading=selected=null;
     }
     function fallback(error){
-      stop();failed=true;changed();SF.toast(error.message+'，已切回内置精灵');
+      stop();failed=true;changed();SF.toast(error.message+'，已切回灵核');
     }
     async function load(files,id){
       if(id&&selected===id&&live)return;
@@ -203,19 +204,50 @@
       }
     }
     const restoring={dispose(){}};
-    function update(enabled,motion){
+    function update(enabled,motion,preferred){
       if(!enabled){if(live||loading)stop();failed=false;return}
+      if(!motion&&!pause)rest();
       pause=!motion;
       if(live){live.send({type:'pause',value:pause});return}
       if(loading||failed)return;
       const token=version+1;
       loading=restoring;
-      load().then(()=>{if(version===token)changed()},e=>{if(version===token)fallback(e)});
+      load(null,preferred).then(()=>{if(version===token)changed()},e=>{if(version===token)fallback(e)});
     }
-    for(const type of ['pointermove','pointerdown','pointerup','pointerleave','click']){
+    // A model should look toward the pointer over the document, not just
+    // react while its hit mask is hovered. Only a normalized direction is
+    // passed into the opaque frame. Pointer input on the document is passive.
+    let pointer=null,gazeFrame=0;
+    function aim(){
+      gazeFrame=0;
+      if(!live||pause||!pointer||button.hidden||document.hidden)return;
+      const rect=button.getBoundingClientRect();
+      if(!rect.width||!rect.height)return;
+      const dx=pointer.x-rect.left-rect.width*.5;
+      const dy=pointer.y-rect.top-rect.height*.33;
+      const nx=dx/Math.hypot(dx,dy*.52,Math.max(120,rect.width*1.12));
+      const ny=dy/Math.hypot(dy,dx*.36,Math.max(110,rect.height*.75));
+      live.send({type:'mousemove',x:.5+nx*.5,y:.36+ny*.5});
+    }
+    function rest(){
+      pointer=null;
+      if(gazeFrame)cancelAnimationFrame(gazeFrame);
+      gazeFrame=0;
+      if(live&&!pause)live.send({type:'mouseleave'});
+    }
+    document.addEventListener('pointermove',e=>{
+      if(!live||pause||button.hidden||document.hidden||e.pointerType==='touch')return;
+      pointer={x:e.clientX,y:e.clientY};
+      if(!gazeFrame)gazeFrame=requestAnimationFrame(aim);
+    },{capture:true,passive:true});
+    document.documentElement.addEventListener('pointerleave',rest,{passive:true});
+    window.addEventListener('blur',rest);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)rest()});
+    for(const type of ['pointerdown','pointerup','click']){
       button.addEventListener(type,e=>{
         if(!live||pause)return;
         const rect=button.getBoundingClientRect();
+        if(!rect.width||!rect.height)return;
         const x=(e.clientX-rect.x)/rect.width,y=(e.clientY-rect.y)/rect.height;
         live.send({type:type.replace('pointer','mouse'),x,y});
       });

@@ -46,7 +46,8 @@ async function exercise({page,ev,shot,wait,native=false}){
   }
   try{
     const office=process.env.DW_OFFICE_PACK==='1',size=office?5:252;
-    await page.locator(office?'#assistant-ball[data-style=lumi]':'#assistant-ball[data-style=character]').waitFor();
+    await live.waitFor();
+    assert.equal(await ev('SF.avatarPack.lookUp(SF.avatarPack.saved().selected)?.folder'),'izumi');
     const info=await ev('SF.avatarPack.catalog().then(p=>[p.rows.length,p.rows.filter(t=>t.version===3).length,p.rows.filter(t=>t.thumb!=null).length])');
     assert.deepEqual(info,[size,office?1:41,size]);
     await ev('SF.agent.open()');
@@ -110,10 +111,10 @@ async function exercise({page,ev,shot,wait,native=false}){
     await page.reload();await live.waitFor();
     assert.equal(await ev('SF.avatarPack.saved().selected'),id);
     assert.equal(await ev('SF.avatarPack.saved().favorites.length'),1);
-    assert.equal(await ev('SF.avatarPack.saved().recent.length'),2);
+    assert.equal(await ev('SF.avatarPack.saved().recent.length'),3);
     await right();await item('switch').click();
-    await item(office?'style.lumi':'style.character').click();
-    await page.locator(office?'#assistant-ball[data-style=lumi]':'#assistant-ball[data-style=character]').waitFor();
+    await item(office?'style.lumi':'style.core').click();
+    await page.locator(office?'#assistant-ball[data-style=lumi]':'#assistant-ball[data-style=core]').waitFor();
     assert.equal(await page.locator('.dw-live-frame').count(),0);
     assert.deepEqual(net,[]);
     console.log('PASS '+size+' offline model entries, thumbnail lazy load, opaque renderer, favorites, C2/C3, preview, switching, restart, privacy and draft'+(native?', WebView2 detached dialogue':''));

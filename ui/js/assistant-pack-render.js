@@ -39,7 +39,7 @@
     }
     const textures=await Promise.all(model.textures.map(texture));
     const clamp=(x,lo,hi)=>Math.max(lo,Math.min(x,hi));
-    let time=0,lookX=0,lookY=0,x=0,y=0,nod=0,active=false,mode='idle';
+    let time=0,lookX=0,lookY=0,eyeX=0,eyeY=0,x=0,y=0,nod=0,active=false,mode='idle';
     const idle=model.motions.filter(t=>/idle|idling/i.test(t.group+' '+t.file));
     const chosen=idle.find(t=>/^idle\./i.test(t.file))||idle[0];
     function eyes(){
@@ -127,8 +127,8 @@
         rig.addToParamFloat('PARAM_ANGLE_X',x*24,1);
         rig.addToParamFloat('PARAM_ANGLE_Y',y*18-nod,1);
         rig.addToParamFloat('PARAM_BODY_ANGLE_X',x*6,1);
-        rig.addToParamFloat('PARAM_EYE_BALL_X',x,.9);
-        rig.addToParamFloat('PARAM_EYE_BALL_Y',y,.9);
+        rig.setParamFloat('PARAM_EYE_BALL_X',eyeX,.94);
+        rig.setParamFloat('PARAM_EYE_BALL_Y',eyeY,.94);
         rig.setParamFloat('PARAM_BREATH',.5+.5*Math.sin(time*1.72),.65);
         if(mode==='stream')rig.setParamFloat('PARAM_MOUTH_OPEN_Y',mouth(),.8);
         for(const strand of dynamics)strand.update(rig,time*1000);
@@ -279,7 +279,7 @@
           p.values.set(p.defaultValues);
           animator.updateAndEvaluate(dt);
           adjust('ParamAngleX',x*24);adjust('ParamAngleY',y*18-nod);adjust('ParamBodyAngleX',x*6);
-          adjust('ParamEyeBallX',x,.9);adjust('ParamEyeBallY',y,.9);
+          adjust('ParamEyeBallX',eyeX,.94);adjust('ParamEyeBallY',eyeY,.94);
           const blink=eyes();
           if(blink){adjust('ParamEyeLOpen',0,blink);adjust('ParamEyeROpen',0,blink)}
           adjust('ParamBreath',.5+.5*Math.sin(time*1.72),.55);
@@ -349,11 +349,15 @@
     function tick(now){
       frame=0;
       if(paused||document.hidden)return;
-      if(previous&&now-previous<(active||mode==='stream'?15:32)){schedule();return}
+      const tracking=active&&Math.abs(lookX-x)+Math.abs(lookY-y)>.009;
+      if(previous&&now-previous<(tracking||mode==='stream'?15:32)){schedule();return}
       try{
         const dt=previous?Math.min(.05,(now-previous)*.001):1/30;
         previous=now;time+=dt;
-        x+=(lookX-x)*(1-Math.exp(-9*dt));y+=(lookY-y)*(1-Math.exp(-9*dt));
+        // Eyes lead the head. Exponential damping is independent of frame rate.
+        const fast=1-Math.exp(-21*dt),slow=1-Math.exp(-7.5*dt);
+        eyeX+=(lookX-eyeX)*fast;eyeY+=(lookY-eyeY)*fast;
+        x+=(lookX-x)*slow;y+=(lookY-y)*slow;
         nod*=Math.exp(-8*dt);
         rig.update(dt);
         if(!ready)fit();

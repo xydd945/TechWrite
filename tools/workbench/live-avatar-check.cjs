@@ -78,7 +78,7 @@ module.exports=async function({page,ev,shot,wait,native=false}){
     await up.setInputFiles(await pack());
     await save.click();
     await error.filter({hasText:'校验失败'}).waitFor();
-    assert.equal(await ball.getAttribute('data-style'),await ev("SF.avatarPack.hasLumi()?'lumi':'character'"));
+    assert.equal(await ball.getAttribute('data-style'),'core');
     assert.equal(await ev('SF.assistantModel.readBundle()'),undefined);
     bad=false;await save.click();
     await page.waitForFunction(()=>document.querySelector('#assistant-ball[data-style=live2d]')||document.querySelector('dialog[open] [role=alert]:not([hidden])'),null,{timeout:18500});
@@ -144,7 +144,7 @@ module.exports=async function({page,ev,shot,wait,native=false}){
     assert.equal(await ball.getAttribute('data-motion'),'0');
     await menu();await menuAction('motion').click();
     assert.equal(await ball.getAttribute('data-motion'),'1');
-    await menu();await menuAction('switch').click();await menuAction('style.character').click();
+
     await menu();await menuAction('switch').click();await shot('studio-avatar-switch');
     await menuAction('style.core').click();
     assert.equal(await ball.getAttribute('data-style'),'core');
@@ -182,14 +182,14 @@ module.exports=async function({page,ev,shot,wait,native=false}){
     assert.equal(await ball.getAttribute('data-style'),'live2d');
     page.once('dialog',d=>d.accept());
     await dlg.getByText('清除本地模型和运行库',{exact:true}).click();
-    await page.waitForFunction(()=>document.querySelector('#assistant-ball:is([data-style=lumi],[data-style=character])'));
+    await page.waitForFunction(()=>document.querySelector('#assistant-ball:is([data-style=lumi],[data-style=core])'));
     assert.equal(await ev('SF.assistantModel.readBundle()'),undefined);
     assert.equal(await page.locator('.dw-live-frame').count(),0);
     await page.keyboard.press('Escape');
     await menu();await menuAction('lock').click();
     const rect=await ball.boundingBox();
-    await page.mouse.move(rect.x+60,rect.y+150);
-    await page.mouse.down();await page.mouse.move(rect.x,rect.y+100,{steps:4});await page.mouse.up();
+    await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);
+    await page.mouse.down();await page.mouse.move(rect.x-46,rect.y-47,{steps:4});await page.mouse.up();
     await wait(250);
     assert.equal((await ball.boundingBox()).x,rect.x);
     if(await ev('SF.orb.visible()'))await ev('SF.orb.close()');
@@ -222,7 +222,7 @@ module.exports=async function({page,ev,shot,wait,native=false}){
     await menu();await menuAction('library').click();
     page.once('dialog',d=>d.accept());
     await manager.locator('[aria-label="移除"]').click();
-    await page.locator('#assistant-ball:is([data-style=lumi],[data-style=character])').waitFor();
+    await page.locator('#assistant-ball:is([data-style=lumi],[data-style=core])').waitFor();
     assert.equal(await ev('SF.assistantModel.readBundle()'),undefined);
     console.log('PASS position lock, legacy migration, active removal and fallback');
     console.log('PASS pinned widget initialization, archive validation, opaque rendering, pointer masks, drag, chat and offline restart. Model decoding substituted with a WebGL fixture.');

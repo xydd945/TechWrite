@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
 const JSZip=require('../../ui/vendor/drawio/js/jszip/jszip.min.js');
 module.exports=async({page,ev,shot})=>{
   page.setDefaultTimeout(12000);
-  const library=page.locator('dialog[aria-label="精灵模型库"]'),ball=page.locator('#assistant-ball:is([data-style=lumi],[data-style=character])');
+  const library=page.locator('dialog[aria-label="精灵模型库"]'),ball=page.locator('#assistant-ball:is([data-style=lumi],[data-style=core])');
   const batch=page.locator('dialog[aria-label="批量导入本地模型"]');
   const search=library.locator('input[type=search]');
   const remote=[];

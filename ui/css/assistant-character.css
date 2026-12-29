@@ -1,14 +1,13 @@
 /* The outline is the hit target. Empty parts of the viewport remain usable
    for text selections, zoom and clicks on the controls behind the companion. */
-.orb-root .assistant-ball:is([data-style=character],[data-style=live2d],[data-style=lumi]){
+.orb-root .assistant-ball:is([data-style=live2d],[data-style=lumi]){
   border:0; background:none; box-shadow:none; border-radius:0; transform:none;
-  padding:0; pointer-events:none; overflow:visible; --companion-speed:4.3s;
+  padding:0; pointer-events:none; overflow:visible;
 }
-.assistant-ball[data-style=character]:hover{opacity:calc(.25 * var(--orb-alpha))}
-.assistant-ball:is([data-style=character],[data-style=live2d],[data-style=lumi])>:is(.orb-core,.orb-ring){display:none}
+.assistant-ball:is([data-style=live2d],[data-style=lumi])>:is(.orb-core,.orb-ring){display:none}
 .orb-root .assistant-ball[data-style=lumi]:hover{opacity:var(--live-hover,.2)}
 .assistant-ball .lumi-model{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.orb-root .assistant-ball:is([data-style=lumi],[data-style=character],[data-style=live2d]):focus-visible{outline:none!important;filter:drop-shadow(0 0 3px var(--accent))}
+.orb-root .assistant-ball:is([data-style=lumi],[data-style=live2d]):focus-visible{outline:none!important;filter:drop-shadow(0 0 3px var(--accent))}
 .assistant-ball[data-style=lumi]>.orb-dot{right:22%;top:8%}
 .orb-root .assistant-ball:is([data-style=lumi],[data-style=live2d]).quiet:not(:hover){opacity:var(--orb-alpha)}
 .orb-root .assistant-ball[data-style=live2d]:hover{opacity:var(--live-hover,.2)}
@@ -57,29 +56,3 @@
 .avatar-pick:hover{background:var(--accent-bg)}
 .avatar-pick input[type=checkbox]{width:auto;flex:none;accent-color:var(--accent)}
 .avatar-entry button{flex-shrink:0}
-.assistant-ball[data-style=character]>.orb-dot{right:10%;top:19%}
-.assistant-ball:not([data-style=character]) .dw-companion{display:none}
-.orb-root .assistant-ball .dw-companion{
-  position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;
-  filter:drop-shadow(0 3px 3px #0a12234d);user-select:none
-}
-.dw-companion .companion-ink :is(path,rect,ellipse,circle){pointer-events:visiblePainted;cursor:pointer}
-.dw-companion .companion-gaze{transform:translate(var(--look-x,0px),var(--look-y,0px));transition:transform .16s ease-out}
-.dw-companion .companion-beacon{opacity:0}
-.assistant-ball:is(:hover,:focus-visible,[data-state]:not([data-state=idle])) .companion-beacon{opacity:1}
-.assistant-ball[data-motion="2"]{--companion-speed:2.7s!important}
-@media(prefers-reduced-motion:no-preference){
-  .assistant-ball:not([data-motion="0"]) .companion-body{animation:dw-breathe var(--companion-speed) ease-in-out infinite;transform-origin:60px 200px}
-  .assistant-ball:not([data-motion="0"]) .companion-head{animation:dw-nod calc(var(--companion-speed) * 1.25) ease-in-out infinite;transform-origin:60px 121px}
-  .assistant-ball:not([data-motion="0"]) .companion-eyes{animation:dw-blink 5.1s ease infinite;transform-origin:60px 96px}
-  .assistant-ball:not([data-motion="0"]):hover .companion-wrist{animation:dw-greet .56s ease-in-out 3;transform-origin:18px 164px}
-  .assistant-ball:not([data-motion="0"]):is([data-state=waiting],[data-state=thinking],[data-state=error]) .companion-beacon{animation:dw-link 1.5s ease-in-out infinite}
-  .assistant-ball:not([data-motion="0"]):is([data-state=stream],[data-state=task]) .companion-wave{stroke-dasharray:30 13;animation:dw-trace 1s linear infinite}
-}
-@media(prefers-reduced-motion:reduce){.dw-companion .companion-gaze{transform:none}}
-@keyframes dw-blink{0%,41%,46%,93%,98%,100%{transform:scaleY(1)}43.5%,95.5%{transform:scaleY(.055)}}
-@keyframes dw-breathe{50%{transform:translateY(-1px) scaleY(1.012)}}
-@keyframes dw-greet{30%{transform:rotate(10deg)}75%{transform:rotate(-5deg)}}
-@keyframes dw-nod{50%{transform:rotate(-3deg)}}
-@keyframes dw-link{50%{opacity:.3}}
-@keyframes dw-trace{to{stroke-dashoffset:-43}}

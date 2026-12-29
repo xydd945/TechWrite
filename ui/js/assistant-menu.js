@@ -3,11 +3,11 @@
 (function(SF){
   'use strict';
   const {btn,el,field,label,note,modal,handle}=SF.lab;
-  const skins=[['lumi','Lumi (New)'],['character','工程精灵'],['core','灵核'],['spirit','数字精灵'],['minimal','极简'],['pixel','像素'],['custom','自定义图片']];
+  const skins=[['core','灵核'],['lumi','Lumi (New)'],['custom','自定义图片']];
   function attach(ball,controls){
     const {prefs,live,lumi,settings,refresh,desktop,toggle,hide}=controls;
     const library=SF.assistantModel;
-    const activeId=()=>prefs.style==='live2d'?live?.current():null;
+    const activeId=()=>ball.dataset.style==='live2d'?live?.current():null;
     const setStyle=style=>{prefs.style=style;refresh()};
     const pack=SF.avatarPack;
     let switching=false,installed;
@@ -70,7 +70,7 @@
         if(!ball.ownerDocument.defaultView.confirm('从本机移除「'+item.name+'」？原始模型文件不受影响。'))return;
         const active=item.id===activeId();
         await library.remove(item.id);
-        if(active)setStyle('lumi');
+        if(active)setStyle('core');
         await load();
       }
       function draw(){
@@ -105,16 +105,17 @@
       if(ball.hidden||!ball.isConnected)return;
       if(!installed)try{installed=await pack.catalog()}catch(error){SF.toast(String(error?.message||error))}
       const active=activeId(),currentPack=pack.lookUp(active);
-      const builtin=skins.filter(([id])=>(id!=='custom'||prefs.image)&&(id!=='lumi'||installed?.lumi!=null));
+      const builtin=skins.filter(([id])=>id==='core'||id==='custom'&&prefs.image);
       const item=(id,label,glyph,action,extra={})=>({id:'assistant.'+id,label,glyph,action:handle(action),...extra});
       const importModel=item('live2d','导入 Live2D 模型…','down',()=>settings('live2d'));
       const gallery=item('catalog','预载模型库…','figures',openPack,{count:installed?.rows.length});
       const choices=[
         ...(installed?[{title:'预载模型',items:[gallery,...pack.quick().map(r=>item('pack.'+r.id,r.name,'agent',()=>useModel(r.id),{checked:r.id===active,title:r.config}))]}]:[]),
         {title:'本地 Live2D',items:records.map(r=>item('model.'+r.id,r.name,'agent',()=>useModel(r.id),{checked:r.id===active,title:r.file}))},
+        ...(installed?.lumi!=null?[{title:'本机模型',items:[item('style.lumi','Lumi (New)','agent',()=>setStyle('lumi'),{checked:ball.dataset.style==='lumi'})]}]:[]),
         {title:'内置外观',items:builtin.map(([id,name])=>item('style.'+id,name,'agent',()=>setStyle(id),{checked:ball.dataset.style===id}))}
       ];
-      const current=currentPack?.name||records.find(r=>r.id===active)?.name||builtin.find(([id])=>id===ball.dataset.style)?.[1]||'工程精灵';
+      const current=currentPack?.name||records.find(r=>r.id===active)?.name||builtin.find(([id])=>id===ball.dataset.style)?.[1]||(ball.dataset.style==='lumi'?'Lumi (New)':'灵核');
       const groups=[
         {title:'AI 精灵 · '+current,glyph:'agent',items:[
           item('open',SF.orb.visible()?'收起对话':'打开完整对话','agent',toggle),

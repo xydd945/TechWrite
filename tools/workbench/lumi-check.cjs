@@ -10,6 +10,8 @@ module.exports=async function({page,ev,shot,wait,native=false}){
   const screen=()=>ball.screenshot({timeout:4000});
   try{
     await page.mouse.move(12,12);
+    await ball.locator('iframe.ready').waitFor({timeout:15000});
+    await right();await menu('switch').click();await menu('style.lumi').click();
     await canvas.waitFor();
     assert.equal(await canvas.getAttribute('data-renderer'),'webgl');
     const r=await ball.boundingBox();
@@ -33,7 +35,7 @@ module.exports=async function({page,ev,shot,wait,native=false}){
     await page.locator('#agent-input').fill('Lumi · Atlas');
     await ev('SF.orb.state("stream")');await shot('lumi-conversation');
     await ev('SF.orb.state("idle");SF.orb.close()');
-    await right();await menu('switch').click();await menu('style.character').click();
+    await right();await menu('switch').click();await menu('style.core').click();
     assert.equal(await canvas.count(),0);
     await right();await menu('switch').click();await menu('style.lumi').click();
     await canvas.waitFor();

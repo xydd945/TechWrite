@@ -76,9 +76,9 @@ module.exports=async function({page,ev,shot,wait}){
     assert(await ev('SF.dock.isPanelOpen("lab-schematic")'));
     const ball=page.locator('#assistant-ball');
     const box=await ball.boundingBox();
-    const hasLumi=await ev('SF.avatarPack.hasLumi()');
-    assert.equal(await ball.getAttribute('data-style'),hasLumi?'lumi':'character');
-    assert.equal(box.width,hasLumi?180:120);assert.equal(box.height,hasLumi?240:300);
+    const hasPack=await ev('!!SF.avatarPack.saved().selected');
+    assert.equal(await ball.getAttribute('data-style'),hasPack?'live2d':'core');
+    assert.equal(box.width,hasPack?180:46);assert.equal(box.height,hasPack?240:46);
     const hit=(x,y)=>page.evaluate(([x,y])=>!!document.elementFromPoint(x,y)?.closest('#assistant-ball'),[x,y]);
     assert(!await hit(box.x+3,box.y+6));
     assert(!await hit(box.x+6,box.y+200));
@@ -124,7 +124,7 @@ module.exports=async function({page,ev,shot,wait}){
         const transfer=new DataTransfer();
         if(kind==='file')transfer.items.add(new File([text],'Selected.sv',{type:'text/plain'}));
         else transfer.setData(kind,text);
-        ball.querySelector(ball.dataset.style==='lumi'?'.lumi-hit path':'.companion-ink path').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+        (ball.querySelector('.dw-live-hit path')||ball).dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
       }
     });
     await wait(230);
@@ -142,11 +142,11 @@ module.exports=async function({page,ev,shot,wait}){
     assert.equal(await ball.getAttribute('data-style'),'core');
     assert.equal((await ball.boundingBox()).width,46);
     await ev('SF.orb.settings()');
-    await page.locator('dialog[open] [aria-label=外观]').selectOption('character');
+    await page.locator('dialog[open] [aria-label=外观]').selectOption('core');
     await page.locator('dialog[open] [aria-label=动效强度]').selectOption('0');
     await page.locator('dialog[open] .wb-accent').click();
-    assert.equal(await ball.getAttribute('data-style'),'character');
-    assert.equal(await ev('testBall.querySelector(".companion-body").getAnimations().length'),0);
+    assert.equal(await ball.getAttribute('data-style'),'core');
+    assert.equal(await ev('testBall.querySelector(".orb-core").getAnimations().length'),0);
     await ev('window.logJobs=[{id:"X1",owner:SF.appActions.getWorkspaceRoot(),target:"sim"},{id:"X2",owner:SF.appActions.getWorkspaceRoot(),target:"lint"}]');
     await ev('SF.runLog.write(logJobs[0],"stdout","ready");SF.runLog.write(logJobs[1],"stderr","error");SF.runLog.write(logJobs[0],"stdout","done");');
     const ordered=await ev('let testLog=document.createElement("div");SF.runLog.render(testLog,SF.appActions.getWorkspaceRoot(),true);Array.from(testLog.querySelectorAll(".run-chunk"),c=>[c.dataset.task,c.dataset.source,c.lastChild.textContent])');

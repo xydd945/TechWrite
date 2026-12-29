@@ -3,7 +3,8 @@
 .orb-root .assistant-ball,.orb-root .orb-dialog{pointer-events:auto}
 .assistant-ball{position:absolute;display:grid;place-items:center;background:radial-gradient(circle at 36% 27%,#dffff792,transparent 26%),linear-gradient(145deg,#208877eb,#10424fed 65%,#122438);border:1px solid #61ecd5b0;border-radius:50%;box-shadow:inset 0 0 11px #4affe34a,0 0 0 4px #41dcc30e,0 5px 19px #041a2455;touch-action:none;opacity:var(--orb-alpha);padding:0;cursor:pointer;transition:opacity .22s,transform .18s}
 .assistant-ball:not([data-motion="0"]) .orb-core{animation:orb-float 3.7s ease-in-out infinite}
-.assistant-ball:hover{transform:scale(1.08);opacity:1}
+.assistant-ball:hover{opacity:1}
+.assistant-ball[data-style=core]:hover{box-shadow:inset 0 0 16px #4affe380,0 0 0 6px #41dcc318,0 6px 20px #041a2455}
 .assistant-ball.quiet:not(:hover){opacity:calc(.48 * var(--orb-alpha))}
 .orb-core,.orb-ring,.orb-dot,.assistant-ball img{pointer-events:none;position:absolute}
 .orb-core{display:grid;place-items:center;inset:12%;background:radial-gradient(circle at 55% 50%,#98ffe7a3 1%,transparent 61%);border-radius:50%}
@@ -17,14 +18,10 @@
 .assistant-ball[data-state=error]{--core-color:#ff7987;box-shadow:0 0 14px #f75c7970}
 .assistant-ball[data-state=complete]{box-shadow:0 0 18px #5af8d550}
 .assistant-ball:is(.unread,[data-state=waiting],[data-state=error]) .orb-dot{width:9px;height:9px;top:0;right:0;background:var(--core-color);border-radius:50%;border:1px solid var(--paper)}
-.assistant-ball[data-style=spirit] .orb-core i,.assistant-ball[data-style=spirit] .orb-core b{transform:none;height:27%;left:32%;width:10%}
-.assistant-ball[data-style=spirit] .orb-core b{left:59%}
-.assistant-ball[data-style=spirit] i:after,.assistant-ball[data-style=custom] .orb-core,.assistant-ball[data-style=minimal] .orb-ring{display:none}
-.assistant-ball[data-style=minimal]{background:var(--accent);box-shadow:none}
-.assistant-ball[data-style=pixel],.assistant-ball[data-style=pixel] .orb-ring{border-radius:5px;box-shadow:2px 2px #072132}
+.assistant-ball[data-style=custom] .orb-core{display:none}
 .assistant-ball img{object-fit:contain;width:100%;height:100%;border-radius:50%}
 .assistant-ball[data-motion="2"] .orb-core{animation-duration:1.6s}
-.orb-dialog{position:absolute;display:flex;flex-direction:column;min-width:0;min-height:0;border-radius:15px;background:var(--paper);border:1px solid var(--line);box-shadow:0 20px 64px #0004,0 2px 8px #0002;overflow:hidden;transform-origin:bottom right;animation:orb-in .18s ease-out}
+.orb-dialog{box-sizing:border-box;position:absolute;display:flex;flex-direction:column;min-width:0;min-height:0;border-radius:15px;background:var(--paper);border:1px solid var(--line);box-shadow:0 20px 64px #0004,0 2px 8px #0002;overflow:hidden;transform-origin:bottom right;animation:orb-in .18s ease-out}
 .orb-bar{display:flex;align-items:center;height:36px;gap:5px;padding:0 10px 0 16px;color:var(--ink);font-size:12px;background:var(--paper-2);border-bottom:1px solid var(--line);touch-action:none;cursor:move;flex:none}
 .orb-status{font-size:11px;color:var(--accent);flex:1}
 .orb-bar button{display:grid;place-items:center;background:none;color:var(--ink-soft);border:0;cursor:pointer;min-width:24px;height:26px;border-radius:5px}
@@ -36,7 +33,20 @@
 .orb-dialog.quick .agent-empty{display:none!important}
 .orb-dialog.quick .agent-log:has(.agent-empty):before{content:"就当前选区提问";display:block;font-size:15px;font-weight:600;padding:8px 0;color:var(--ink)}
 .orb-dialog.quick .agent-log:has(.agent-empty):after{content:"可在下方预览引用，确认后再发送。";font-size:12px;color:var(--ink-soft)}
-.orb-resize{position:absolute;bottom:0;right:0;width:16px;height:16px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 47%,var(--ink-soft) 50%,transparent 56%)}
+.orb-resize{position:absolute;inset:0;z-index:30;pointer-events:none}
+.orb-dialog.full .orb-resize{display:none}
+.orb-handle{position:absolute;pointer-events:auto;touch-action:none;user-select:none}
+.orb-handle:is([data-edge=n],[data-edge=s]){left:15px;right:15px;height:7px}
+.orb-handle:is([data-edge=w],[data-edge=e]){top:15px;bottom:15px;width:7px}
+.orb-handle:is([data-edge^=n]){top:0}
+.orb-handle:is([data-edge^=s]){bottom:0}
+.orb-handle:is([data-edge$=e]){right:0}
+.orb-handle:is([data-edge$=w]){left:0}
+.orb-handle:is([data-edge=ne],[data-edge=se],[data-edge=nw],[data-edge=sw]){width:16px;height:16px}
+.orb-handle[data-edge=se]{background:linear-gradient(135deg,transparent 34%,var(--ink-faint) 37%,transparent 44%,transparent 52%,var(--ink-faint) 55%,transparent 62%)}
+.orb-handle:hover{background-color:color-mix(in srgb,var(--accent) 32%,transparent)}
+.orb-dialog .agent-head{min-width:0}
+.orb-dialog>#agent-panel{overflow:auto;min-width:0!important;overscroll-behavior:contain;scrollbar-width:thin}
 .orb-native,.orb-window{position:absolute;inset:0}
 .orb-window .orb-dialog{border-radius:0;animation:none}
 .orb-window .orb-resize{display:none}
