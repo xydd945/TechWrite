@@ -7,6 +7,7 @@
   const preferences='studio.presets.v1',pref=read(preferences,{});
   const defaults={content:'Alt+1',hdl:'Alt+2',wave:'Alt+3',joint:'Alt+4',regress:'Alt+5'};
   let current='',last=null,scope='',state={},loaded=false,applying=false,menu=null,opener=null,request=0;
+  let workspace='',inherited=null;
   const groups=model.groups,autokey=()=> 'studio.geometry.v1.'+JSON.stringify([project(),SF.remoteWorkspace?.primary()?.identity||'',SF.remoteWorkspace?.primary()?.root||'']);
   const config=()=>save(preferences,pref);
   const catalog=()=>[...model.presets,...(pref.mine||[]).filter(p=>!p.scope||p.scope===scope)];
@@ -24,6 +25,11 @@
   const snapshot=()=>d.capturePreset();
   function persist(layout=snapshot()){
     if(!loaded||!scope||!current||!layout||applying||current==='focus')return;
+    // Navigating a virtual file root is not a layout edit. A pending
+    // Dockview save must not overwrite that directory's personal layout.
+    if(inherited&&inherited.id===current&&
+      (!lookup(current)||inherited.shape===JSON.stringify(layout)))return;
+    inherited=null;
     state.layouts[current]=layout;state.current=current;save(scope,state);
   }
   function validate(value,strict=false){
@@ -72,11 +78,26 @@
   function start(force=false){
     if(!d.isActive())return false;
     const next=autokey();if(loaded&&next===scope&&!force)return;
+    workspace=project();inherited=null;
     scope=next;last=null;current='';loaded=false;
     state=read(scope,{})||{};state.layouts||={};
     migrate();loaded=true;
     const target=[state.default,pref.default,state.current,'content'].find(id=>lookup(id)&&id!=='focus');
     return apply(target,{initial:true});
+  }
+  // SSH mounts, reconnects and switching roots inside a mixed file tree
+  // keep the same workbench and terminal sessions. Change the save target
+  // without restoring defaults, moving panels or resetting the undo stack.
+  function locationChanged(){
+    if(!loaded||workspace!==project())return ready();
+    const next=autokey();
+    if(scope===next)return;
+    const layout=snapshot();
+    persist(layout);
+    scope=next;
+    state=read(scope,{})||{};state.layouts||={};
+    inherited={id:current,shape:JSON.stringify(layout)};
+    if(last&&!lookup(last.id))last=null;
   }
   function apply(id,opts={}){
     const alias={proof:'pdf',hardwareDev:'hardware',writing:'write',read:'pdf',debug:'joint',verify:'hdl',trace:'wave',panels:'studio',drawing:'hardware',coding:'code'};
@@ -101,7 +122,8 @@
       applying=true;
       current=id;
       if(!d.arrangePreset(layout))throw Error('当前布局正忙，请结束拖动后重试');
-      if(!opts.initial&&!opts.undo)last={id:old,layout:previous};
+      inherited=null;
+      if(!opts.initial&&!opts.undo)last=lookup(old)?{id:old,layout:previous}:null;
       if(id==='write'&&SF.appActions.documentTabs().some(t=>t.kind==='md'&&t.path===SF.appActions.activeDocument()))SF.appActions.setView('split');
       if(!opts.initial&&id!=='focus'){
         pref.recent=[id,...(pref.recent||[]).filter(x=>x!==id)].slice(0,5);
@@ -305,7 +327,7 @@
   }
   document.addEventListener('DOMContentLoaded',ready);
   document.addEventListener('sf:workspace-changed',ready);
-  document.addEventListener('sf:workspace-location',ready);
+  document.addEventListener('sf:workspace-location',locationChanged);
   SF.layoutStudio={apply,undo,reset,start,commands,panels,popup,close,current:()=>current,persist,
     saveGeometry(layout){if(loaded&&!applying&&autokey()===scope)persist(model.capture(layout))},
     settings:()=>({current,scope,remembered:Object.keys(state.layouts||{})})};
