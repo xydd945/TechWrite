@@ -75,10 +75,19 @@
           </div>
           <div class="options">
             <label><input type="checkbox" id="desktop">创建桌面快捷方式</label>
+            <label title="下次启动恢复默认偏好，保留工程和个人数据"><input type="checkbox" id="reset-prefs" autocomplete="off">清除用户配置</label>
             <button type="button" class="link" id="uninstall" hidden>卸载现有版本</button>
           </div>
           <button type="submit" class="primary" id="start"><span>开始安装</span><svg aria-hidden="true"><use id="start-icon" href="#arrow"/></svg></button>
         </form>
+        <div id="reset-review" hidden role="group" aria-labelledby="path-title" aria-describedby="reset-detail">
+          <p id="reset-detail">安装成功后，下次启动时将重置当前用户的主题、布局、编辑器偏好和精灵外观。</p>
+          <p>保留工程、文稿、草稿、账号凭据、个人模型和已保存的布局预设。</p>
+          <div class="actions">
+            <button type="button" id="reset-cancel">返回</button>
+            <button type="button" class="primary" id="reset-accept">确认清除并安装</button>
+          </div>
+        </div>
         <ol aria-label="安装步骤">
           <li aria-current="step">安装位置</li><li>安装进度</li><li>安装完成</li>
         </ol>
@@ -114,6 +123,7 @@
         <h1 id="done-title" tabindex="-1">安装完成</h1>
         <p id="summary">DigWriter 已准备就绪</p>
         <p id="destination"></p>
+        <p id="reset-result" role="status" hidden></p>
         <div class="actions">
           <button id="finish">完成</button>
           <button class="primary" id="launch">启动 DigWriter<svg aria-hidden="true"><use href="#arrow"/></svg></button>

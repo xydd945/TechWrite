@@ -27,6 +27,7 @@ try{
  if(files['Blocks.md'])names.push('Blocks.md','Boundary.md','LongBlock.md','Prose.md');
  if(many)for(let i=0;i<10000;i++)names.push('test_'+String(i).padStart(5,'0')+'.sv');
  window.__TAURI__={core:{invoke:async (c,args)=>{
+ if(c==='acknowledge_setup_preferences'){window.__setupAck=args.token;return null;}
  if(c==='assistant_pack_read'&&pack)return (await fetch('/pack-data',{method:'POST',body:JSON.stringify(args.parts)})).arrayBuffer();
  if(c==='read_text_file'&&(files['design.md']||files['Blocks.md'])&&/\.json$/i.test(args?.path||'')){
    return sidecars.get(args.path)??(args.missingOk?null:'{}');
@@ -45,6 +46,9 @@ try{
  const wait=(n=430)=>page.waitForTimeout(n),ev=s=>page.evaluate(s),shot=async n=>{await wait();await page.screenshot({path:'.tmp-workbench/results/dual-ui/'+n+'.png'})};
  await page.goto('http://localhost/index.html');await page.waitForFunction('!!window.SF?.dock?.isActive()',{},{timeout:10000});await wait(700);
 
+if(process.argv.includes('--preferences-startup')){
+ await require('./preferences-startup.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
+}
 if(process.argv.includes('--markdown-only')){
  await require('./markdown-only.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
 }

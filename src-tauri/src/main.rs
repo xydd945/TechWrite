@@ -34,6 +34,8 @@ mod process_group;
 mod local_term;
 mod term_flow;
 mod profile;
+#[cfg(windows)]
+pub mod setup_preferences;
 mod refs;
 mod remote;
 mod slang;
@@ -2563,6 +2565,22 @@ fn configure_desktop_window(win: &tauri::WebviewWindow) {
     }
 }
 
+// A renderer can only acknowledge an existing one-shot request. It cannot
+// create a reset, select another product or supply a file path.
+#[tauri::command]
+fn acknowledge_setup_preferences(window: tauri::WebviewWindow, token: String) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("不是主窗口".into());
+    }
+    let _id = uuid::Uuid::parse_str(&token).map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    {
+        let data = window.app_handle().path().app_local_data_dir().map_err(|e| e.to_string())?;
+        setup_preferences::acknowledge(&data, _id).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn main() {
     /* 命令行维护入口（不启动 GUI）：
        `dig-writer.exe --ensure-ssh-x11` 写入托管块，`--remove-ssh-x11` 摘掉。
@@ -2706,8 +2724,35 @@ fn main() {
                 .background_color(tauri::window::Color(24, 24, 24, 255))
                 .on_new_window(move |url, features| panel_windows::open(&app_for_panels,url,features))
                 .data_directory(dir.clone())
-                .disable_drag_drop_handler()
-                .build();
+                .disable_drag_drop_handler();
+                // Do not consume a request in a remote, isolated test or
+                // temporary fallback profile. Only target the regular WebView.
+                #[cfg(windows)]
+                let window = {
+                    let product = &app.config().identifier;
+                    let primary = app.path().app_local_data_dir().ok()
+                        .filter(|data| data.join("webview-data") == *dir);
+                    let token = if !separate
+                        && std::env::var_os("DW_UI_TEST_PROFILE").is_none()
+                        && std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none()
+                        && matches!(product.as_str(), setup_preferences::DESKTOP | setup_preferences::WAVE)
+                    {
+                        primary.and_then(|data| setup_preferences::pending(&data).unwrap_or_else(|e| {
+                            log_line(&format!("preferences request: {e}"));
+                            None
+                        }))
+                    } else {
+                        None
+                    };
+                    if let Some(id) = token {
+                        window.initialization_script(format!(
+                            "if(self===top)window.__DW_SETUP_PREFERENCES='{id}';"
+                        ))
+                    } else {
+                        window
+                    }
+                };
+                let window = window.build();
                 match window {
                     Ok(win) => {
                         let handle = app.handle().clone();
@@ -2771,6 +2816,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             engine_assets::read_input,
+            acknowledge_setup_preferences,
             workspace_root,
             workspace_index::workspace_snapshot,
             document_io::read_graph_file,

@@ -3,6 +3,8 @@
 mod destination;
 mod elevation;
 mod engine;
+#[path = "../../../src/setup_preferences.rs"]
+pub mod setup_preferences;
 #[cfg(all(test, digwriter_smoke))]
 mod smoke;
 mod surface;
@@ -37,7 +39,34 @@ enum Message {
     Started,
     Action(Value),
     Progress(u16),
-    Result(PathBuf, Result<(), String>),
+    Result(PathBuf, Result<(), String>, Option<bool>),
+}
+
+// Keep the request in the original user's process. The elevated worker,
+// silent installer and display-only previews must not change preferences.
+fn after_install(
+    result: &Result<(), String>,
+    requested: bool,
+    schedule: impl FnOnce(&str) -> bool,
+) -> Option<bool> {
+    if !requested || result.is_err() {
+        return None;
+    }
+    let product = if cfg!(feature = "wave-preview") {
+        setup_preferences::WAVE
+    } else {
+        setup_preferences::DESKTOP
+    };
+    Some(schedule(product))
+}
+
+#[test]
+fn preferences_only_after_explicit_success() {
+    assert_eq!(after_install(&Ok(()), false, |_| unreachable!()), None);
+    assert_eq!(after_install(&Err("cancelled".into()), true, |_| unreachable!()), None);
+    let id = if cfg!(feature = "wave-preview") { "com.digwriter.wavepreview" } else { "com.digwriter.desk" };
+    assert_eq!(after_install(&Ok(()), true, |p| p == id), Some(true));
+    assert_eq!(after_install(&Ok(()), true, |_| false), Some(false));
 }
 
 fn emit(view: &WebView, event: Value) {
@@ -174,6 +203,8 @@ fn run() -> Result<i32, Box<dyn std::error::Error>> {
                     busy = true;
                     let dest = PathBuf::from(path);
                     let desktop = arg["desktop"] == true;
+                    let reset = !SMOKE && arg["resetPrefs"] == true;
+                    let local = local.clone();
                     let options = options.clone();
                     let owner = window.hwnd();
                     let proxy = proxy.clone();
@@ -183,7 +214,8 @@ fn run() -> Result<i32, Box<dyn std::error::Error>> {
                         }, |n| {
                             let _ = proxy.send_event(Message::Progress(n));
                         });
-                        let _ = proxy.send_event(Message::Result(dest, result));
+                        let queued = after_install(&result, reset, |p| setup_preferences::schedule(&local, p).is_ok());
+                        let _ = proxy.send_event(Message::Result(dest, result, queued));
                     });
                 }
                 "uninstall" if !PREVIEW && !busy && completed.is_none() => {
@@ -212,11 +244,11 @@ fn run() -> Result<i32, Box<dyn std::error::Error>> {
             Event::UserEvent(Message::Progress(n)) => {
                 emit(&view, json!({"type":"progress","percent":f64::from(n) / 10.0}));
             }
-            Event::UserEvent(Message::Result(path, result)) => {
+            Event::UserEvent(Message::Result(path, result, queued)) => {
                 busy = false;
                 match result {
                     Ok(()) => {
-                        emit(&view, json!({"type":"done","path":path}));
+                        emit(&view, json!({"type":"done","path":path,"resetQueued":queued}));
                         completed = Some(path);
                     }
                     Err(message) => emit(&view, json!({"type":"error","message":message})),

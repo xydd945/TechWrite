@@ -101,8 +101,14 @@
     if ($('stage').textContent !== stage) $('stage').textContent = stage;
   }
 
-  async function complete(path) {
+  async function complete(path, resetQueued) {
     await transition;
+    const status = $('reset-result');
+    status.hidden = typeof resetQueued !== 'boolean';
+    if (!status.hidden) {
+      status.classList.toggle('failed', !resetQueued);
+      status.textContent = resetQueued ? '下次启动将恢复默认偏好' : '未能安排重置，原配置已保留';
+    }
     update(100);
     $('destination').textContent = $('destination').title = path;
     if (!reduced.matches) await delay(430);
@@ -187,6 +193,7 @@
     $('version').textContent = 'v' + info.version + (preview && host ? ' · 预览' : '');
     $('path').value = info.path;
     $('desktop').checked = info.desktop;
+    $('reset-prefs').checked = false;
     $('uninstall').hidden = !info.installed;
     label = '开始安装';
     if (preview) {
@@ -213,7 +220,7 @@
       case 'path': setPath(event.path); break;
       case 'started': startProgress(); break;
       case 'progress': update(event.percent); break;
-      case 'done': complete(event.path); break;
+      case 'done': complete(event.path, event.resetQueued); break;
       case 'error': failed(event.message); break;
       case 'notice':
         document.body.classList.remove('leaving');
@@ -234,9 +241,32 @@
 
   $('path').oninput = () => { notify(''); refreshAccess(); };
   $('reset-dir').onclick = () => setPath(config.installedPath || config.personalDir);
+  const pathTitle = $('path-title').textContent;
+  function reviewReset(show) {
+    $('path-title').textContent = show ? '确认清除用户配置？' : pathTitle;
+    $('location').hidden = show;
+    $('reset-review').hidden = !show;
+    if (show) {
+      $('reset-accept').textContent = preview ? '预览安装（不清除）' :
+        (needsConsent ? '确认清除并授权安装' : '确认清除并安装');
+      $('reset-cancel').focus();
+    }
+  }
+  $('reset-cancel').onclick = () => {
+    reviewReset(false);
+    $('reset-prefs').checked = false;
+    $('reset-prefs').focus();
+  };
+  $('reset-accept').onclick = () => {
+    if (busy || current !== 0 || $('reset-review').hidden) return;
+    reviewReset(false);
+    submit(true);
+  };
   $('location').onsubmit = event => {
     event.preventDefault();
-    if (busy || current !== 0) return;
+    if (!busy && current === 0 && !$('location').hidden) submit(false);
+  };
+  function submit(confirmed) {
     completeRoot();
     const path = clean($('path').value);
     if (!/^[a-z]:\\[^<>:"|?*\x00-\x1f]+$/i.test(path) ||
@@ -253,6 +283,8 @@
       notify('请恢复原目录重装。更换位置前请先卸载现有版本。');
       return;
     }
+    const reset = $('reset-prefs').checked;
+    if (reset && !confirmed) return reviewReset(true);
     busy = true;
     if (preview) {
       $('close').disabled = true;
@@ -260,9 +292,9 @@
       previewInstall(path);
     } else {
       setPending(true);
-      send('install', {path, desktop: $('desktop').checked});
+      send('install', {path, desktop: $('desktop').checked, ...(reset ? {resetPrefs: true} : {})});
     }
-  };
+  }
 
   $('browse').onclick = () => {
     if (host) send('browse', {path: $('path').value});
@@ -294,7 +326,7 @@
     if (e.button === 0 && !e.target.closest('button')) send('drag');
   };
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !busy) $('close').click();
+    if (e.key === 'Escape' && !busy) ($('reset-review').hidden ? $('close') : $('reset-cancel')).click();
   });
   document.addEventListener('contextmenu', e => {
     if (e.target !== $('path')) e.preventDefault();
