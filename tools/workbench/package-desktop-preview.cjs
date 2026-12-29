@@ -44,6 +44,7 @@ async function make(label){
     'ui/css/layout-studio.css','ui/css/tasks.css','ui/css/wave-analytics.css','ui/vendor/editor/source.js',
     'ui/js/mermaid.js','ui/js/diagram-zoom.js','ui/css/diagram-zoom.css',
     'ui/js/dock.js','ui/js/assistant-gallery.js','ui/js/setup-preferences.js','src-tauri/src/setup_preferences.rs',
+    'ui/js/assistant-model.js','ui/js/assistant-catalog.js','ui/js/assistant-preview.js','ui/css/assistant-preview.css',
     'src-tauri/src/wave_service.rs','src-tauri/src/wave_service/spectrum.rs',
     'wave-core/src/spectrum.rs','wave-core/src/spectrum/plot.rs');
   for(const file of [...extra,'ui/js/assistant-menu.js','ui/js/assistant-pack.js','ui/js/layout-studio.js','ui/index.html','ui/js/assistant-live2d.js','ui/js/assistant-orb.js','ui/js/assistant-bounds.js',

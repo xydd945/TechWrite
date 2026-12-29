@@ -19,7 +19,7 @@ module.exports=async({page,ev,shot})=>{
     const files=rows.map(r=>({webkitRelativePath:r.path}));
     return (await SF.assistantModel.scan(files)).roots;
   },all);
-  assert.deepEqual(scanned,all);
+  assert.deepEqual(scanned,all.filter(r=>!r.path.endsWith('.settings.json')));
   const open=async()=>{
     await ball.click({button:'right'});
     await page.locator('[data-ctx-id="assistant.catalog"]').click();
@@ -40,7 +40,7 @@ module.exports=async({page,ev,shot})=>{
     await library.getByText('批量导入…',{exact:true}).click();
     await batch.locator('input[type=file][accept=".zip"]').setInputFiles(input);
     await batch.locator('.avatar-pick').first().waitFor();
-    assert.equal(await batch.locator('.avatar-pick').count(),5);
+    assert.equal(await batch.locator('.avatar-pick').count(),6);
     assert((await batch.innerText()).includes('1 份 Cubism 3'));
     await batch.getByText('全不选',{exact:true}).click();
     assert(await batch.locator('.wb-accent').isDisabled());
@@ -62,12 +62,12 @@ module.exports=async({page,ev,shot})=>{
     await library.locator('.avatar-index-details').first().waitFor();
     await search.fill('');
     await version.selectOption('3');assert.equal(await rows.count(),40);
-    assert.equal(await rows.getByText('仅索引',{exact:true}).count(),40);
+    assert.equal(await rows.getByText('未匹配',{exact:true}).count(),40);
     await version.selectOption('all');
     await shot('avatar-directory');
     await rows.first().locator('summary').click();await shot('avatar-configurations');
-    await run('新增 3 · 已存在 1 · 失败 1');
-    await run('新增 0 · 已存在 4 · 失败 1');
+    await run('新增 3 · 已存在 1 · 失败 2');
+    await run('新增 0 · 已存在 4 · 失败 2');
     const result=await ev('SF.assistantModel.list()');
     assert.equal(result.active,null);
     assert.equal(result.items.length,3);

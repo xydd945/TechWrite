@@ -60,27 +60,29 @@ module.exports=async function({page,ev,shot,wait,native=false}){
     zip.file('Avatar/untrusted.js','throw Error("unexpected JS from archive")');
     return {name:'local.zip',mimeType:'application/zip',buffer:await zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'})};
   }
-  const ball=page.locator('#assistant-ball'),dlg=page.locator('dialog[open][aria-label="助手外观和快捷键"]');
+  const ball=page.locator('#assistant-ball'),dlg=page.locator('dialog[open].with-model');
   const choose=async()=>{
     await ev('SF.orb.settings()');
     await dlg.locator('[aria-label="外观"]').selectOption('live2d');
   };
-  const up=dlg.locator('[aria-label="模型 ZIP"]'),save=dlg.locator('.wb-accent'),error=dlg.locator('[role=alert]');
+  const up=dlg.locator('[aria-label="模型 ZIP"]'),save=dlg.locator('footer .wb-accent'),error=dlg.locator('.av-local-alert');
   try{
     await ball.click({button:'right'});
     await page.getByText('导入 Live2D 模型…',{exact:true}).first().click();
     await dlg.waitFor();
-    assert.equal(await dlg.locator('[aria-label="外观"]').inputValue(),'live2d');
+    assert.equal(await dlg.getAttribute('aria-label'),'导入 Live2D 模型');
     await shot('studio-live-import');
     await up.setInputFiles(await pack('https://invalid.example/test.moc'));
-    await save.click();await error.waitFor({state:'visible'});
-    assert.match(await error.innerText(),/相对路径/);assert.equal(req.length,0);
+    await error.waitFor({state:'visible'});
+    assert(await save.isDisabled());assert.match(await error.innerText(),/相对路径/);assert.equal(req.length,0);
     await up.setInputFiles(await pack());
-    await save.click();
+    const download=dlg.getByRole('button',{name:'下载兼容组件并预览'});
+    await download.waitFor();assert.equal(req.length,0,'preview went online before consent');
+    await download.click();
     await error.filter({hasText:'校验失败'}).waitFor();
     assert.equal(await ball.getAttribute('data-style'),'core');
     assert.equal(await ev('SF.assistantModel.readBundle()'),undefined);
-    bad=false;await save.click();
+    bad=false;await download.click();await dlg.locator('.av-stage iframe.ready').waitFor();await save.click();
     await page.waitForFunction(()=>document.querySelector('#assistant-ball[data-style=live2d]')||document.querySelector('dialog[open] [role=alert]:not([hidden])'),null,{timeout:18500});
     if(await error.isVisible())throw Error(await error.innerText());
     const frame=await (await ball.locator('iframe').elementHandle()).contentFrame();
@@ -181,8 +183,8 @@ module.exports=async function({page,ev,shot,wait,native=false}){
     await ev('SF.assistantModel.readBundle().then(({model,code})=>{window.legacyAvatar={model,code}})');
     await choose();
     await up.setInputFiles(await pack('../bad.moc'));
-    await save.click();await error.waitFor({state:'visible'});
-    assert.match(await error.innerText(),/上级目录/);
+    await error.waitFor({state:'visible'});
+    assert(await save.isDisabled());assert.match(await error.innerText(),/上级目录/);
     assert.equal(await ball.getAttribute('data-style'),'live2d');
     page.once('dialog',d=>d.accept());
     await dlg.getByText('清除本地模型和运行库',{exact:true}).click();

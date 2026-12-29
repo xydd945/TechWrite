@@ -22,7 +22,11 @@
     async function texture(id){
       const image=new Image(),url=URL.createObjectURL(new Blob([resources.get(id)]));
       try{
-        image.src=url;await image.decode();
+        image.src=url;
+        const name=typeof id==='string'?id:'第 '+(model.textures.indexOf(id)+1)+' 张';
+        try{await image.decode()}catch{throw Error('贴图无法解码 · '+name)}
+        const limit=gl.getParameter(gl.MAX_TEXTURE_SIZE);
+        if(image.width>limit||image.height>limit)throw Error('贴图尺寸超出设备上限 '+limit+' px · '+name);
         const tex=gl.createTexture();
         gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,1);
@@ -83,6 +87,14 @@
         rig.setParamFloat(p.key,i?0:1);
         rig.setPartsOpacity(p.index,i?0:1);
       });
+      if(Array.isArray(model.initParams))for(const item of model.initParams){
+        if(typeof item?.id==='string'&&Number.isFinite(item.val))rig.setParamFloat(item.id,item.val);
+      }
+      if(Array.isArray(model.initParts))for(const item of model.initParts){
+        if(typeof item?.id!=='string'||!Number.isFinite(item.val))continue;
+        const index=rig.getPartsDataIndex(item.id);
+        if(index>=0)rig.setPartsOpacity(index,clamp(item.val,0,1));
+      }
       rig.saveParam();
       const queue=new MotionQueueManager(),motionCache=new Map();
       function play(clip){
@@ -98,7 +110,7 @@
       }
       let expression=null,expires=0;
       function express(item){
-        expression=optional(item?.id,m=>m.params||m.parameters);
+        expression=optional(item?.id,m=>Array.isArray(m.params||m.parameters)?m.params||m.parameters:null);
         expires=time+3;
       }
       function update(dt){
@@ -269,15 +281,27 @@
         const motion=clips.get(clip.id);
         if(motion)layer.play(motion);
       }
+      let expression=null,expires=0;
+      function express(item){
+        expression=optional(item?.id,json=>Array.isArray(json.Parameters)?json.Parameters:null);
+        expires=time+3;
+      }
       const draw=meshes(rig.drawables,core);
       return {
         w:info.CanvasWidth/ppu,h:info.CanvasHeight/ppu,sign:1,
         cx:(info.CanvasWidth*.5-info.CanvasOriginX)/ppu,
-        cy:(info.CanvasOriginY-info.CanvasHeight*.5)/ppu,draw,play,
+        cy:(info.CanvasOriginY-info.CanvasHeight*.5)/ppu,draw,play,express,
         update(dt){
           if(!layer.isPlaying)play(chosen);
           p.values.set(p.defaultValues);
           animator.updateAndEvaluate(dt);
+          if(expression&&time<expires)for(const item of expression){
+            const i=parameter.get(item?.Id);
+            if(i==null||!Number.isFinite(item.Value))continue;
+            const value=item.Blend==='Multiply'?p.values[i]*item.Value:
+              item.Blend==='Overwrite'?item.Value:p.values[i]+item.Value;
+            p.values[i]=clamp(value,p.minimumValues[i],p.maximumValues[i]);
+          }
           adjust('ParamAngleX',x*24);adjust('ParamAngleY',y*18-nod);adjust('ParamBodyAngleX',x*6);
           adjust('ParamEyeBallX',eyeX,.94);adjust('ParamEyeBallY',eyeY,.94);
           const blink=eyes();

@@ -26,15 +26,18 @@
         document.head.append(script);
       }));
     }
-    const archive=await window.JSZip.loadAsync(await file.arrayBuffer());
+    let archive;
+    try{archive=await window.JSZip.loadAsync(await file.arrayBuffer())}
+    catch{fail('无法读取 ZIP，请确认压缩包完整且未加密，或解压后选择模型目录')}
     return Object.values(archive.files).filter(e=>!e.dir).map(e=>({
-      path:e.unsafeOriginalName||e.name,
-      load(remaining){
+      path:e.unsafeOriginalName||e.name,size:e._data?.uncompressedSize,
+      load(remaining,signal){
         // Stop inflation if the actual output exceeds the budget, regardless
         // of the size declared in the central directory.
         return new Promise((resolve,reject)=>{
           const chunks=[],stream=e.internalStream('uint8array');
           stream.on('data',data=>{
+            if(signal?.aborted){stream.pause();reject(new DOMException('已取消加载','AbortError'));return}
             remaining-=data.byteLength;
             if(remaining<0){stream.pause();reject(Error('解压后的模型资源超过限制'));return}
             chunks.push(data);
@@ -43,77 +46,190 @@
       }
     }));
   }
-  async function scan(files){
+  function checkStop(signal){
+    if(signal?.aborted)throw new DOMException('已取消加载','AbortError');
+  }
+  const maxConfig=1024*1024;
+  const cleanCase=path=>path.normalize('NFC').toLowerCase();
+  const manifestName=/^(?:.*\.model3?|model3?(?:[_.\d].*)?|index\d*|\d+)\.json$/i;
+  const dataName=/\.(?:physics3?|pose3?|motion3|exp3?|userdata3|cdi3|vtube|vts|cfg)\.json$|^(?:physics3?|pose3?|package(?:-lock)?|tsconfig)\.json$/i;
+  const inputHint='请选择包含模型入口 JSON、.moc 或 .moc3 和贴图的完整目录或 ZIP';
+  async function readConfig(entry,signal){
+    checkStop(signal);
+    const file=await entry.load(maxConfig,signal);
+    if(file.size>maxConfig)fail('模型配置超过 1 MiB');
+    let data;
+    try{data=JSON.parse((await file.text()).replace(/^\uFEFF/,''))}
+    catch{fail('入口不是有效的 JSON，请检查编码和格式')}
+    checkStop(signal);
+    return data;
+  }
+  async function scan(files,{signal}={}){
+    checkStop(signal);
     const entries=files.length===1&&/\.zip$/i.test(files[0].name)?await unzip(files[0]):
-      Array.from(files,file=>({path:file.webkitRelativePath||file.name,load:()=>file}));
-    const index=new Map(),roots=[];
+      Array.from(files,file=>({path:file.webkitRelativePath||file.name,size:file.size,load:()=>file}));
+    const index=new Map(),folded=new Map(),roots=[],extra=[];
     for(const e of entries){
-      if(/(^|\/)(__MACOSX\/|\._)/.test(e.path))continue;
+      checkStop(signal);
+      if(/(^|[\\/])(__MACOSX[\\/]|\.git[\\/]|[.][_])/.test(e.path))continue;
       const path=localPath(e.path);
-      if(index.has(path))fail('模型中存在重名资源');
+      if(index.has(path))fail('模型中存在重名资源 · '+path);
       index.set(path,e);
+      const lower=cleanCase(path);
+      folded.set(lower,folded.has(lower)?null:path);
       const name=path.split('/').pop();
-      if(!/^(?:.*\.model3?|model(?:[_.\d].*)?|index\d*|.*\.settings|\d+)\.json$/i.test(name))continue;
-      if(/(^|\/)(?:expr?|motions?|expressions?|mtn)(\/|$)/i.test(path))continue;
-      roots.push({path,version:/\.model3\.json$/i.test(name)?3:2});
+      if(!/\.json$/i.test(name)||dataName.test(name)||
+        /(^|\/)(?:expr?|motions?|expressions?|mtn)(\/|$)/i.test(path))continue;
+      if(manifestName.test(name)){
+        let version=/\.model3\.json$/i.test(name)?3:2;
+        // model3.json may mean the third outfit of a Cubism 2 character.
+        if(/^model3\.json$/i.test(name)&&e.size!==undefined){
+          try{if((await readConfig(e,signal))?.FileReferences)version=3}catch{checkStop(signal)}
+        }
+        roots.push({path,version});
+      }else if(e.size!==undefined&&e.size<=maxConfig)extra.push(path);
     }
-    return {roots,read:root=>readModel(index,root)};
-  }
-  async function parse(files){
-    const pack=await scan(files);
-    if(pack.roots.length>1)fail('发现多个模型配置，请从「管理模型 → 批量导入」选择。');
-    if(!pack.roots.length)fail('未找到 Cubism 2 模型配置');
-    return pack.read(pack.roots[0].path);
-  }
-  async function readModel(index,root){
-    const dir=root.slice(0,root.lastIndexOf('/')+1);
-    const manifest=await index.get(root).load(1024*1024);
-    if(manifest.size>1024*1024)fail('模型配置文件过大');
-    const data=JSON.parse((await manifest.text()).replace(/^\uFEFF/,''));
-    if(data?.FileReferences?.Moc||data?.Version===3)fail('当前渲染器不支持 Cubism 3');
-    if(!data||!Array.isArray(data.textures)||!data.textures.length||!data.model)fail('模型缺少 .moc 或贴图清单');
-    const refs=new Set();
-    function ref(path,pattern){
-      const key=localPath(path);
-      if(!pattern.test(key)||!index.has(dir+key))fail('模型资源缺失或类型不匹配 · '+key);
-      refs.add(key);return key;
+    // A settings file may describe an editor window, not a model. Accept
+    // unusual entry names only when the JSON actually names a rig.
+    for(const path of extra){
+      checkStop(signal);
+      try{
+        const data=await readConfig(index.get(path),signal);
+        if(data?.FileReferences?.Moc||data?.model&&Array.isArray(data.textures))
+          roots.push({path,version:data.FileReferences?.Moc?3:2});
+      }catch(e){checkStop(signal)}
     }
-    // Forward only the widget's supported data fields. Ignore sound, URLs,
-    // plugins and any arbitrary program files accompanying the model.
-    const clean={model:ref(data.model,/\.moc$/i),textures:data.textures.map(s=>ref(s,/\.(png|jpe?g)$/i))};
-    for(const k of ['physics','pose'])if(data[k])clean[k]=ref(data[k],/\.json$/i);
-    for(const k of ['layout','init_param','init_parts_visible','hit_areas'])if(data[k])clean[k]=data[k];
-    if(data.expressions)clean.expressions=data.expressions.map(x=>({name:x.name,file:ref(x.file,/\.json$/i)}));
-    if(data.motions){
-      clean.motions=Object.create(null);
-      for(const [group,items] of Object.entries(data.motions)){
-        if(!/^[\p{L}\p{N}_ .-]+$/u.test(group)||Object.hasOwn(Object.prototype,group))continue;
-        clean.motions[group]=items.map(x=>{
-          const motion={file:ref(x.file,/\.mtn$/i)};
-          for(const k of ['fade_in','fade_out'])if(Number.isFinite(x[k]))motion[k]=x[k];
-          return motion;
-        });
+    checkStop(signal);
+    const resolve=path=>index.has(path)?path:folded.get(cleanCase(path));
+    return {roots,read:(root,options={})=>readModel(index,resolve,root,options.signal)};
+  }
+  async function parse(files,options){
+    const pack=await scan(files,options);
+    if(pack.roots.length>1)fail('发现多个模型配置，请在导入界面选择一份。');
+    if(!pack.roots.length)fail(inputHint);
+    return pack.read(pack.roots[0].path,options);
+  }
+  // Resolve *only* against the files in this selection. Never form a
+  // filesystem or network request. Some outfits share ../general/*.json.
+  function reference(dir,value){
+    if(typeof value!=='string'||!value||/^([\\]|\/\/)|[:?#\x00-\x1f]/.test(value))fail('模型引用必须使用相对路径');
+    const parts=dir?dir.split('/'):[];
+    const plain=value.replaceAll('\\','/');
+    for(const part of plain.split('/')){
+      if(!part||part==='.')continue;
+      if(part==='..'){
+        if(!parts.length)fail('模型不能引用所选目录以外的上级目录');
+        parts.pop();
+      }else parts.push(part);
+    }
+    return parts.join('/');
+  }
+  async function readModel(index,resolve,root,signal){
+    if(!index.has(root))fail('未找到所选模型配置 · '+root);
+    const dir=root.substring(0,root.lastIndexOf('/'));
+    const data=await readConfig(index.get(root),signal);
+    const modern=!!data?.FileReferences||(!data?.model&&(data?.Version===3||/\.model3\.json$/i.test(root)));
+    const src=modern?data?.FileReferences:data;
+    const version=modern?3:2;
+    const keyOf=(v2,v3)=>src?.[modern?v3:v2];
+    const warnings=[],missing=[],refs=new Map();
+    let matched=0;
+    function ref(value,pattern,label,required=false){
+      try{
+        if(!value)fail(required?'入口缺少必需字段':'配置中没有指定文件');
+        const path=reference(dir,value);
+        if(!pattern.test(path))fail('文件类型不匹配');
+        let exact=resolve(path);
+        if(exact===undefined&&label==='动作'&&!value.includes('..')){
+          // Several old exports label a TextAsset or montions directory
+          // "motions". Only try aliases local to this configuration.
+          const filename=path.split('/').pop(),base=dir?dir+'/':'';
+          const matches=['motion','motions','mtn','montions','TextAsset']
+            .map(alias=>resolve(base+alias+'/'+filename)).filter(x=>x!==undefined);
+          if(matches.length===1)exact=matches[0];
+        }
+        if(exact===null)fail('存在多个仅大小写不同的同名文件');
+        if(!exact)fail(typeof value==='string'&&value.includes('../')?'未找到共享文件，请选择包含上级目录的完整模型包':'缺少文件');
+        const key=value.replaceAll('\\','/').replace(/^\/|^\.\/+/, '');
+        if(exact!==path||value.startsWith('/')){
+          matched++;
+          warnings.push('已匹配 · '+value+' → '+exact);
+        }
+        refs.set(key,{entry:index.get(exact),required:required||!!refs.get(key)?.required,label});
+        return key;
+      }catch(err){
+        (required?missing:warnings).push(label+' · '+String(value||'配置未指定')+' · '+err.message);
+        return null;
       }
     }
-    let remaining=maxBytes;
+    const moc=ref(keyOf('model','Moc'),modern?/\.moc3$/i:/\.moc$/i,modern?'模型 .moc3':'模型 .moc',true);
+    const textures=keyOf('textures','Textures');
+    if(!Array.isArray(textures)||!textures.length)missing.push('贴图 · 配置没有列出任何贴图');
+    const clean={model:moc,textures:Array.isArray(textures)?textures.map(s=>ref(s,/\.(png|jpe?g)$/i,'贴图',true)):[]};
+    if(missing.length)fail('模型资源不完整\n'+missing.join('\n'));
+    for(const [key,modernKey] of [['physics','Physics'],['pose','Pose']]){
+      const file=keyOf(key,modernKey);
+      if(file)clean[key]=ref(file,/\.json$/i,key==='physics'?'物理':'姿态');
+    }
+    if(!modern)for(const k of ['layout','init_param','init_parts_visible','hit_areas'])if(src[k])clean[k]=src[k];
+    const expressions=keyOf('expressions','Expressions');
+    clean.expressions=[];
+    if(Array.isArray(expressions))for(const item of expressions){
+      const file=ref(modern?item?.File:item?.file,/\.json$/i,'表情');
+      if(file)clean.expressions.push({name:String((modern?item?.Name:item?.name)||file.split('/').pop()),file});
+    }
+    clean.motions=Object.create(null);
+    for(const [group,items] of Object.entries(keyOf('motions','Motions')||{})){
+      if(!Array.isArray(items)||Object.hasOwn(Object.prototype,group))continue;
+      const clips=[];
+      for(const item of items){
+        const file=ref(modern?item?.File:item?.file,modern?/\.motion3\.json$/i:/\.mtn$/i,'动作');
+        if(!file)continue;
+        const motion={file};
+        for(const k of ['fade_in','fade_out'])if(Number.isFinite(item[k]))motion[k]=item[k];
+        clips.push(motion);
+      }
+      if(clips.length)clean.motions[group]=clips;
+    }
     const assets=new Map();
-    for(const key of refs){
-      const file=await index.get(dir+key).load(remaining);
-      remaining-=file.size;
-      if(!file.size||remaining<0)fail('模型资源为空或合计超过 64 MiB');
-      if(key===clean.model){
-        const head=await file.slice(0,3).text();
-        if(head!=='moc')fail('无效的 Cubism 2 .moc 文件');
+    let remaining=maxBytes;
+    for(const [key,{entry,required,label}] of refs){
+      checkStop(signal);
+      try{
+        const file=await entry.load(remaining,signal);
+        if(!file.size)fail('文件为空');
+        if(file.size>remaining)fail('模型资源合计超过 64 MiB');
+        remaining-=file.size;
+        if(key===moc){
+          const magic=await file.slice(0,modern?4:3).text();
+          if(magic!==(modern?'MOC3':'moc'))fail('无效的 '+(modern?'.moc3':'.moc')+' 文件，请导出运行用模型');
+        }
+        const type=/\.png$/i.test(key)?'image/png':/\.jpe?g$/i.test(key)?'image/jpeg':'application/octet-stream';
+        if(!required&&/\.json$/i.test(key)){
+          try{JSON.parse((await file.text()).replace(/^\uFEFF/,''))}
+          catch{fail('JSON 损坏')}
+        }
+        assets.set(key,new Blob([file],{type}));
+      }catch(error){
+        checkStop(signal);
+        const message=label+' · '+key+' · '+error.message;
+        if(required||/超过/.test(error.message))fail(message);
+        warnings.push(message);
       }
-      const type=/\.png$/i.test(key)?'image/png':/\.jpe?g$/i.test(key)?'image/jpeg':'application/octet-stream';
-      assets.set(key,new Blob([file],{type}));
     }
+    for(const k of ['physics','pose'])if(!assets.has(clean[k]))delete clean[k];
+    clean.expressions=clean.expressions.filter(x=>assets.has(x.file));
+    for(const [group,clips] of Object.entries(clean.motions)){
+      const good=clips.filter(x=>assets.has(x.file));
+      if(good.length)clean.motions[group]=good;else delete clean.motions[group];
+    }
+    checkStop(signal);
     const segments=root.split('/'),name=segments.at(-1);
     const folder=/^(normal|destroy)$/i.test(segments.at(-2))?segments.slice(-3,-1).join(' · '):segments.at(-2);
-    const simple=/^(model|index)([_.\d].*)?\.json$/i.test(name);
-    const variant=simple?name.replace(/^(?:model|index)[._]?/i,'').replace(/\.?json$/i,''):'';
-    const title=simple&&folder?[folder,variant].filter(Boolean).join(' · '):name.replace(/(?:\.model|\.settings)?\.json$/i,'');
-    return {name,manifest:clean,assets,title,origin:segments.slice(-4).join('/')};
+    const simple=/^(model3?|index)([_.\d].*)?\.json$/i.test(name);
+    const variant=simple?name.replace(/^(?:model3?|index)[._]?/i,'').replace(/\.?json$/i,''):'';
+    const title=simple&&folder?[folder,variant].filter(Boolean).join(' · '):name.replace(/(?:\.model3?|\.settings)?\.json$/i,'');
+    return {name,version,manifest:clean,assets,title,origin:segments.slice(-4).join('/'),warnings,matched};
   }
   // Keep v1 readable by the previous preview. Metadata, models and the
   // verified runtime use separate keys so opening a menu never reads textures.
@@ -146,14 +262,14 @@
     while(names.has(name))name=title+' ('+(++n)+')';
     let bytes=0;
     for(const file of model.assets.values())bytes+=file.size;
-    return {id:crypto.randomUUID(),name,file:model.name,origin:model.origin,bytes};
+    return {id:crypto.randomUUID(),name,file:model.name,origin:model.origin,version:model.version||2,bytes};
   }
-  function add(box,catalog,bundle){
+  function add(box,catalog,bundle,activate=true){
     const record=entry(bundle.model,catalog.items);
     catalog.items.push(record);
-    catalog.active=record.id;
+    if(activate)catalog.active=record.id;
     box.put(bundle.model,'model:'+record.id);
-    box.put(bundle.code,'runtime');
+    if(bundle.code)box.put(bundle.code,'runtime');
     box.put(catalog,'catalog');
     return record.id;
   }
@@ -191,6 +307,7 @@
     if(!data.items.some(row=>row.id===selected))fail('此模型已移除');
     get('model:'+selected,model=>get('runtime',code=>done({model,code,id:selected})));
   });
+  const storeLocal=(model,code)=>catalog((data,box,get,done)=>done(add(box,data,{model,code},false)),'readwrite');
   const saveBundle=bundle=>catalog((data,box,get,done)=>done(add(box,data,bundle)),'readwrite');
   function change(id,action){
     return catalog((data,box,get,done)=>{
@@ -201,7 +318,8 @@
   }
   const select=(id,code)=>change(id,(data,record,box)=>{
     data.active=id;
-    if(record.pending){record.pending=false;box.put(code,'runtime')}
+    if(record.pending)record.pending=false;
+    if(code)box.put(code,'runtime');
   });
   // Import only the selected local files. Keep the live avatar, active id
   // and runtime intact until the user explicitly opens a saved model.
@@ -213,8 +331,7 @@
       if(signal?.aborted){report.cancelled=true;break}
       progress?.(row,report);
       try{
-        if(row.version!==2)fail('当前渲染器不支持 Cubism 3');
-        const model=await pack.read(row.path);
+        const model=await pack.read(row.path,{signal});
         const content=[];
         for(const [name,file] of model.assets){
           if(signal?.aborted)break;
@@ -231,6 +348,7 @@
         },'readwrite');
         if(added)report.added++;else report.skipped++;
       }catch(e){
+        if(signal?.aborted){report.cancelled=true;break}
         report.errors.push({path:row.path,reason:e.message});
         if(e.name==='QuotaExceededError'){report.cancelled=true;break}
       }
@@ -249,13 +367,13 @@
     if(!data.items.length)box.delete('runtime');
   });
   const clear=async()=>transaction(await connect(),'readwrite',box=>box.clear());
-  async function scripts(cache){
+  async function scripts(cache,signal){
     return Promise.all(runtime.map(async([file,hash],i)=>{
       let source=cache?.[i];
       if(!source){
         if(cache)fail('Live2D 运行库缓存不完整，请重新导入');
         const url='https://unpkg.com/live2d-widget@3.1.4/lib/'+file;
-        const r=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(15000)})
+        const r=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:signal&&AbortSignal.any?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000)})
           .catch(()=>fail('无法连接 unpkg.com，首次加载 Live2D 需要网络'));
         if(!r.ok)fail('无法获取 Live2D 运行库');
         source=await r.arrayBuffer();
@@ -265,18 +383,55 @@
       return source;
     }));
   }
-  async function prepare(files,id){
-    const model=files?.length?await parse(files):null;
-    const previous=model?await transaction(await connect(),'readonly',(box,get,done)=>get('runtime',code=>done({code}))):await readBundle(id);
-    const selected=model||previous?.model;
-    if(!selected)fail('请先导入 Live2D 模型');
-    let code;
-    try{code=await scripts(previous?.code)}
-    catch(error){
-      if(!model||!previous?.code)throw error;
-      code=await scripts();
+  function renderData(model){
+    const m=model.manifest,motions=[];
+    for(const [group,clips] of Object.entries(m.motions||{})){
+      for(const clip of clips)motions.push({group,id:clip.file,file:clip.file.split('/').pop()});
     }
-    return {model:selected,code,id:previous?.id};
+    return {moc:m.model,textures:m.textures,physics:m.physics,pose:m.pose,motions,
+      expressions:(m.expressions||[]).map(e=>({id:e.file,name:e.name})),
+      initParams:m.init_param,initParts:m.init_parts_visible};
   }
-  SF.assistantModel={parse,scan,preload,prepare,list,readBundle,saveBundle,select,rename,remove,clear};
+  async function prepare(files,id,{pack,root,signal,download=false}={}){
+    checkStop(signal);
+    const imported=pack?await pack.read(root,{signal}):files?.length?await parse(files,{signal}):null;
+    const stored=imported?null:await readBundle(id);
+    const source=imported||stored?.model;
+    if(!source)fail('请先选择本地模型目录或 ZIP');
+    const version=source.version||2;
+    checkStop(signal);
+    const offline=await SF.avatarPack?.localRuntime(version);
+    checkStop(signal);
+    if(offline){
+      const resources=new Map();
+      // Read once. The preview and the final renderer use the same bytes,
+      // even if the input was a temporary folder on a removable drive.
+      for(const [key,file] of source.assets){
+        checkStop(signal);
+        const bytes=await file.arrayBuffer();
+        resources.set(key,bytes);
+        if(imported)source.assets.set(key,new Blob([bytes],{type:file.type}));
+      }
+      checkStop(signal);
+      return {id:stored?.id,pack:true,version,source,model:renderData(source),resources,code:offline};
+    }
+    if(version!==2)fail('此模型需要 Cubism 3 离线运行库。请使用含模型包的安装版，或将 DigWriter-Avatars.dwpack 放在程序旁再重试。');
+    // Portable installations without the sidecar retain the old C2 widget.
+    // A preview must never cause an unsolicited connection to a CDN.
+    const cached=stored?.code||(await transaction(await connect(),'readonly',(box,get,done)=>get('runtime',done)));
+    checkStop(signal);
+    let code;
+    if(cached)try{code=await scripts(cached)}catch{/* An invalid cache is never executed. */}
+    if(!code&&!download){
+      const error=Error('缺少离线运行库。可安装预载模型包，或从 unpkg.com 下载并校验 Cubism 2 兼容组件。模型文件不会上传。');
+      error.code='WIDGET_REQUIRED';throw error;
+    }
+    if(!code){
+      try{code=await scripts(null,signal)}
+      catch(error){error.code='WIDGET_REQUIRED';throw error}
+    }
+    checkStop(signal);
+    return {model:source,code,id:stored?.id};
+  }
+  SF.assistantModel={parse,scan,preload,prepare,renderData,inputHint,list,readBundle,saveBundle,storeLocal,select,rename,remove,clear};
 })(window.SF);

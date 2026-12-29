@@ -17,12 +17,12 @@
     // Read metadata while idle. Opening the app never starts 252 renderers.
     const init=()=>pack.catalog().then(result=>{installed=result}).catch(()=>{});
     if(window.requestIdleCallback)window.requestIdleCallback(init,{timeout:2500});else setTimeout(init,1200);
-    async function useModel(id){
+    async function useModel(id,prepared){
       if(id===activeId())return;
       if(switching)throw Error('正在切换模型，请稍候');
       switching=true;ball.setAttribute('aria-busy','true');
       try{
-        await live.load(null,id);
+        if(prepared)await live.apply(prepared);else await live.load(null,id);
         setStyle('live2d');
       }finally{
         switching=false;ball.removeAttribute('aria-busy');
@@ -30,6 +30,7 @@
     }
     function manage(showIndex=false){
       const view=modal('精灵模型库',{wide:true});
+      view.dialog.classList.add('av-manager');
       const source=SF.avatarCatalog.browse();
       const tabs=el('div','avatar-catalog-head');
       const localTab=btn('本地模型',null,()=>changeTab(false));
@@ -37,22 +38,60 @@
         if(installed){view.close();return openPack()}
         changeTab(true);
       }));
-      const info=note('此页预载目录信息，不含角色资源。同路径只表示配置位置匹配。Cubism 3 暂不支持播放。');
+      const info=note('此页预载目录信息，不含角色资源。同路径只表示配置位置匹配。选择完整的目录或 ZIP 即可预览。');
       tabs.append(localTab,indexTab);
       const search=field('查找模型','',null,{type:'search',placeholder:'搜索名称或文件名'});
       const list=el('div','avatar-catalog'),summary=note('');
       const add=btn('导入模型…',null,()=>{view.close();settings('live2d')});
       const header=el('div','avatar-catalog-head');
-      const batch=btn('批量导入…',null,()=>SF.avatarCatalog.batch(async()=>{
-        changeTab(false);await load();
-      }));
+      let records=[],browsing=false,selected=null,suspended=false;
+      const batch=btn('批量导入…',null,()=>{
+        suspended=true;preview.clear();selected=null;
+        SF.avatarCatalog.batch(async()=>{changeTab(false);await load()},{
+          motionState,systemMotion,resume(){suspended=false;draw()}
+        });
+      });
+      const layout=el('div','av-library-main');
+      const apply=btn('使用此模型',null,handle(async()=>{
+        const bundle=preview.value();
+        if(!bundle||bundle.id!==selected||switching)return;
+        await SF.avatarPreview.during(view,apply,'正在切换模型…',()=>useModel(selected,bundle));
+        await load();
+      }),'wb-accent');
+      function update(bundle){
+        const active=!!selected&&selected===activeId();
+        apply.textContent=active?'正在使用':'使用此模型';
+        apply.setAttribute('aria-label',apply.textContent);apply.title=apply.textContent;
+        apply.disabled=!bundle||bundle.id!==selected||active;
+      }
+      const preview=SF.avatarPreview.create(view,{motionState,systemMotion,onChange:update});
+      preview.root.append(apply);
+      function inspect(item){
+        for(const row of list.children){
+          const on=!!item&&row.dataset.localId===item.id;
+          row.classList.toggle('previewing',on);
+          row.querySelector('button.avatar-info')?.setAttribute('aria-pressed',String(on));
+        }
+        if(!item||suspended){
+          selected=null;
+          preview.clear(records.length?'选择模型预览':'导入后可在这里预览');
+        }else if(selected!==item.id){
+          selected=item.id;
+          preview.show({id:item.id,name:item.name});
+        }else{
+          const title=preview.root.querySelector('strong');
+          title.title=title.textContent=item.name;update(preview.value());
+        }
+      }
       header.append(search,add,batch);
-      view.body.append(tabs,header,source.bar,info,list,summary);
-      let records=[],browsing=false;
+      layout.append(list,preview.root);
+      view.body.append(tabs,header,source.bar,info,layout,summary);
       function changeTab(index){
         browsing=index;list.scrollTop=0;
         indexTab.setAttribute('aria-pressed',String(index));localTab.setAttribute('aria-pressed',String(!index));
         source.bar.hidden=info.hidden=!index;
+        preview.root.hidden=index;layout.classList.toggle('browsing',index);
+        if(index){selected=null;preview.clear()}
         search.value='';search.placeholder=index?'查找目录、名称或配置文件…':'搜索名称或文件名';
         if(index)source.load(draw);
         draw();search.focus();
@@ -78,23 +117,19 @@
         const keyword=search.value.trim().toLowerCase();
         if(browsing){source.draw(list,summary,keyword,records);return}
         const found=records.filter(r=>(r.name+' '+r.file+' '+(r.origin||'')).toLowerCase().includes(keyword));
-        const mb=n=>(n/1048576).toFixed(n<1048576?2:1)+' MiB';
+        const mb=SF.avatarPreview.mb;
         summary.textContent=records.length+' 个本地模型 · 资源 '+mb(records.reduce((s,r)=>s+r.bytes,0));
         if(!found.length)list.append(note(keyword?'没有匹配的模型':'导入模型后，即可从精灵右键菜单直接切换。'));
         for(const item of found){
-          const row=el('div','avatar-entry'),info=el('div','avatar-info'),title=el('strong','',item.name);
-          title.title=item.name;
-          info.append(title,el('small','',item.file+' · '+mb(item.bytes)+(item.pending?' · 未试运行':'')));
+          const row=el('div','avatar-entry'),info=btn('预览 '+item.name,null,()=>inspect(item),'avatar-info');
+          row.dataset.localId=item.id;info.title=item.origin||item.file;
           const active=item.id===activeId();
           row.classList.toggle('active',active);
-          const apply=btn(active?'使用中':'使用',null,handle(async()=>{
-            apply.disabled=true;
-            try{await useModel(item.id);await load()}finally{apply.disabled=false}
-          }));
-          apply.disabled=active;
-          row.append(info,apply,btn('重命名','edit',()=>edit(item)),btn('移除','trash',handle(()=>remove(item))));
+          info.replaceChildren(el('strong','',item.name+(active?' · 使用中':'')),el('small','','Cubism '+(item.version||2)+' · '+item.file+' · '+mb(item.bytes)));
+          row.append(info,btn('重命名','edit',()=>edit(item)),btn('移除','trash',handle(()=>remove(item))));
           list.append(row);
         }
+        inspect(found.find(r=>r.id===selected)||found.find(r=>r.id===activeId())||found[0]);
       }
       search.oninput=()=>{list.scrollTop=0;draw()};view.show(search);changeTab(showIndex);load();
     }
@@ -105,6 +140,7 @@
       if(ball.hidden||!ball.isConnected)return;
       if(!installed)try{installed=await pack.catalog()}catch(error){SF.toast(String(error?.message||error))}
       const active=activeId(),currentPack=pack.lookUp(active),motion=motionState();
+      const actionModel=currentPack||live?.actions?.();
       const builtin=skins.filter(([id])=>id==='core'||id==='custom'&&prefs.image);
       const item=(id,label,glyph,action,extra={})=>({id:'assistant.'+id,label,glyph,action:handle(action),...extra});
       const importModel=item('live2d','导入 Live2D 模型…','down',()=>settings('live2d'));
@@ -138,11 +174,11 @@
           ...(!installed?[item('catalog','模型目录…','outline',()=>manage(true))]:[])
         ]},
         {items:[
-          ...(currentPack?[{id:'assistant.packActions',label:'模型动作',glyph:'run',
+          ...(actionModel?[{id:'assistant.packActions',label:'模型动作',glyph:'run',
             disabled:!motion.level,reason:motion.reason,
-            children:[item('gesture','点头','agent',()=>live.play('click',0)),...SF.assistantGallery.actions(currentPack).map((a,i)=>
-              item('action.'+i,a.label,'run',()=>live.play(a.type,a.index),{title:a.title}))]},
-            item('favorite',pack.saved().favorites?.includes(active)?'取消收藏':'收藏当前模型','pin',()=>pack.favorite(active))]:[]),
+            children:[item('gesture','点头','agent',()=>live.play('click',0)),...SF.assistantGallery.actions(actionModel).map((a,i)=>
+              item('action.'+i,a.label,'run',()=>live.play(a.type,a.index),{title:a.title}))]}]:[]),
+          ...(currentPack?[item('favorite',pack.saved().favorites?.includes(active)?'取消收藏':'收藏当前模型','pin',()=>pack.favorite(active))]:[]),
           ...(ball.dataset.style==='lumi'?[{id:'assistant.actions',label:'Lumi 动作',glyph:'agent',
             disabled:!motion.level,reason:motion.reason,
             title:motion.reason||'选择 Lumi 表情和动作',

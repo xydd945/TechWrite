@@ -74,11 +74,24 @@
     }));
     return result;
   }
+  const scriptsFor=(toc,version)=>version===2?toc.scripts.slice(0,1):toc.scripts.slice(1);
+  // External and built-in models share the same pinned runtimes. A local
+  // directory or ZIP can only contribute model data, never executable code.
+  async function localRuntime(version){
+    const toc=await catalog();
+    if(!toc)return null;
+    const scripts=scriptsFor(toc,version),missing=scripts.filter(id=>!runtime.has(id));
+    if(missing.length){
+      const data=await fetchParts(missing);
+      for(const [id,bytes] of data)runtime.set(id,bytes);
+    }
+    return scripts.map(id=>runtime.get(id));
+  }
   async function prepare(id){
     const toc=await catalog();
     const row=toc?.byId.get(id);
     check(row,'找不到已选择的预载模型，请检查个人模型包或重装以恢复安装版内置资源');
-    const scripts=row.version===2?toc.scripts.slice(0,1):toc.scripts.slice(1);
+    const scripts=scriptsFor(toc,row.version);
     const data=await fetchParts(row.ids.concat(scripts.filter(i=>!runtime.has(i))));
     for(const i of scripts){
       if(data.has(i)){runtime.set(i,data.get(i));data.delete(i)}
@@ -124,5 +137,5 @@
     const bytes=(await fetchParts([toc.lumi])).get(toc.lumi);
     return JSON.parse(new TextDecoder().decode(bytes));
   }
-  SF.avatarPack={catalog,hasLumi:()=>library?.lumi!=null,nativeLumi,prepare,fetchParts,isPack,saved,remember,favorite,quick,switchList,lookUp,validate};
+  SF.avatarPack={catalog,hasLumi:()=>library?.lumi!=null,nativeLumi,prepare,localRuntime,fetchParts,isPack,saved,remember,favorite,quick,switchList,lookUp,validate};
 })(window.SF);

@@ -13,7 +13,14 @@
       const tag=clip.file.toLowerCase().replace(/\.(motion3\.json|mtn)$/,'');
       const group=clip.group.toLowerCase();
       const key=Object.hasOwn(labels,tag)?tag:Object.hasOwn(labels,group)?group:/^main_\d+$/.test(tag)?tag:null;
-      if(!key||seen.has(clip.id))continue;
+      if(seen.has(clip.id))continue;
+      if(!key){
+        if(row.external){
+          seen.add(clip.id);
+          result.push({index,type:'motion',label:[clip.group,tag].filter(Boolean).join(' · ')||'动作 '+(index+1),title:clip.file});
+        }
+        continue;
+      }
       seen.add(clip.id);
       result.push({index,type:'motion',label:labels[key]||'互动 '+tag.split('_').pop(),title:clip.file});
     }
@@ -214,12 +221,12 @@
     view.body.append(bar,main);
     view.foot.prepend(count,message);
     systemMotion?.addEventListener?.('change',motionChanged);
-    view.dialog.addEventListener('close',()=>{
+    SF.avatarPreview.onClose(view,()=>{
       systemMotion?.removeEventListener?.('change',motionChanged);
       closed=true;++token;clearTimeout(timer);
       observer.disconnect();preview?.dispose();
       for(const url of urls.values())URL.revokeObjectURL(url);
-    },{once:true});
+    });
     view.show(search);draw();
   }
   SF.assistantGallery={open,actions};

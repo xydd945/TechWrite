@@ -81,7 +81,7 @@
    }
    const style=requested&&live?.ready()?'live2d':usingLumi&&lumi?.ready()?'lumi':
      prefs.style==='custom'&&prefs.image?'custom':'core';
-   const packed=style==='live2d'&&SF.avatarPack.isPack(live?.current());
+   const packed=style==='live2d'&&live?.fitted();
    ball.classList.toggle('avatar-packed',packed);
    const companion=style==='live2d'||style==='lumi',gap=margins(packed?'lumi':style);
    const {width:baseW,height:baseH}=style==='lumi'||packed?SF.lumi:cfg?.display||{width:120,height:300};
@@ -227,11 +227,24 @@
    if(!on&&resident())SF.screens.collect('agent');
    prefs.hidden=!on;if(!on)close();place();remember();
  }
+ function importModel(){
+   const dialog=modal('导入 Live2D 模型',{submit:async()=>{
+     await imports.apply(live);
+     prefs.style='live2d';updateIcon();setVisible(true);state(phase);wake();
+   }});
+   dialog.dialog.classList.add('av-import-dialog');
+   const imports=SF.avatarPreview.importer(dialog,{motionState,systemMotion,direct:true});
+   dialog.body.append(imports.root);
+   dialog.show();imports.enable(true);imports.selectFolder.focus();
+ }
  function settings(choice){
-   const packed=SF.avatarPack.lookUp(live?.current());
-   const selected=ball.dataset.style||'core';
+   if(choice==='live2d')return importModel();
+   const parked=ball.hidden&&(resident()||prefs.hidden);
+   const parkedId=prefs.style==='auto'?defaultId:prefs.style==='live2d'?SF.avatarPack.saved().selected:null;
+   const packed=SF.avatarPack.lookUp(live?.current()||(parked&&parkedId));
+   const selected=parked&&prefs.style!=='auto'?prefs.style:ball.dataset.style||'core';
    const models=SF.avatarPack.switchList();
-   const style=field('外观',choice==='live2d'?'live2d':packed?.id||selected,[
+   const style=field('外观',packed?.id||selected,[
      ...models.map(r=>[r.id,'预载 · '+r.name]),['live2d','Live2D · 本地模型'],
      ...SF.assistantMenu.skins.filter(([id])=>id!=='lumi'||lumi?.ready()||SF.avatarPack.hasLumi())]);
    const diameter=field('尺寸基准（46 为原始大小）',prefs.diameter,null,{type:'number',min:30,max:92});
@@ -249,45 +262,11 @@
    const key=field('快速提问',prefs.hotkey,[['Ctrl+I','Ctrl+I · Markdown 中用 Ctrl+Shift+I'],['Ctrl+Shift+I','Ctrl+Shift+I'],['Alt+I','Alt+I'],['off','关闭']]);
    const hidden=field('隐藏悬浮球',!!prefs.hidden,null,{type:'checkbox'});
    const upload=field('自定义 PNG、WebP 或 GIF 图片','',null,{type:'file',accept:'image/png,image/webp,image/gif'});
-   const archive=field('模型 ZIP','',null,{type:'file',accept:'.zip'}),
-     folder=field('或选择模型目录','',null,{type:'file',webkitdirectory:true,multiple:true});
-   const current=note('选择包含 .model.json、.moc 和贴图的 Cubism 2 模型。');
-   const privacy=note('预载模型可直接离线使用。另行导入的模型首次启用时需从 unpkg.com 获取并校验 L2Dwidget 3.1.4，模型文件保存在本机。');
-   const imports=el('div','orb-import');
-   const erase=btn('清除本地模型和运行库',null,handle(async()=>{
-     if(!owner().defaultView.confirm('清除本机导入的 Live2D 模型和缓存的运行库？预载包、原始文件和对话记录不受影响。'))return;
-     await SF.assistantModel.clear();
-     erase.hidden=true;
-     if(prefs.style==='live2d'&&!SF.avatarPack.isPack(live?.current())){prefs.style='core';remember();place()}
-     current.textContent='模型缓存已清除';
-     style.value='core';style.onchange();
-   }));
-   erase.hidden=true;
-   imports.append(current,label(archive),label(folder),privacy,erase);
-   archive.onchange=()=>{if(archive.files.length)folder.value=''};
-   folder.onchange=()=>{if(folder.files.length)archive.value=''};
-   style.onchange=()=>{
-     imports.hidden=style.value!=='live2d';
-     upload.parentElement.hidden=!imports.hidden||SF.avatarPack.isPack(style.value);
-   };
    const dialog=modal('助手外观和快捷键',{submit:async()=>{
      const preset=SF.avatarPack.isPack(style.value);
-     if(preset)await live.load(null,style.value);
-     else if(style.value==='live2d'){
-       if(!live)throw Error('Live2D 组件未载入，请重新打开应用');
-       const files=archive.files.length?archive.files:folder.files;
-       if(files.length||!live.ready()||packed){
-         current.textContent='正在校验资源并等待模型首帧…';
-         try{
-           if(!files.length){
-             const local=await SF.assistantModel.list();
-             if(!local.active)throw Error('请选择要导入的本地模型目录或 ZIP');
-             await live.load(null,local.active);
-           }else await live.load(files);
-         }
-         catch(e){current.textContent='未更改已有模型。';throw e}
-       }
-     }
+     const selectedStyle=style.value;
+     if(preset)await live.load(null,selectedStyle);
+     else if(selectedStyle==='live2d')await imports.apply(live);
      const file=upload.files[0];
      if(file&&!preset&&style.value!=='live2d'){
        if(file.size>1024*1024||!['image/png','image/webp','image/gif'].includes(file.type))throw Error('请选择不超过 1 MiB 的 PNG、WebP 或 GIF');
@@ -301,17 +280,29 @@
        alwaysAnimate:policy.value==='always',hotkey:key.value});
      updateIcon();setVisible(!hidden.checked);state(phase);wake();
    }});
+   const imports=SF.avatarPreview.importer(dialog,{
+     motionState:()=>({level:policy.value==='off'||policy.value==='system'&&systemMotion?.matches?0:1}),
+     systemMotion,currentId:()=>live?.current(),
+     onErase(){
+       if(prefs.style==='live2d'&&!SF.avatarPack.isPack(live?.current())){
+         prefs.style='core';remember();place();
+       }
+       style.value=SF.avatarPack.lookUp(live?.current())?.id||'core';style.onchange();
+     }
+   });
+   const general=row(label(diameter),label(delay),label(key));
+   const localNote=note('仅控制助手的显示范围。不会捕获其他窗口内容，也不会自动发送引用。');
+   dialog.body.append(row(label(style),label(policy),label(motion)),motionNote,imports.root,general,label(upload),label(hidden),localNote);
+   policy.onchange=()=>{explain();imports.preview.syncMotion()};
    systemMotion?.addEventListener?.('change',explain);
-   dialog.dialog.addEventListener('close',()=>systemMotion?.removeEventListener?.('change',explain),{once:true});
-   dialog.body.append(row(label(style),label(policy),label(motion)),motionNote,row(label(diameter),label(delay)),label(key),label(upload),imports,label(hidden),
-     note('仅控制助手的显示范围。不会捕获其他窗口内容，也不会自动发送引用。'));
-   style.onchange();
-   if(window.indexedDB)SF.assistantModel?.list().then(data=>{
-     erase.hidden=!data.items.length;
-     const last=data.items.find(item=>item.id===data.active);
-     if(last&&!archive.files.length&&!folder.files.length)current.textContent='上次使用 · '+last.name+'　导入新模型将保留原模型。';
-   }).catch(()=>{});
-   dialog.show(style);
+   SF.avatarPreview.onClose(dialog,()=>systemMotion?.removeEventListener?.('change',explain));
+   style.onchange=()=>{
+     const local=style.value==='live2d';
+     localNote.hidden=local;
+     upload.parentElement.hidden=local||SF.avatarPack.isPack(style.value);
+     imports.enable(local,true);
+   };
+   dialog.show(style);style.onchange();
  }
  function updateIcon(){
    const img=ball.querySelector('img');

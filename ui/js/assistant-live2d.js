@@ -8,10 +8,13 @@
     mobile:{show:false,scale:0.3},
     react:{opacityDefault:1,opacityOnHover:1}
   };
-  function bridge(renderPack){
+  function bridge(renderPack,detached){
     'use strict';
     window.addEventListener('message',async function start(event){
-      if(event.source!==parent||!event.ports[0])return;
+      // A detached DigWriter panel is a same-origin popup. Its controller
+      // stays in the opener. Accept only the predetermined source window.
+      const sender=detached?parent.opener:parent;
+      if(!sender||event.source!==sender||!event.ports[0])return;
       window.removeEventListener('message',start);
       const port=event.ports[0],{bundle,config}=event.data;
       const fail=()=>port.postMessage({error:true});
@@ -91,7 +94,10 @@
         await scripts();
         window.L2Dwidget.init({...config,model:{...config.model,jsonPath:key},
           react:{...config.react,opacity:1},dialog:{enable:false,hitokoto:false}});
-      }catch(error){console.warn('Avatar initialization failed',String(error));fail()}
+      }catch(error){
+        console.warn('Avatar initialization failed',String(error));
+        port.postMessage({error:true,detail:String(error?.message||'').slice(0,256)});
+      }
     });
   }
   const policy="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src blob:; connect-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'";
@@ -100,9 +106,9 @@
   // color schemes. These two surfaces have no browser-styled controls.
   // Pin both to one scheme without changing the workbench theme.
   const frameScheme='only light';
-  const doc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+'">'+
+  const doc=detached=>'<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+'">'+
     '<style>:root{color-scheme:'+frameScheme+'}html,body{background:transparent!important;margin:0;overflow:hidden}#live2d-widget,#live2dcanvas{opacity:1!important;inset:0!important;width:100%!important;height:100%!important}</style>'+
-    '<body><script>('+bridge.toString()+')('+SF.renderAvatarPack.toString()+');<\/script>';
+    '<body><script>('+bridge.toString()+')('+SF.renderAvatarPack.toString()+','+detached+');<\/script>';
   function silhouette(pixels,width=60,height=150){
     let path='';
     for(let y=0;y<height;y++){
@@ -124,7 +130,7 @@
     frame.setAttribute('aria-hidden','true');
     frame.setAttribute('sandbox','allow-scripts');
     frame.referrerPolicy='no-referrer';
-    frame.srcdoc=doc;
+    frame.srcdoc=doc(node.ownerDocument.defaultView?.opener===window);
     const channel=new MessageChannel(),port=channel.port1;
     const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),shape=document.createElementNS(ns,'path');
     const width=bundle.pack?90:60,height=bundle.pack?120:150;
@@ -147,9 +153,14 @@
       disposed=true;finish();port.close();frame.remove();svg.remove();
       if(!done)rejectReady(Error('Live2D 加载已取消'));
     }
-    function fail(){
+    function fail(detail){
       if(disposed)return;
-      const error=Error('Live2D 无法绘制模型，请检查模型文件和 WebGL 支持');
+      const message=detail==='WebGL'?'无法创建 WebGL 画布，请检查硬件加速和显卡驱动':
+        detail?.startsWith('贴图')||detail?.startsWith('模型格式')?detail:
+        detail?.startsWith('Cubism 3')?'当前运行库无法读取此 .moc3，请检查导出版本与文件完整性':
+        detail?.startsWith('Cubism 2')?'当前运行库无法读取此 .moc，请检查模型文件':
+        'Live2D 无法绘制模型，请检查模型文件和 WebGL 支持';
+      const error=Error(message);
       if(!done)rejectReady(error);
       dispose();if(active)onFailure(error);
     }
@@ -158,14 +169,17 @@
       docOwner.addEventListener('visibilitychange',watch);watch();
       port.onmessage=({data})=>{
         if(disposed)return;
-        if(data.error)return fail();
+        if(data.error)return fail(data.detail);
         if(!(data.alpha instanceof Uint8Array)||data.alpha.length!==width*height)return;
         const path=silhouette(data.alpha,width,height);
         if(path!==shape.getAttribute('d'))shape.setAttribute('d',path);
         if(!done&&path){done=true;finish();resolve()}
       };
       frame.addEventListener('load',()=>{
-        if(!disposed)frame.contentWindow.postMessage({bundle,config:options},'*',[channel.port2]);
+        // The renderer only receives the selected model's resources. The
+        // import metadata and original source blobs remain with the owner.
+        const {code,model,pack,resources,version}=bundle;
+        if(!disposed)frame.contentWindow.postMessage({bundle:{code,model,pack,resources,version},config:options},'*',[channel.port2]);
       },{once:true});
       node.append(frame);
     });
@@ -175,38 +189,45 @@
     }};
   }
   function attach(button,changed){
-    let live=null,loading=null,selected=null,failed=false,version=0,pause=true;
+    let live=null,loading=null,selected=null,failed=false,version=0,pause=true,fitted=false,localActions=null;
     function stop(){
       rest();++version;live?.dispose();loading?.dispose();
-      live=loading=selected=null;
+      live=loading=selected=localActions=null;fitted=false;
     }
     function fallback(error){
       stop();failed=true;changed();SF.toast(error.message+'，已切回灵核');
     }
-    async function load(files,id){
+    async function load(files,id,prepared){
       if(id&&selected===id&&live)return;
       if(loading&&loading!==restoring)throw Error('正在切换模型，请稍候');
       const token=++version;
-      if(!files?.length&&!id)id=SF.avatarPack.saved().selected;
+      if(!prepared&&!files?.length&&!id)id=SF.avatarPack.saved().selected;
       const bundled=SF.avatarPack.isPack(id);
-      const bundle=bundled?await SF.avatarPack.prepare(id):await SF.assistantModel.prepare(files,id);
-      if(token!==version)throw Error('助手窗口已切换，请重新导入');
-      const next=spawn(button,bundle,fallback);
-      loading=next;
+      const request={dispose(){}};
+      let next;
+      loading=request;
       try{
+        const bundle=prepared||(bundled?await SF.avatarPack.prepare(id):await SF.assistantModel.prepare(files,id));
+        if(token!==version)throw Error('助手窗口已切换，请重新导入');
+        next=spawn(button,bundle,fallback);
+        loading=next;
         await next.ready;
         if(token!==version)throw Error('助手窗口已切换，请重新导入');
-        // Only commit a selection after seeing a nontransparent frame.
-        const key=bundle.id||await SF.assistantModel.saveBundle(bundle);
-        if(id&&!bundled)await SF.assistantModel.select(id,bundle.code);
+        // Never persist the converted mesh or overwrite the C2 widget cache
+        // with a sidecar runtime. The source data stays readable on restart.
+        const code=bundle.pack?undefined:bundle.code;
+        const key=bundle.id||await SF.assistantModel.saveBundle({model:bundle.source||bundle.model,code});
+        if(id&&!bundled)await SF.assistantModel.select(id,code);
         if(token!==version)throw Error('助手窗口已切换，请重新导入');
         next.activate();
         live?.dispose();live=next;selected=key;failed=false;
-        if(files?.length||id)SF.avatarPack.remember(key);
+        fitted=!!bundle.pack;
+        localActions=!bundled&&fitted?{external:true,model:{motions:bundle.model.motions,expressions:bundle.model.expressions}}:null;
+        if(files?.length||id||prepared)SF.avatarPack.remember(key);
         live.send({type:'state',value:button.dataset.state});
       }finally{
-        if(next!==live)next.dispose();
-        if(loading===next)loading=null;
+        if(next&&next!==live)next.dispose();
+        if(loading===request||loading===next)loading=null;
       }
     }
     const restoring={dispose(){}};
@@ -258,7 +279,8 @@
         live.send({type:type.replace('pointer','mouse'),x,y});
       });
     }
-    return {load,update,ready:()=>!!live,current:()=>selected,failed:()=>failed,
+    return {load,update,apply:bundle=>load(null,bundle.id,bundle),fitted:()=>fitted,actions:()=>localActions,
+      ready:()=>!!live,current:()=>selected,failed:()=>failed,
       state:value=>live?.send({type:'state',value}),
       play:(type,index)=>live?.send({type,index})};
   }
