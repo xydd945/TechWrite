@@ -12,6 +12,8 @@ startup-error.log
 
 # 发布产物
 dist/
+# Private, user-supplied avatar sidecars are never release inputs.
+*.dwpack
 
 # 本地签名证书
 *.pfx

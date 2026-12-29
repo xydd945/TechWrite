@@ -16,6 +16,7 @@ use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 mod agent;
+mod assistant_pack;
 mod engine_assets;
 mod document_io;
 mod studio_tools;
@@ -2806,6 +2807,7 @@ fn main() {
             wave_service::spectrum::trace_spectrum_drop,
             wave_service::trace_status,
             wave_service::trace_close,
+            assistant_pack::assistant_pack_read,
             panel_windows::panel_window_reserve,
             panel_windows::panel_desktop,
             panel_windows::panel_window_action,

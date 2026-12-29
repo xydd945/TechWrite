@@ -51,7 +51,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    for(const name of ['Power.pdf','Interfaces.pdf'])fs.copyFileSync(path.join(root,'Board.pdf'),path.join(root,name));
  }else if(process.env.DW_DUAL_CHECK==='tabs'){
    for(let i=0;i<900;i++)fs.writeFileSync(path.join(root,'test_'+String(i).padStart(4,'0')+'.md'),'# Test '+i);
- }else if(!['integration','pair'].includes(process.env.DW_DUAL_CHECK))fs.linkSync(path.resolve('.tmp-workbench/wave-fixtures-v1/board1g.vcd'),large);
+ }else if(!['integration','pair','live-avatar','lumi','avatar-index','avatar-pack'].includes(process.env.DW_DUAL_CHECK))fs.linkSync(path.resolve('.tmp-workbench/wave-fixtures-v1/board1g.vcd'),large);
  const output=path.resolve('.tmp-workbench/results/dual-'+label);
  fs.mkdirSync(output,{recursive:true});
  const srv=net.createServer();await new Promise(r=>srv.listen(0,'127.0.0.1',r));const port=srv.address().port;await new Promise(r=>srv.close(r));
@@ -83,6 +83,26 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const info=await ev('({viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,ua:navigator.userAgent})');
  const report={label,pid:run.pid,info,startedMs:Math.round(performance.now()-start),errors};
  const switchTo=folder=>page.evaluate(p=>SF.appActions.switchWorkspace(p),folder);
+ if(process.env.DW_DUAL_CHECK==='avatar-pack'){
+   const shot=async name=>{await pause(400);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
+   await require('./pack-check.cjs').exercise({page,ev,wait:pause,shot,native:true});
+   if(process.env.DW_PACK_SWEEP==='1')await require('./pack-native-sweep.cjs')({page,output,wait:pause});
+   assert.deepEqual(errors,[]);return;
+ }
+ if(process.env.DW_DUAL_CHECK==='avatar-index'){
+   const shot=async name=>{await pause(250);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
+   await require('./avatar-index-check.cjs')({page,ev,wait:pause,shot});assert.deepEqual(errors,[]);return;
+ }
+ if(process.env.DW_DUAL_CHECK==='lumi'){
+   const shot=async name=>{await pause(250);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
+   await require('./lumi-check.cjs')({page,ev,wait:pause,shot,native:true});
+   await page.locator('#assistant-ball').screenshot({path:path.join(output,'lumi-detail.png'),scale:'css'});
+   assert.deepEqual(errors,[]);return;
+ }
+ if(process.env.DW_DUAL_CHECK==='live-avatar'){
+   const shot=async name=>{await pause(250);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
+   await require('./live-avatar-check.cjs')({page,ev,wait:pause,shot,native:true});assert.deepEqual(errors,[]);return;
+ }
  if(process.env.DW_DUAL_CHECK==='studio'){
    const shot=async name=>{await pause(250);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
    await require('./studio-native.cjs')({page,root,ev,wait:pause,shot});assert.deepEqual(errors,[]);return;

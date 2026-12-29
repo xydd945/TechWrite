@@ -1,11 +1,62 @@
 /* The outline is the hit target. Empty parts of the viewport remain usable
    for text selections, zoom and clicks on the controls behind the companion. */
-.orb-root .assistant-ball[data-style=character]{
+.orb-root .assistant-ball:is([data-style=character],[data-style=live2d],[data-style=lumi]){
   border:0; background:none; box-shadow:none; border-radius:0; transform:none;
   padding:0; pointer-events:none; overflow:visible; --companion-speed:4.3s;
 }
 .assistant-ball[data-style=character]:hover{opacity:calc(.25 * var(--orb-alpha))}
-.assistant-ball[data-style=character]>:is(.orb-core,.orb-ring){display:none}
+.assistant-ball:is([data-style=character],[data-style=live2d],[data-style=lumi])>:is(.orb-core,.orb-ring){display:none}
+.orb-root .assistant-ball[data-style=lumi]:hover{opacity:var(--live-hover,.2)}
+.assistant-ball .lumi-model{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.orb-root .assistant-ball:is([data-style=lumi],[data-style=character],[data-style=live2d]):focus-visible{outline:none!important;filter:drop-shadow(0 0 3px var(--accent))}
+.assistant-ball[data-style=lumi]>.orb-dot{right:22%;top:8%}
+.orb-root .assistant-ball:is([data-style=lumi],[data-style=live2d]).quiet:not(:hover){opacity:var(--orb-alpha)}
+.orb-root .assistant-ball[data-style=live2d]:hover{opacity:var(--live-hover,.2)}
+.assistant-ball .dw-live-frame,.assistant-ball .dw-live-hit{
+  display:block;position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent;
+  pointer-events:none;overflow:hidden
+}
+.assistant-ball .dw-live-frame{background:transparent!important;color-scheme:normal}
+.assistant-ball .dw-live-frame:not(.ready){opacity:0}
+.assistant-ball .dw-live-hit path{fill:transparent;pointer-events:fill;cursor:pointer}
+.orb-import:not([hidden]){display:grid;gap:8px;padding:10px;border:1px solid var(--line);border-radius:8px}
+.orb-import[hidden],.lab-field[hidden]{display:none!important}
+.orb-import .lab-control{width:100%;max-width:100%}
+.dw-menu[data-zone=assistant]{min-width:min(238px,90vw)}
+.dw-menu[data-zone=assistant] .ctx-label{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+.dw-menu[data-zone=assistant][data-level="0"] .ctx-label{color:var(--accent);font-size:12px;font-weight:600;padding-block:8px}
+.dw-menu[data-zone=assistant] .ctx-label svg{flex:none;color:var(--accent)}
+.assistant-ball[aria-busy=true]{cursor:progress}
+.assistant-ball[aria-busy=true]::before{content:"";position:absolute;right:5px;top:5px;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:orb-turn 1s linear infinite;pointer-events:none}
+.avatar-catalog-head,.avatar-entry{display:flex;align-items:center;gap:8px}
+.avatar-catalog-head input,.avatar-info{flex:1;min-width:0}
+.avatar-catalog{max-height:min(44vh,400px);overflow:auto}
+.avatar-entry{border-bottom:1px solid var(--line);padding:10px 2px}
+.avatar-entry.active :is(strong,button:disabled){color:var(--accent)}
+.avatar-info strong,.avatar-info small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.avatar-info small{margin-top:4px;color:var(--ink-soft)}
+.avatar-catalog-head,.avatar-index-toolbar{margin-block:6px}
+.avatar-catalog-head button[aria-pressed]{padding:6px 12px;border-radius:6px;color:var(--ink-soft)}
+.avatar-catalog-head button[aria-pressed=true]{background:var(--accent-bg);color:var(--accent)}
+.avatar-catalog-head .lab-field{flex:1;min-width:0}
+.avatar-catalog-head .lab-field input{width:100%}
+.avatar-index-toolbar{display:flex;align-items:center;gap:8px}
+.avatar-index-toolbar select{flex:1}
+.avatar-index-entry{border-bottom:1px solid var(--line)}
+.avatar-index-entry summary{display:grid;grid-template-columns:10px auto minmax(0,1fr) auto 6em;align-items:center;gap:10px;padding:9px 6px;cursor:pointer}
+.avatar-index-entry summary:hover{background:var(--accent-bg)}
+.avatar-index-entry summary:before{content:"›";color:var(--ink-soft);font-size:16px}
+.avatar-index-entry[open] summary:before{transform:rotate(90deg)}
+.avatar-index-entry small{color:var(--ink-soft);text-align:right}
+.avatar-index-entry strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:500}
+.avatar-index-entry .matched,.avatar-version{color:var(--accent)}
+.avatar-version{background:var(--accent-bg);padding:3px 6px;border-radius:4px;font-size:11px}
+.avatar-index-details{user-select:text;font:12px/1.8 var(--font-mono,monospace);padding:0 12px 8px 28px;color:var(--ink-soft);overflow-wrap:anywhere}
+.avatar-index-details code{color:var(--ink)}
+.avatar-pick{display:flex;gap:8px;padding:6px;align-items:center;overflow-wrap:anywhere;cursor:pointer}
+.avatar-pick:hover{background:var(--accent-bg)}
+.avatar-pick input[type=checkbox]{width:auto;flex:none;accent-color:var(--accent)}
+.avatar-entry button{flex-shrink:0}
 .assistant-ball[data-style=character]>.orb-dot{right:10%;top:19%}
 .assistant-ball:not([data-style=character]) .dw-companion{display:none}
 .orb-root .assistant-ball .dw-companion{

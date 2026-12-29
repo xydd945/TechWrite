@@ -4,9 +4,12 @@
  'use strict';
  const {el,btn,field,label,note,row,modal,handle,read,save}=SF.lab;
  const prefKey='assistant.orb.v1';
- const prefs={diameter:46,opacity:80,snap:28,motion:1,style:'character',hotkey:'Ctrl+I',...read(prefKey,{})};
+ const prefs={diameter:46,opacity:80,snap:28,motion:1,style:'lumi',hotkey:'Ctrl+I',...read(prefKey,{})};
+ // Adopt the new default once. Explicit custom models and later skin choices survive upgrades.
+ if(!prefs.lumiAvailable&&prefs.style==='character')prefs.style='lumi';
+ prefs.lumiAvailable=true;
  const holder=el('div','orb-root'),home=el('div','orb-home'),panel=el('section','orb-dialog'),dock=SF.dock;
- let ball,character,chat,shown=false,quick=false,anchor,pinned=false,returnFocus,quiet,clickTimer,dragged=false,previous,unread=false;
+ let ball,character,live,lumi,chat,shown=false,quick=false,anchor,pinned=false,returnFocus,quiet,clickTimer,dragged=false,previous,unread=false;
  const owner=()=>holder.ownerDocument;
  const resident=()=>!!SF.screens?.has('agent');
  const remember=()=>save(prefKey,prefs);
@@ -18,24 +21,46 @@
    if(value==='complete'&&phase==='error')return;
    phase=value;if(!ball)return;
    if(value==='complete'&&!shown)unread=true;
+   live?.state(value);
    ball.dataset.state=value;ball.classList.toggle('unread',unread);
    ball.title='AI 助手 · '+names[value]+' · '+prefs.hotkey;
    ball.setAttribute('aria-label',ball.title);
    panel.querySelector('.orb-status').textContent=names[value];
  }
+ function margins(style){
+   if(style==='lumi')return {x:0,y:6,bottom:30};
+   if(style!=='live2d')return {x:10,y:10,bottom:42};
+   const {hOffset,vOffset}=SF.liveAssistant.options.display;
+   return {x:hOffset,y:0,bottom:32+vOffset};
+ }
  function place(){
    if(!ball)return;
    const w=owner().documentElement.clientWidth,h=owner().documentElement.clientHeight;
-   const style=prefs.style==='character'&&!character?'core':prefs.style;
-   const companion=style==='character',gap=10;
-   const scale=Math.max(.1,Math.min(prefs.diameter/46,(w-20)/120,(h-52)/300));
-   const bw=companion?120*scale:prefs.diameter,bh=companion?300*scale:prefs.diameter;
-   const left=clamp((prefs.x??1)*(w-bw-2*gap)+gap,gap,w-bw-gap);
-   const top=clamp((prefs.y??1)*(h-bh-2*gap-32)+gap,gap,h-bh-40);
+   const requested=prefs.style==='live2d',cfg=SF.liveAssistant?.options;
+   const mobile=requested&&cfg&&!cfg.mobile.show&&/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+   ball.hidden=!!prefs.hidden||resident()||!!mobile;
+   const level=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?0:prefs.motion;
+   live?.update(requested&&!ball.hidden,level);
+   const usingLumi=prefs.style==='lumi'||(requested&&live?.failed());
+   if(lumi){
+     const scaleLumi=Math.max(.1,Math.min(prefs.diameter/46,w/SF.lumi.width,(h-36)/SF.lumi.height));
+     lumi.update(usingLumi&&!ball.hidden,level,SF.lumi.width*scaleLumi,SF.lumi.height*scaleLumi);
+   }
+   let style=usingLumi?'lumi':prefs.style;
+   if((usingLumi&&!lumi?.ready())||(requested&&!usingLumi&&!live?.ready()))style='character';
+   if(style==='character'&&!character)style='core';
+   const packed=style==='live2d'&&SF.avatarPack.isPack(live?.current());
+   ball.classList.toggle('avatar-packed',packed);
+   const companion=['character','live2d','lumi'].includes(style),gap=margins(packed?'lumi':style);
+   const {width:baseW,height:baseH}=style==='lumi'||packed?SF.lumi:cfg?.display||{width:120,height:300};
+   const scale=Math.max(.1,Math.min(prefs.diameter/46,(w-2*gap.x)/baseW,(h-gap.y-gap.bottom)/baseH));
+   const bw=companion?baseW*scale:prefs.diameter,bh=companion?baseH*scale:prefs.diameter;
+   const left=gap.x+(prefs.x??1)*Math.max(0,w-bw-2*gap.x);
+   const top=gap.y+(prefs.y??1)*Math.max(0,h-bh-gap.y-gap.bottom);
    Object.assign(ball.style,{left:left+'px',top:top+'px',width:bw+'px',height:bh+'px'});
    ball.style.setProperty('--orb-alpha',String(prefs.opacity/100));
    ball.dataset.style=style;ball.dataset.motion=String(prefs.motion);
-   ball.hidden=!!prefs.hidden||resident();
+   if(cfg)ball.style.setProperty('--live-hover',String(cfg.react.opacityOnHover));
    const corner=quick?anchor:null;
    if(resident()){panel.style.cssText='inset:0;width:100%;height:100%';return}
    if(panel.classList.contains('full')){panel.style.cssText='inset:8px;width:auto;height:auto';return}
@@ -49,7 +74,7 @@
    if(!ball)return;
    ball.classList.remove('quiet');clearTimeout(quiet);
    quiet=setTimeout(()=>{
-     if(!shown&&!ball.matches(':hover')&&prefs.snap){
+     if(!shown&&!prefs.positionLocked&&!ball.matches(':hover')&&prefs.snap){
        prefs.x=(prefs.x??1)>.5?1:0;ball.classList.add('quiet');place();
      }
    },prefs.snap*1000);
@@ -57,7 +82,10 @@
  function drag(node,kind){
    node.addEventListener('pointerdown',e=>{
      if(e.button!==0||(kind==='panel'&&e.target.closest('button,input,select')))return;
-     if(kind==='ball')e.preventDefault(); // Keep the editor selection until open() captures it.
+     if(kind==='ball'){
+       e.preventDefault(); // Keep the source selection until open() captures it.
+       if(prefs.positionLocked)return;
+     }
      const moving=kind==='ball'?ball:panel;
      if(kind!=='ball'&&(resident()||pinned))return;
      const a=moving.getBoundingClientRect(),origin=[e.clientX,e.clientY];
@@ -67,8 +95,9 @@
        if(!dragged&&Math.hypot(dx,dy)<4)return;
        dragged=true;
        if(kind==='ball'){
-         prefs.x=clamp((a.left+dx-10)/Math.max(1,innerWidth-a.width-20),0,1);
-         prefs.y=clamp((a.top+dy-10)/Math.max(1,innerHeight-a.height-52),0,1);
+         const gap=margins(ball.classList.contains('avatar-packed')?'lumi':ball.dataset.style);
+         prefs.x=clamp((a.left+dx-gap.x)/Math.max(1,innerWidth-a.width-2*gap.x),0,1);
+         prefs.y=clamp((a.top+dy-gap.y)/Math.max(1,innerHeight-a.height-gap.y-gap.bottom),0,1);
        }else if(kind==='resize'){
          quick=false;panel.classList.remove('quick');
          prefs.width=clamp(a.width+dx,336,innerWidth-16);prefs.height=clamp(a.height+dy,240,innerHeight-16);
@@ -111,18 +140,46 @@
    if(!on&&resident())SF.screens.collect('agent');
    prefs.hidden=!on;if(!on)close();place();remember();
  }
- function settings(){
-   const style=field('外观',prefs.style,[['character','工程精灵'],['core','灵核'],['spirit','数字精灵'],['minimal','极简'],['pixel','像素'],['custom','自定义图片']]);
-   const diameter=field('尺寸基准（46 对应 120 × 300）',prefs.diameter,null,{type:'number',min:30,max:92});
+ function settings(choice){
+   const packed=SF.avatarPack.lookUp(live?.current());
+   const style=field('外观',choice==='live2d'?'live2d':prefs.style,[['live2d',packed?'预载 · '+packed.name:'Live2D · 本地模型'],...SF.assistantMenu.skins]);
+   const diameter=field('尺寸基准（46 为原始大小）',prefs.diameter,null,{type:'number',min:30,max:92});
    const opacity=field('透明度（%）',prefs.opacity,null,{type:'number',min:25,max:100});
    const delay=field('闲置吸附（秒，0 关闭）',prefs.snap,null,{type:'number',min:0,max:1800});
    const motion=field('动效强度',prefs.motion,[['0','关闭'],['1','柔和'],['2','增强']]);
    const key=field('快速提问',prefs.hotkey,[['Ctrl+I','Ctrl+I · Markdown 中用 Ctrl+Shift+I'],['Ctrl+Shift+I','Ctrl+Shift+I'],['Alt+I','Alt+I'],['off','关闭']]);
    const hidden=field('隐藏悬浮球',!!prefs.hidden,null,{type:'checkbox'});
    const upload=field('自定义 PNG、WebP 或 GIF 图片','',null,{type:'file',accept:'image/png,image/webp,image/gif'});
+   const archive=field('模型 ZIP','',null,{type:'file',accept:'.zip'}),
+     folder=field('或选择模型目录','',null,{type:'file',webkitdirectory:true,multiple:true});
+   const current=note('选择包含 .model.json、.moc 和贴图的 Cubism 2 模型。');
+   const privacy=note('预载模型可直接离线使用。另行导入的模型首次启用时需从 unpkg.com 获取并校验 L2Dwidget 3.1.4，模型文件保存在本机。');
+   const imports=el('div','orb-import');
+   const erase=btn('清除本地模型和运行库',null,handle(async()=>{
+     if(!owner().defaultView.confirm('清除本机导入的 Live2D 模型和缓存的运行库？预载包、原始文件和对话记录不受影响。'))return;
+     await SF.assistantModel.clear();
+     erase.hidden=true;
+     if(prefs.style==='live2d'&&!SF.avatarPack.isPack(live?.current())){prefs.style='lumi';remember();place()}
+     current.textContent='模型缓存已清除';
+     style.value='lumi';style.onchange();
+   }));
+   erase.hidden=true;
+   imports.append(current,label(archive),label(folder),privacy,erase);
+   archive.onchange=()=>{if(archive.files.length)folder.value=''};
+   folder.onchange=()=>{if(folder.files.length)archive.value=''};
+   style.onchange=()=>{imports.hidden=style.value!=='live2d';upload.parentElement.hidden=style.value==='live2d'};
    const dialog=modal('助手外观和快捷键',{submit:async()=>{
+     if(style.value==='live2d'){
+       if(!live)throw Error('Live2D 组件未载入，请重新打开应用');
+       const files=archive.files.length?archive.files:folder.files;
+       if(files.length||!live.ready()){
+         current.textContent='正在校验资源并等待模型首帧…';
+         try{await live.load(files)}
+         catch(e){current.textContent='未更改已有模型。';throw e}
+       }
+     }
      const file=upload.files[0];
-     if(file){
+     if(file&&style.value!=='live2d'){
        if(file.size>1024*1024||!['image/png','image/webp','image/gif'].includes(file.type))throw Error('请选择不超过 1 MiB 的 PNG、WebP 或 GIF');
        const reader=new FileReader();
        prefs.image=await new Promise((ok,no)=>{reader.onload=()=>ok(reader.result);reader.onerror=no;reader.readAsDataURL(file)});
@@ -132,8 +189,14 @@
      Object.assign(prefs,{diameter:clamp(+diameter.value,30,92),opacity:clamp(+opacity.value,25,100),snap:clamp(+delay.value,0,1800),style:style.value,motion:+motion.value,hotkey:key.value});
      updateIcon();setVisible(!hidden.checked);state(phase);wake();
    }});
-   dialog.body.append(row(label(style),label(motion)),row(label(diameter),label(opacity)),label(delay),label(key),label(upload),label(hidden),
+   dialog.body.append(row(label(style),label(motion)),row(label(diameter),label(opacity)),label(delay),label(key),label(upload),imports,label(hidden),
      note('仅控制助手的显示范围。不会捕获其他窗口内容，也不会自动发送引用。'));
+   style.onchange();
+   if(window.indexedDB)SF.assistantModel?.list().then(data=>{
+     erase.hidden=!data.items.length;
+     const last=data.items.find(item=>item.id===data.active);
+     if(last&&!archive.files.length&&!folder.files.length)current.textContent='上次使用 · '+last.name+'　导入新模型将保留原模型。';
+   }).catch(()=>{});
    dialog.show(style);
  }
  function updateIcon(){
@@ -207,27 +270,25 @@
    const selected=capture();
    return suggestions(code?'code':'pdf',()=>selected||SF.appActions.assistantSource('current'));
  }
- function menu(e){
-   e.preventDefault();e.stopPropagation();
-   const div=el('div','dw-menu');owner().body.append(div);
-   const item=(id,label,action)=>({id:'assistant.'+id,label,action:handle(action)});
-   SF.actionMenu.show({root:div,x:e.clientX,y:e.clientY,trigger:ball,groups:[{items:[
-    item('open','打开完整对话',()=>SF.agent.open()),item('new','新会话',()=>{SF.agent.open();SF.agent.newSession()}),
-    item('float',resident()?'回到应用内':'桌面常驻',desktop),item('config','外观和快捷键…',settings),item('hide','隐藏悬浮球',()=>setVisible(false))
-   ]}],onClose:()=>div.remove()});
- }
  function build(){
    chat=document.getElementById('agent-panel');if(!chat)return;
    holder.id='assistant-float';home.append(holder);document.body.append(home);
-   ball=btn('AI 助手',null,()=>{},'assistant-ball');ball.id='assistant-ball';ball.textContent='';
+   ball=btn('AI 助手',null,()=>{},'assistant-ball');ball.id='assistant-ball';ball.dataset.ownContextMenu='';ball.textContent='';
    ball.innerHTML='<span class="orb-core"><i></i><b></b></span><span class="orb-ring"></span><span class="orb-dot"></span><img hidden alt="">';
    try{character=SF.createCompanion?.(ball)}catch(error){console.warn('Companion unavailable',error)}
+   live=SF.liveAssistant?.attach(ball,place);
+   lumi=SF.lumi?.attach(ball,place);
    ball.addEventListener('click',()=>{
      if(dragged){dragged=false;return}
+     lumi?.play('hop');
      clearTimeout(clickTimer);clickTimer=setTimeout(()=>shown?close():SF.agent.open(),200);
    });
    ball.ondblclick=()=>{clearTimeout(clickTimer);SF.agent.open();SF.agent.newSession()};
-   ball.onmouseenter=wake;ball.oncontextmenu=menu;
+   ball.onmouseenter=wake;
+   SF.assistantMenu.attach(ball,{prefs,live,lumi,settings,desktop,
+     toggle:()=>shown?close():SF.agent.open(),hide:()=>setVisible(false),
+     refresh(){updateIcon();remember();state(phase);place();wake()}
+   });
    let treeFile='';
    document.addEventListener('dragstart',e=>{
      const t=e.target.closest?.('.tree-row[data-dir="0"]');treeFile=t?.dataset.path||'';

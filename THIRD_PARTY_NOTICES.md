@@ -164,6 +164,14 @@ DigWriter 只使用其中的配色数值，不包含 VS Code 的程序代码。
 - [getrandom 0.4.3](https://docs.rs/crate/getrandom/0.4.3) 用于生成临时授权数据。本项目采用其 [MIT 许可](licenses/getrandom-MIT.txt)。
 - [subtle 2.6.1](https://docs.rs/crate/subtle/2.6.1) 用于校验会话标记，随附 [BSD-3-Clause 许可](licenses/subtle-BSD-3-Clause.txt)。
 
+## Live2D 可选外观（开发预览）
+
+Lumi 本地预览的分层贴图与定位数据来自用户提供的 `Lumi_New_standalone.html`（PixTV，`evolink-live2d/v1`）。预览版使用本地绘制代码。使用此预览不授予对外分发该角色的许可。
+
+本机提供的 Live2D 合集通过可选的 `DigWriter-Avatars.dwpack` 加载。专用预览包保留用户提供的 `js/live2d.js`、`live2d_3/js/live2dcubismcore.min.js`、`live2d_3/js/live2dcubismframework.js` 以及模型数据。资源归原作者或对应权利人所有。随附集合说明限制商业使用，请勿将个人资源包随软件公开分发。该文件不加入代码仓库或普通安装包。
+
+仅在用户首次通过单独导入器应用外部 Cubism 2 模型时，程序从 unpkg.com 读取 [live2d-widget 3.1.4](https://www.npmjs.com/package/live2d-widget/v/3.1.4) 的两个运行文件，按固定摘要校验后在隔离页面加载。参见 [L2Dwidget 上游项目](https://github.com/xiazeyu/live2d-widget.js) 和 [Live2D SDK 授权说明](https://www.live2d.com/en/sdk/license/)。应用安装包不内置该运行库或外部 Cubism 2 模型，模型使用和分发授权需按来源单独确认。
+
 ## 桌面 WebView
 
 桌面 WebView 使用 Wry 0.57.3。Copyright (c) 2020-2023 Ngo Iok Ui & Tauri Programme within The Commons Conservancy。保留 [MIT 许可](licenses/wry-MIT.txt)。本地 Windows 适配限制了原生 IPC 和主框架初始化代码的注入范围。源码和修改说明见 `vendor/wry/PATCHES.md`。

@@ -1,0 +1,1589 @@
+{
+  "source": "imuncle/live2d",
+  "revision": "b5caf5390c8c226f19c817ea37d5bc4452d85209",
+  "entries": [
+    {
+      "version": 2,
+      "folder": "22",
+      "name": "22",
+      "files": [
+        "model.2016.xmas.1.json",
+        "model.2016.xmas.2.json",
+        "model.2017.cba-normal.json",
+        "model.2017.cba-super.json",
+        "model.2017.newyear.json",
+        "model.2017.school.json",
+        "model.2017.summer.normal.1.json",
+        "model.2017.summer.normal.2.json",
+        "model.2017.summer.super.1.json",
+        "model.2017.summer.super.2.json",
+        "model.2017.tomo-bukatsu.high.json",
+        "model.2017.tomo-bukatsu.low.json",
+        "model.2017.valley.json",
+        "model.2017.vdays.json",
+        "model.2018.bls-summer.json",
+        "model.2018.bls-winter.json",
+        "model.2018.lover.json",
+        "model.2018.spring.json",
+        "model.default.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "22_high",
+      "name": "22_high",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "33",
+      "name": "33",
+      "files": [
+        "model.2016.xmas.1.json",
+        "model.2016.xmas.2.json",
+        "model.2017.cba-normal.json",
+        "model.2017.cba-super.json",
+        "model.2017.newyear.json",
+        "model.2017.school.json",
+        "model.2017.summer.normal.1.json",
+        "model.2017.summer.normal.2.json",
+        "model.2017.summer.super.1.json",
+        "model.2017.summer.super.2.json",
+        "model.2017.tomo-bukatsu.high.json",
+        "model.2017.tomo-bukatsu.low.json",
+        "model.2017.valley.json",
+        "model.2017.vdays.json",
+        "model.2018.bls-summer.json",
+        "model.2018.bls-winter.json",
+        "model.2018.lover.json",
+        "model.2018.spring.json",
+        "model.default.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "33_high",
+      "name": "33_high",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/88type_1809/destroy",
+      "name": "88type_1809 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/88type_1809/normal",
+      "name": "88type_1809 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/95type_405/destroy",
+      "name": "95type_405 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/95type_405/normal",
+      "name": "95type_405 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/ags-30",
+      "name": "ags-30",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "Alice",
+      "name": "Alice",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/armor",
+      "name": "armor",
+      "files": [
+        "model1.json",
+        "model2.json",
+        "model3.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "HyperdimensionNeptunia/blanc_classic",
+      "name": "blanc_classic",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "HyperdimensionNeptunia/blanc_normal",
+      "name": "blanc_normal",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "HyperdimensionNeptunia/blanc_swimwear",
+      "name": "blanc_swimwear",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "bronya",
+      "name": "bronya",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "bronya_1",
+      "name": "bronya_1",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "chiaki_kitty",
+      "name": "chiaki_kitty",
+      "files": [
+        "chiaki_kitty.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "chitose",
+      "name": "chitose",
+      "files": [
+        "chitose.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/command",
+      "name": "command",
+      "files": [
+        "model1.json",
+        "model2.json",
+        "model3.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "date_16",
+      "name": "date_16",
+      "files": [
+        "date_16.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/dsr50_1801/destroy",
+      "name": "dsr50_1801 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/dsr50_1801/normal",
+      "name": "dsr50_1801 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/dsr50_2101/destroy",
+      "name": "dsr50_2101 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/dsr50_2101/normal",
+      "name": "dsr50_2101 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "Epsilon2.1",
+      "name": "Epsilon2.1",
+      "files": [
+        "Epsilon2.1.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/fn57_2203/destroy",
+      "name": "fn57_2203 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/fn57_2203/normal",
+      "name": "fn57_2203 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/fortress",
+      "name": "fortress",
+      "files": [
+        "model1.json",
+        "model2.json",
+        "model3.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "fox",
+      "name": "fox",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/g36c_1202/destroy",
+      "name": "g36c_1202 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/g36c_1202/normal",
+      "name": "g36c_1202 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/g41_2401/destroy",
+      "name": "g41_2401 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/g41_2401/normal",
+      "name": "g41_2401 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/gelina/normal",
+      "name": "gelina · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/golden",
+      "name": "golden",
+      "files": [
+        "model1.json",
+        "model2.json",
+        "model3.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/grizzly_2102/destroy",
+      "name": "grizzly_2102 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/grizzly_2102/normal",
+      "name": "grizzly_2102 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "hallo_16",
+      "name": "hallo_16",
+      "files": [
+        "hallo_16.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "haru",
+      "name": "haru",
+      "files": [
+        "haru_01.model.json",
+        "haru_02.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "haruto",
+      "name": "haruto",
+      "files": [
+        "haruto.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "hibiki",
+      "name": "hibiki",
+      "files": [
+        "hibiki.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "hijiki",
+      "name": "hijiki",
+      "files": [
+        "hijiki.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "himeko",
+      "name": "himeko",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "HyperdimensionNeptunia/histoire",
+      "name": "histoire",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "HyperdimensionNeptunia/histoirenohover",
+      "name": "histoirenohover",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/hk416_805/destroy",
+      "name": "hk416_805 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/hk416_805/normal",
+      "name": "hk416_805 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "iio",
+      "name": "iio",
+      "files": [
+        "iio.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "illyasviel",
+      "name": "illyasviel",
+      "files": [
+        "illyasviel.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "index",
+      "name": "index",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "izumi",
+      "name": "izumi",
+      "files": [
+        "izumi.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "jin",
+      "name": "jin",
+      "files": [
+        "jin.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "kanzaki",
+      "name": "kanzaki",
+      "files": [
+        "kanzaki.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "katou_01",
+      "name": "katou_01",
+      "files": [
+        "katou_01.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "kiana",
+      "name": "kiana",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "Kobayaxi",
+      "name": "Kobayaxi",
+      "files": [
+        "Kobayaxi.model.json",
+        "Kobayaxi.settings.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/kp31_310/destroy",
+      "name": "kp31_310 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/kp31_310/normal",
+      "name": "kp31_310 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/kp31_1103/destroy",
+      "name": "kp31_1103 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/kp31_1103/normal",
+      "name": "kp31_1103 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/kp31_3101/destroy",
+      "name": "kp31_3101 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/kp31_3101/normal",
+      "name": "kp31_3101 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "kuroko",
+      "name": "kuroko",
+      "files": [
+        "kuroko.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "kurumi",
+      "name": "kurumi",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "len",
+      "name": "len",
+      "files": [
+        "len.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "len_impact",
+      "name": "len_impact",
+      "files": [
+        "len_impact.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "len_space",
+      "name": "len_space",
+      "files": [
+        "len_space.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "len_swim",
+      "name": "len_swim",
+      "files": [
+        "len_swim.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "liang",
+      "name": "liang",
+      "files": [
+        "2.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "live_uu",
+      "name": "live_uu",
+      "files": [
+        "model.json",
+        "model_usb.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/m1928a1_1501/destroy",
+      "name": "m1928a1_1501 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/m1928a1_1501/normal",
+      "name": "m1928a1_1501 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "makoto0",
+      "name": "makoto0",
+      "files": [
+        "makoto0.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "mashiro",
+      "name": "mashiro",
+      "files": [
+        "ryoufuku.model.json",
+        "seifuku.model.json",
+        "shifuku.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "mei",
+      "name": "mei",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "mikoto",
+      "name": "mikoto",
+      "files": [
+        "mikoto.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "miku",
+      "name": "miku",
+      "files": [
+        "miku.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/mlemk1_604/destroy",
+      "name": "mlemk1_604 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/mlemk1_604/normal",
+      "name": "mlemk1_604 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "moon",
+      "name": "moon",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "murakumo",
+      "name": "murakumo",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "HyperdimensionNeptunia/nepgear",
+      "name": "nepgear",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "HyperdimensionNeptunia/nepgear_extra",
+      "name": "nepgear_extra",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "HyperdimensionNeptunia/nepgearswim",
+      "name": "nepgearswim",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "HyperdimensionNeptunia/nepmaid",
+      "name": "nepmaid",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "HyperdimensionNeptunia/nepnep",
+      "name": "nepnep",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "HyperdimensionNeptunia/nepswim",
+      "name": "nepswim",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "HyperdimensionNeptunia/neptune_classic",
+      "name": "neptune_classic",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "HyperdimensionNeptunia/neptune_santa",
+      "name": "neptune_santa",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "HyperdimensionNeptunia/noir",
+      "name": "noir",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "HyperdimensionNeptunia/noir_classic",
+      "name": "noir_classic",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "HyperdimensionNeptunia/noir_santa",
+      "name": "noir_santa",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "HyperdimensionNeptunia/noireswim",
+      "name": "noireswim",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/ntw20_2301/destroy",
+      "name": "ntw20_2301 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/ntw20_2301/normal",
+      "name": "ntw20_2301 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/ots14_3001/destroy",
+      "name": "ots14_3001 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/ots14_3001/normal",
+      "name": "ots14_3001 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "penchan",
+      "name": "penchan",
+      "files": [
+        "penchan.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "Pio",
+      "name": "Pio",
+      "files": [
+        "model.json",
+        "model1.json",
+        "model2.json",
+        "model3.json",
+        "model4.json",
+        "model5.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "platelet",
+      "name": "platelet",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "platelet-2",
+      "name": "platelet-2",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "platelet-3",
+      "name": "platelet-3",
+      "files": [
+        "kesyoban.model.json",
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/px4storm_2801/destroy",
+      "name": "px4storm_2801 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/px4storm_2801/normal",
+      "name": "px4storm_2801 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "redeemer",
+      "name": "redeemer",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "rem",
+      "name": "rem",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/rfb_1601/destroy",
+      "name": "rfb_1601 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/rfb_1601/normal",
+      "name": "rfb_1601 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "ryoufuku",
+      "name": "ryoufuku",
+      "files": [
+        "ryoufuku.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "sagiri",
+      "name": "sagiri",
+      "files": [
+        "sagiri.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "sakura",
+      "name": "sakura",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/sat8_2601/destroy",
+      "name": "sat8_2601 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/sat8_2601/normal",
+      "name": "sat8_2601 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "saten",
+      "name": "saten",
+      "files": [
+        "saten.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "seele",
+      "name": "seele",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "seifuku",
+      "name": "seifuku",
+      "files": [
+        "seifuku.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/shield",
+      "name": "shield",
+      "files": [
+        "model1.json",
+        "model2.json",
+        "model3.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "shifuku",
+      "name": "shifuku",
+      "files": [
+        "shifuku.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "shifuku2",
+      "name": "shifuku2",
+      "files": [
+        "shifuku2.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "shizuku",
+      "name": "shizuku",
+      "files": [
+        "shizuku.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "sin",
+      "name": "sin",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "snow_miku",
+      "name": "snow_miku",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "stl",
+      "name": "stl",
+      "files": [
+        "stl.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "Terisa",
+      "name": "Terisa",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "theresa",
+      "name": "theresa",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "Tia",
+      "name": "Tia",
+      "files": [
+        "index.json",
+        "index1.json",
+        "index2.json",
+        "index3.json",
+        "index4.json",
+        "index5.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "tororo",
+      "name": "tororo",
+      "files": [
+        "tororo.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "touma",
+      "name": "touma",
+      "files": [
+        "touma.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "tsumiki",
+      "name": "tsumiki",
+      "files": [
+        "tsumiki.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/type64-ar_2901/destroy",
+      "name": "type64-ar_2901 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/type64-ar_2901/normal",
+      "name": "type64-ar_2901 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "uiharu",
+      "name": "uiharu",
+      "files": [
+        "uiharu.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "unitychan",
+      "name": "unitychan",
+      "files": [
+        "unitychan.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/vector_1901/destroy",
+      "name": "vector_1901 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/vector_1901/normal",
+      "name": "vector_1901 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "HyperdimensionNeptunia/vert_classic",
+      "name": "vert_classic",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "HyperdimensionNeptunia/vert_normal",
+      "name": "vert_normal",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "HyperdimensionNeptunia/vert_swimwear",
+      "name": "vert_swimwear",
+      "files": [
+        "index.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "Violet",
+      "name": "Violet",
+      "files": [
+        "14.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/wa2000_6/destroy",
+      "name": "wa2000_6 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/wa2000_6/normal",
+      "name": "wa2000_6 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "wanko",
+      "name": "wanko",
+      "files": [
+        "wanko.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "wed_16",
+      "name": "wed_16",
+      "files": [
+        "wed_16.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/welrod_1401/destroy",
+      "name": "welrod_1401 · destroy",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "dollsfrontline/welrod_1401/normal",
+      "name": "welrod_1401 · normal",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "xiaomai",
+      "name": "xiaomai",
+      "files": [
+        "xiaomai.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "yukari_model",
+      "name": "yukari_model",
+      "files": [
+        "yukari_model.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "yuri",
+      "name": "yuri",
+      "files": [
+        "model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "YuzukiYukari",
+      "name": "YuzukiYukari",
+      "files": [
+        "YuzukiYukari.model.json"
+      ]
+    },
+    {
+      "version": 2,
+      "folder": "z16",
+      "name": "z16",
+      "files": [
+        "z16.model.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/sipeibojue_5",
+      "name": "Admiral Graf Spee",
+      "files": [
+        "sipeibojue_5.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/mingshi",
+      "name": "Akashi",
+      "files": [
+        "mingshi.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/huangjiafangzhou_3",
+      "name": "Ark Royal (Banquet Guardian)",
+      "files": [
+        "huangjiafangzhou_3.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/aidang_2",
+      "name": "Atago (Midsummer March)",
+      "files": [
+        "aidang_2.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/lingbo",
+      "name": "Ayanami",
+      "files": [
+        "lingbo.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/beierfasite_2",
+      "name": "Belfast (Iridescent Rose)",
+      "files": [
+        "beierfasite_2.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/bisimai_2",
+      "name": "Bismarck (Majesty of the Ironblood)",
+      "files": [
+        "3712cc44403f6c247db4d7c0edd16016.model3.json",
+        "bisimai_2.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/heitaizi_2",
+      "name": "Black Prince",
+      "files": [
+        "heitaizi_2.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/banrenma_2",
+      "name": "Centaur (Undine of the Beach)",
+      "files": [
+        "banrenma_2.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/kelifulan_3",
+      "name": "Cleveland (Gentry Knight)",
+      "files": [
+        "kelifulan_3.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/deyizhi_3",
+      "name": "Deutschland (Service Time?!)",
+      "files": [
+        "deyizhi_3.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/dunkeerke_2",
+      "name": "Dunkerque (Summer Sucré)",
+      "files": [
+        "dunkeerke_2.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/aierdeliqi_5",
+      "name": "Eldridge",
+      "files": [
+        "aierdeliqi_5.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/aierdeliqi_4",
+      "name": "Eldridge (New Year's Handholding)",
+      "files": [
+        "aierdeliqi_4.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/aimierbeierding_2",
+      "name": "Emile Bertin (Côte d'Azur)",
+      "files": [
+        "aimierbeierding_2.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/chuixue_3",
+      "name": "Fubuki (Music Pixy)",
+      "files": [
+        "chuixue_3.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/genaisennao_2",
+      "name": "Gneisenau",
+      "files": [
+        "genaisennao_2.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/qibolin_2",
+      "name": "Graf Zeppelin (Beachside Urd)",
+      "files": [
+        "qibolin_2.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/huonululu_5",
+      "name": "Honolulu",
+      "files": [
+        "huonululu_5.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/huonululu_3",
+      "name": "Honolulu (Summer Accident?!)",
+      "files": [
+        "huonululu_3.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/yichui_2",
+      "name": "Ibuki (Wish of a Snow Goddess)",
+      "files": [
+        "yichui_2.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/biaoqiang",
+      "name": "Javelin",
+      "files": [
+        "biaoqiang.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/biaoqiang_3",
+      "name": "Javelin (Beach Picnic!)",
+      "files": [
+        "biaoqiang_3.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/lafei",
+      "name": "Laffey",
+      "files": [
+        "lafei.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/lafei_4",
+      "name": "Laffey (New Year Rabbit)",
+      "files": [
+        "lafei_4.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/ninghai_4",
+      "name": "Ning Hai",
+      "files": [
+        "ninghai_4.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/pinghai_4",
+      "name": "Ping Hai",
+      "files": [
+        "pinghai_4.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/xianghe_2",
+      "name": "Shōkaku",
+      "files": [
+        "xianghe_2.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/tianlangxing_3",
+      "name": "Sirius (Midsummer Seirios)",
+      "files": [
+        "tianlangxing_3.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/shengluyisi_2",
+      "name": "St. Louis (Splendor of Spring)",
+      "files": [
+        "shengluyisi_2.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/shengluyisi_3",
+      "name": "St. Louis (Tipsy Snow)",
+      "files": [
+        "shengluyisi_3.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/taiyuan_2",
+      "name": "Tai Yuan (Clamorous Tortoise)",
+      "files": [
+        "taiyuan_2.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/dafeng_2",
+      "name": "Taihou (Forbidden Feast)",
+      "files": [
+        "dafeng_2.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/tierbici_2",
+      "name": "Tirpitz (Snow-melting Summer)",
+      "files": [
+        "tierbici_2.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/dujiaoshou_4",
+      "name": "Unicorn (Amusement Park Date)",
+      "files": [
+        "dujiaoshou_4.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/xixuegui_4",
+      "name": "Vampire",
+      "files": [
+        "xixuegui_4.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/xuefeng",
+      "name": "Yukikaze",
+      "files": [
+        "xuefeng.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/z23",
+      "name": "Z23",
+      "files": [
+        "z23.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/z46_2",
+      "name": "Z46 (First Summer)",
+      "files": [
+        "z46_2.model3.json"
+      ]
+    },
+    {
+      "version": 3,
+      "folder": "Azue Lane(JP)/zhala_2",
+      "name": "Zara",
+      "files": [
+        "zhala_2.model3.json"
+      ]
+    }
+  ]
+}
