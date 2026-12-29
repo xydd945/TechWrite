@@ -2454,40 +2454,68 @@ body.window-resizing *{transition:none!important;animation:none!important}
 .dock-pane-body>#terminal-panel .terminal-instance .xterm-screen canvas,
 .dock-pane-body>#terminal-panel .terminal-instance .xterm-viewport{border-radius:0}
 
-/* ---------- 1.35.0：统一查找面板（对标 VS Code，终端/源码/渲染区/PDF 共用） ----------
-   position:fixed + JS 按 getBoundingClientRect 定位：dock 面板有 overflow:hidden，
-   absolute 会被裁掉，这正是旧查找条跑到窗口角落里、还被切半的原因。 */
-.find-widget{position:fixed;z-index:120;display:flex;flex-direction:column;align-items:stretch;
-  width:min(430px,calc(100vw - 24px));box-sizing:border-box;
-  padding:3px 4px 3px 6px;background:var(--paper);border:1px solid var(--line);border-radius:6px;
-  box-shadow:0 4px 10px rgba(15,23,42,.14),0 0 0 1px rgba(15,23,42,.04)}
-.find-widget .find-row{display:flex;align-items:center;gap:2px}
-.find-widget .find-row+.find-row{margin-top:3px;padding-top:3px;border-top:1px solid var(--line-soft)}
-.find-widget .find-expand{flex:0 0 14px;width:14px;padding:3px 0!important;font-size:10px!important}
-.find-widget .find-expand.active{color:var(--accent)}
-.find-widget .find-replace{flex:1 1 auto;min-width:96px;border:0;background:transparent;color:var(--ink);
-  font:12px/1.6 var(--font-serif);outline:none;padding:2px 2px}
-.find-widget .find-replace::placeholder{color:var(--ink-faint)}
-.find-widget button.find-replace-one,.find-widget button.find-replace-all{flex:0 0 auto;white-space:nowrap}
-.find-widget .find-replace-row.hidden{display:none}
-.find-widget.hidden{display:none}
-.find-widget .find-input{flex:1 1 auto;width:auto;min-width:96px;border:0;background:transparent;color:var(--ink);
-  font:12px/1.6 var(--font-serif);outline:none;padding:2px 2px}
-.find-widget .find-input::placeholder{color:var(--ink-faint)}
-/* 正则写错：与「无结果」的红色一致，但落在输入框上，用户一眼知道是自己写错了 */
-.find-widget .find-input.invalid{color:#b91c1c}
-.find-widget .find-input.invalid::placeholder{color:#b91c1c}
-.find-widget .find-count{font-size:11px;color:var(--ink-faint);min-width:40px;text-align:center;
-  font-variant-numeric:tabular-nums}
-.find-widget .find-count.empty{color:#b91c1c}
-.find-widget button{border:0;background:transparent;color:var(--ink-soft);cursor:pointer;
-  font:12px/1 var(--font-serif);padding:3px 5px;border-radius:4px}
-.find-widget button:hover{background:var(--accent-bg);color:var(--accent)}
-.find-widget button.find-toggle{font-size:11px;letter-spacing:-.2px}
-.find-widget button.find-toggle.active{background:var(--accent-bg);color:var(--accent);
-  box-shadow:inset 0 0 0 1px var(--accent)}
-.find-widget button.find-close{font-size:14px;line-height:1;padding:1px 6px 3px}
+/* Panel-local find floats above the owning viewport. A container query
+   keeps the input usable when an editor or terminal is split. */
+.find-widget{position:fixed;z-index:1040;display:flex;flex-direction:column;align-items:stretch;container-type:inline-size;
+  padding:8px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;box-sizing:border-box;gap:7px;
+  font:14px/1.45 var(--interface,system-ui);color:var(--ink);background:var(--paper-2);
+  border:1px solid color-mix(in srgb,var(--line) 74%,var(--accent));border-radius:10px;
+  box-shadow:0 8px 24px #05193129,0 2px 6px #06152819;animation:dw-find-in .135s ease-out}
+.find-widget.hidden,.find-widget [hidden],.find-widget .hidden{display:none!important}
+.find-widget .find-row,.find-widget .find-field,.find-widget .find-modes,.find-widget .find-steps{display:flex;align-items:center;gap:4px;min-width:0}
+.find-widget .find-primary{gap:6px}
+.find-widget .find-field,.find-widget .find-replace{height:37px;box-sizing:border-box;flex:1 1 0;min-width:0;background:var(--paper);
+  border:1px solid var(--line);border-radius:6px;padding:0 10px;color:var(--ink);font:inherit;outline:none}
+.find-widget .find-field{gap:8px}
+.find-widget .find-field:focus-within,.find-widget .find-replace:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-bg)}
+.find-widget .find-input{background:transparent;color:var(--ink);padding:0;border:0;font:inherit;font-size:15px;flex:1 1 0;min-width:0;width:0;outline:none}
+.find-widget input::placeholder{color:var(--ink-faint)}
+.find-widget svg{display:block;flex:none;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.find-widget svg.find-icon{color:var(--ink-soft);width:16px;height:16px}
+.find-widget .find-input.invalid,.find-widget .find-count.empty{color:var(--term-red,#da6371)}
+.find-widget .find-field:has(.invalid){border-color:var(--term-red,#da6371)}
+.find-widget .find-count{font:500 12px/1.4 var(--font-mono);color:var(--ink-soft);flex:0 1 auto;max-width:46%;
+  white-space:nowrap;text-overflow:ellipsis;overflow:hidden;min-width:0;letter-spacing:0}
+.find-widget .find-count:empty{display:none}
+.find-widget button{display:grid;place-items:center;box-sizing:border-box;flex:none;min-width:30px;height:31px;
+  border:1px solid transparent;background:transparent;color:var(--ink-soft);font:500 13px/1 var(--interface,system-ui);
+  padding:0 5px;border-radius:5px;cursor:pointer;transition:color .12s,background .12s}
+.find-widget button:hover:not(:disabled),.find-widget button:focus-visible{color:var(--accent);background:var(--accent-bg)}
+.find-widget button:focus-visible{outline:1px solid var(--accent)}
+.find-widget button.active{background:var(--accent-bg);color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
 .find-widget button:disabled{opacity:.4;cursor:default}
+.find-widget .find-expand{min-width:23px;font-size:16px}
+.find-widget .find-toggle{font:600 13px/1 var(--font-mono)}
+.find-widget .find-toggle[data-opt=wholeWord]{text-decoration:underline;text-underline-offset:3px}
+.find-widget .find-steps{gap:1px;border-left:1px solid var(--line);padding-left:5px}
+.find-widget .find-replace-row{padding-left:29px;gap:6px;flex-wrap:wrap}
+.find-widget .find-replace-row button{border-color:var(--line);min-width:54px;padding-inline:10px;color:var(--ink)}
+.find-widget .find-replace-row .find-replace-all{background:var(--accent-bg);color:var(--accent)}
+@container (max-width:455px){
+  .find-widget .find-primary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px}
+  .find-widget .find-expand{grid-column:1;grid-row:1}
+  .find-widget .find-field{grid-column:2;grid-row:1}
+  .find-widget .find-expand[hidden]+.find-field{grid-column:1/3}
+  .find-widget .find-close{grid-column:3;grid-row:1}
+  .find-widget .find-modes{grid-column:1/3;grid-row:2;justify-self:start}
+  .find-widget .find-steps{grid-column:2/4;grid-row:2;justify-self:end;border:none;padding:0}
+  .find-widget .find-replace-row{padding-left:0}
+}
+@container (max-width:285px){
+  .find-widget .find-row{gap:2px}
+  .find-widget .find-field{padding-inline:6px;gap:4px}
+  .find-widget svg.find-icon{display:none}
+  .find-widget .find-replace{flex-basis:100%}
+  .find-widget .find-replace-row{justify-content:flex-end}
+  .find-widget .find-modes,.find-widget .find-steps{gap:0}
+  .find-widget button{min-width:26px;padding-inline:3px}
+  .find-widget .find-expand{min-width:18px}
+}
+@container (max-width:148px){
+  .find-widget .find-steps{grid-row:3}
+}
+@keyframes dw-find-in{from{opacity:.3;transform:translateY(-3px)}}
+@media(prefers-reduced-motion:reduce){.find-widget{animation:none}}
 /* 渲染区高亮走 CSS Custom Highlight API：不改 DOM，不会污染 contenteditable 源码与撤销栈 */
 ::highlight(sf-find){background:#fde68a;color:#111827}
 ::highlight(sf-find-current){background:#f59e0b;color:#111827}
@@ -2855,8 +2883,8 @@ body.editor-pane-dragging .dv-tab,body.editor-pane-dragging .tab{cursor:grabbing
   border-radius:4px;background:var(--paper-2);color:var(--ink);font:11px var(--font-mono);outline:none}
 
 /* ---------- v1.44.0 D.1-A：工作区全文检索（动态浮层 #ws-search） ----------
-   与 .reg-modal 同源配色（--paper / --line / --shadow），顶部居中、z-index 130 压在既有弹窗之上。 */
-.ws-search{position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:130;
+   工作区检索与面板查找共用定位逻辑。 */
+.ws-search{position:fixed;top:56px;box-sizing:border-box;container-type:inline-size;z-index:1040;
   display:flex;flex-direction:column;width:min(620px, calc(100vw - 32px));max-height:70vh;overflow-y:auto;
   background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;
   box-shadow:0 18px 48px var(--shadow);font-family:var(--font-serif)}

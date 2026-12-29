@@ -20,8 +20,11 @@
 .report-frame{display:block;width:100%;height:100%;border:0;color-scheme:light}
 .report-status{position:absolute;bottom:12px;left:12px;color:var(--ink);background:var(--paper);box-shadow:0 1px 8px #0002;padding:5px 10px;font-size:12px}
 .report-notice{padding:5px 12px;font-size:12px;background:var(--paper-2);color:var(--ink-soft);overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
-.report-search{position:absolute;right:12px;top:36px;max-width:calc(100% - 24px);box-shadow:0 6px 20px #0003;border:1px solid var(--line);border-radius:0 0 6px 6px;z-index:2}
-.report-search input{width:210px;min-width:0;background:var(--paper);color:var(--ink);font:inherit;border:1px solid var(--line);padding:5px 7px;border-radius:4px}
+.html-reader .report-search{position:absolute;right:10px;top:40px;width:min(500px,calc(100% - 20px));box-sizing:border-box;box-shadow:0 8px 24px #05193129;border:1px solid var(--line);border-radius:10px;z-index:2;padding:8px;gap:5px}
+.report-search .report-action{height:32px;min-width:30px}
+.report-search input:focus{outline:1px solid var(--accent);box-shadow:0 0 0 2px var(--accent-bg)}
+@container report (max-width:350px){.html-reader .report-search{flex-wrap:wrap}.html-reader .report-search input{flex-basis:100%}}
+.report-search input{flex:1;height:36px;min-width:0;background:var(--paper);color:var(--ink);font:15px var(--interface);border:1px solid var(--line);padding:5px 7px;border-radius:4px}
 .report-search output{min-width:50px;color:var(--ink-soft);text-align:center}
 @container report (max-width:520px){.report-mode{display:none}.report-path{margin:0 3px}.report-tools{padding-inline:3px;gap:0}}
 @container report (max-width:340px){.report-action{padding-inline:3px;min-width:20px}}

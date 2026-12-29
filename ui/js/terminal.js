@@ -931,7 +931,6 @@ window.SF.terminal = (function () {
       } catch (err) { /* ignore */ }
     }
     var binding = target.findBinding;
-    binding.listeners = [];
     var last = { query: '', opts: null };
     var withOpts = function (opts) {
       return {
@@ -944,7 +943,7 @@ window.SF.terminal = (function () {
     };
     return {
       kind: 'terminal',
-      el: els.body || els.panel || document.body,
+      el: target.el || els.body || els.panel || document.body,
       canReplace: false,      // 终端是输出流，替换按钮应当置灰而不是静默无反应
       search: function (query, opts) {
         last = { query: query || '', opts: opts };
@@ -2454,7 +2453,7 @@ window.SF.terminal = (function () {
     isPanelOpen: function () { return !!(els.panel && !els.panel.classList.contains('hidden')); },
     /* v1.33.0 D.3：验证记录摘录（回归脚本可直接调；第二参数可传假 term / entry 做离线验证） */
     /* 统一查找面板的入口：按焦点所在终端返回查找目标（find.js 的 Ctrl+F 路由用） */
-    findTargetFor: function () { return findTarget(); },
+    findTargetFor: function (host) { return findTarget(host?.dataset.uid?findTerm(host.dataset.uid):undefined); },
     captureRecentLines: captureRecentLines,
     buildValidationRecord: validationRecordBlock,
     insertValidationRecord: insertValidationRecord,

@@ -92,6 +92,7 @@ module.exports=async function({page,ev,wait,shot}){
        SF.terminal.select(a.uid);await send(a,'/work/Atlas/rtl');
        SF.terminal.select(b.uid);await send(b,'/work/Atlas/rtl');
        await SF.terminal.toggleSplit(a.uid);SF.layoutStudio.apply('wave');SF.layoutStudio.apply('terminal');
+       window.splitTerms=[a,b];
        const original=input.length;
        await SF.terminal.openRemote('B',{x11:false,cwd:'/work/Atlas/rtl'});
        return {unchanged:SF.remoteWorkspace.primary()===m,original,input,moves,total:SF.terminal.count()};
@@ -100,6 +101,22 @@ module.exports=async function({page,ev,wait,shot}){
      assert.equal(check.input.length,1);assert.equal(check.input[0][1],'shell-3');
      assert.equal(check.total,3);assert(check.unchanged);
      await shot('terminal-rail');
+     await page.evaluate(async()=>{
+       const [first,second]=splitTerms;
+       SF.terminal.select(first.uid);await SF.terminal.toggleSplit(second.uid);
+       if(!second.el.classList.contains('active'))await SF.terminal.toggleSplit(second.uid);
+       for(const [i,t] of splitTerms.entries())await new Promise(done=>t.term.write('Atlas remote '+i+'\\r\\n',done));
+     });
+     await wait(350);
+     for(const i of [0,1]){
+       await page.evaluate(i=>{const t=splitTerms[i];t.term.focus()},i);
+       await page.keyboard.press('Control+Shift+f');
+       await page.locator('.find-widget:visible .find-input').fill('Atlas remote '+i);await wait(220);
+       const region=await page.evaluate(i=>{const a=splitTerms[i].el.getBoundingClientRect(),b=document.querySelector('.find-widget').getBoundingClientRect();return {x:a.right-b.right,y:b.top-a.top,w:a.width,query:SF.find.state().results.count}},i);
+       assert(Math.abs(region.x-(region.w<380?6:10))<3&&Math.abs(region.y-(region.w<380?6:10))<3&&region.query===1,JSON.stringify(region));
+       await page.keyboard.press('Escape');
+     }
+     console.log('PASS terminal searches stay over their own session');
      console.log('PASS two connections, three live shells, per-shell OSC 7 opt-in and zero input on preset change');
    }
    await ev('SF.remoteWorkspace.localOnly()');

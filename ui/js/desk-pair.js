@@ -82,7 +82,12 @@
       return row;
     },23);
     const release=SF.overview?.pair(wrap,body,text,starts,target.kind==='md'?'markdown':lang);
-    entry.dispose=()=>{release?.();list.dispose()};list.set(starts.length,true);
+    body.tabIndex=0;
+    const stopFind=SF.find?.registerSurface?.(body,()=>SF.find.readonlyTarget(body,{
+      kind:'comparison',text:()=>text,
+      reveal(offset){list.select(SF.documentIndex.upper(starts,offset,x=>x))}
+    }));
+    entry.dispose=()=>{stopFind?.();release?.();list.dispose()};list.set(starts.length,true);
   });
   function waveform(id,side='right'){
     const recording=SF.traceNative.compare(id);

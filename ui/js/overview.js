@@ -113,7 +113,7 @@
   }
   function search(host,hits,range){
     searches.delete(host);
-    for(const rail of rails.values()){
+    for(const rail of SF.mapRail.views){
       if(rail.source.host!==host)continue;
       const index=rail.source.index;
       if(hits?.count&&index){
@@ -339,7 +339,8 @@
   function pair(container,scroll,text,starts,lang){
     if(!window.ResizeObserver||!window.CanvasRenderingContext2D)return;
     const index=new SF.documentIndex.Index(SF.documentIndex.fallback(text,starts),lang);
-    const adapter={index,count:()=>starts.length,markdown:lang==='markdown',
+    const adapter={index,host:scroll,count:()=>starts.length,markdown:lang==='markdown',
+      markers:()=>searchLines(scroll,index),
       structure:()=>index.symbols,metric:i=>index.at(i),text:(i,max)=>index.text(i,max),
       viewport:()=>viewport(scroll,starts.length),
       pan:f=>{scroll.scrollTop=f*(scroll.scrollHeight-scroll.clientHeight)},

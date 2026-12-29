@@ -221,7 +221,12 @@
     }
     port.onmessage=({data})=>{
       if(data.type==='zoom')document.documentElement.style.zoom=data.zoom;
-      if(data.type==='position')locate(data);
+      if(data.type==='position'){
+        // Defer the initial anchor until the zoomed viewport is laid out.
+        // Tell the host when it is safe to remove the loading indicator.
+        if(data.initial)requestAnimationFrame(()=>{locate(data);send('positioned')});
+        else locate(data);
+      }
       if(data.type==='find')find(data.text,data.step);
     };
     listen('click',ev=>{
@@ -390,8 +395,9 @@
           port.onmessage=({data})=>{
             if(dead||!frame||!data)return;
             if(data.type==='ready'){
+              send({type:'zoom',zoom});send({type:'position',...page(),initial:true});
+            }else if(data.type==='positioned'){
               ready=true;status.hidden=true;
-              send({type:'zoom',zoom});send({type:'position',...page()});
               if(query.value)find();
               if(active)SF.viewerPersist.trim(layer.parentNode);
             }else if(data.type==='position'&&ready&&Number.isFinite(data.top)&&Number.isFinite(data.left)){

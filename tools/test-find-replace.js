@@ -341,8 +341,8 @@ function test(name, fn) {
     });
   });
 
-  /* 面板位置：固定贴视口右上。曾经贴在「被查区域右上角」，PDF 里正好压在白页边缘看不见 */
-  test('面板定位：大目标下也固定在视口右上（不跟着目标跑）', function () {
+  /* 控件使用聚焦面板的可视尺寸，禁止把定位回退到窗口右侧。 */
+  test('面板定位：宽面板让出标题栏，保留大输入框', function () {
     const big = d.createElement('div');
     big.textContent = 'PDF body';
     d.body.appendChild(big);
@@ -352,14 +352,14 @@ function test(name, fn) {
     find.open(find.domTarget(big));
     const widget = d.querySelector('.find-widget');
     assert.ok(widget, '没有建出面板');
-    assert.strictEqual(widget.style.top, '48px', '没有让开标题栏（应为 48px）：' + widget.style.top);
-    /* 视口 1024 宽、面板按默认 320 估算 → 1024-320-24 */
-    assert.strictEqual(widget.style.left, '680px', '没有贴视口右边：' + widget.style.left);
+    assert.strictEqual(widget.style.top, '50px');
+    assert.strictEqual(widget.style.width,'568px');
+    assert.strictEqual(widget.style.left, '446px');
     find.close({ silent: true });
     big.remove();
   });
 
-  test('面板定位：小目标同样固定在视口右上', function () {
+  test('面板定位：窄分屏的查找条留在分屏内', function () {
     const small = d.createElement('div');
     small.textContent = 'short';
     d.body.appendChild(small);
@@ -368,8 +368,10 @@ function test(name, fn) {
     };
     find.open(find.domTarget(small));
     const widget = d.querySelector('.find-widget');
-    assert.strictEqual(widget.style.top, '48px', '小目标下没有让开标题栏：' + widget.style.top);
-    assert.strictEqual(widget.style.left, '680px', '小目标下左边漂了：' + widget.style.left);
+    assert.strictEqual(widget.style.top,'406px');
+    assert.strictEqual(widget.style.left,'106px');
+    assert.strictEqual(widget.style.width,'188px');
+    assert.strictEqual(widget.style.maxHeight,'88px');
     find.close({ silent: true });
     small.remove();
   });

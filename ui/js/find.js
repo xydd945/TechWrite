@@ -61,7 +61,8 @@ window.SF.find = (function () {
   }
 
   /* 源码与代码共享查找逻辑。正则和大文件在本地 Worker 运行。 */
-  function textareaTarget(el) {
+  function textareaTarget(el,readonly=null) {
+    const content=()=>readonly?readonly.text():el.value;
     var core=window.SF.textQuery;
     var hits=null, snapshot=null, pattern=null, binding;
     var listener, worker, remote, busy=false, revision=0;
@@ -107,8 +108,9 @@ window.SF.find = (function () {
     }
     function reveal(index) {
       const match=hits && core.range(hits,index);
-      if (!match || el.value!==snapshot) return;
+      if (!match || content()!==snapshot) return;
       const [start,end]=match;
+      if(readonly){readonly.reveal(start,end);return}
       const inWidget=state.widget?.contains(document.activeElement);
       if (el.editor) {
         if (inWidget && el.editor.showMatch) el.editor.showMatch(start,end);
@@ -128,14 +130,14 @@ window.SF.find = (function () {
         terminate();
         return {count:0,index:-1,error:'编辑区已切换'};
       }
-      if (el.value!==snapshot) {
+      if (content()!==snapshot) {
         if (edit) remote=undefined;
         if (edit) toast('文档已更改，已取消本次替换');
         return execute(null,true);
       }
       if (edit) {
         commit(result.value,result.caret);
-        snapshot=el.value;
+        snapshot=content();
         if (worker) remote=result.value;
         if (snapshot!==result.value && pattern) return execute();
       }
@@ -154,7 +156,7 @@ window.SF.find = (function () {
     function execute(edit,passive=false) {
       clearTimeout(refresh);
       if (busy) terminate();
-      snapshot=el.value || '';
+      snapshot=content() || '';
       binding=el.editor?.binding;
       const inBar=state.widget?.contains(document.activeElement);
       el.editor?.clearMatch?.();
@@ -196,7 +198,7 @@ window.SF.find = (function () {
     }
     function stepMatch(delta) {
       if (busy) queuedSteps+=delta;
-      else if (pattern && snapshot!==el.value) return execute();
+      else if (pattern && snapshot!==content()) return execute();
       else if (hits?.count) {
         hits.index=(hits.index+delta+hits.count)%hits.count;
         reveal(hits.index);
@@ -204,9 +206,10 @@ window.SF.find = (function () {
       return stateOfHits();
     }
     function replace(text,all) {
+      if(readonly)return {...stateOfHits(),replaced:0};
       if (busy) return stateOfHits();
       if (!hits?.count) return {...stateOfHits(),replaced:0};
-      if (snapshot!==el.value || binding!==el.editor?.binding) {
+      if (snapshot!==content() || binding!==el.editor?.binding) {
         toast('文档已更改，请核对匹配后再替换');
         return execute();
       }
@@ -215,20 +218,20 @@ window.SF.find = (function () {
         replacement:replacementText(text,pattern)});
     }
     return {
-      kind:'textarea',el:el,canReplace:true,
+      kind:readonly?.kind||'textarea',el:el,canReplace:!readonly,
       onResults(fn){listener=fn;},
       search(query,opts={}) {
         const re=buildRegExp(query,opts);
         if (!re) {clear();return stateOfHits();}
         pattern={re,regex:opts.regex};
-        if (listener && !watching) {
+        if (!readonly && listener && !watching) {
           watching=true;
           el.addEventListener('input',inputChanged);
         }
         return execute();
       },
       next:()=>stepMatch(1),prev:()=>stepMatch(-1),reveal,clear,
-      focus:()=>el.focus(),
+      focus:()=>el.focus({preventScroll:true}),
       replaceOne:text=>replace(text,false),replaceAll:text=>replace(text,true)
     };
   }
@@ -240,6 +243,7 @@ window.SF.find = (function () {
    */
 
   function domTarget(el) {
+    const document=el.ownerDocument,win=document.defaultView,CSS=win.CSS,Highlight=win.Highlight,NodeFilter=win.NodeFilter;
     var ranges = [];
     var index = -1;
 
@@ -299,7 +303,7 @@ window.SF.find = (function () {
     }
 
     function paint() {
-      if (!window.CSS || !CSS.highlights || typeof Highlight !== 'function') return;
+      if (!CSS?.highlights || typeof Highlight !== 'function') return;
       var all = [];
       var current;
       ranges.forEach(function (range,i) {
@@ -444,22 +448,26 @@ window.SF.find = (function () {
     var bar = document.createElement('div');
     bar.className = 'find-widget hidden';
     bar.setAttribute('role', 'search');
+    bar.setAttribute('aria-label','在此面板查找');
     bar.innerHTML = [
-      '<div class="find-row">',
-      '<button type="button" class="find-expand" title="切换替换（Ctrl+H）" aria-label="切换替换">▸</button>',
-      '<input type="text" class="find-input" spellcheck="false" placeholder="查找" aria-label="查找">',
-      '<span class="find-count" aria-live="polite"></span>',
-      '<button type="button" class="find-toggle" data-opt="caseSensitive" title="区分大小写（Alt+C）">Aa</button>',
-      '<button type="button" class="find-toggle" data-opt="wholeWord" title="全字匹配（Alt+W）">ab</button>',
-      '<button type="button" class="find-toggle" data-opt="regex" title="使用正则（Alt+R）">.*</button>',
-      '<button type="button" class="find-step" data-step="-1" title="上一个匹配（Shift+Enter）">↑</button>',
-      '<button type="button" class="find-step" data-step="1" title="下一个匹配（Enter）">↓</button>',
-      '<button type="button" class="find-close" title="关闭（Esc）">×</button>',
+      '<div class="find-row find-primary">',
+      '<button type="button" class="find-expand" title="切换替换（Ctrl+H）" aria-label="切换替换" aria-expanded="false">▸</button>',
+      '<div class="find-field"><svg class="find-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.3" cy="8.3" r="5.5"/><path d="m12.6 12.6 4.2 4.2"/></svg>',
+      '<input type="text" class="find-input" spellcheck="false" autocomplete="off" placeholder="在此面板查找" aria-label="查找">',
+      '<span class="find-count" aria-live="polite"></span></div>',
+      '<div class="find-modes" role="group" aria-label="匹配方式">',
+      '<button type="button" class="find-toggle" data-opt="caseSensitive" aria-label="区分大小写" title="区分大小写（Alt+C）">Aa</button>',
+      '<button type="button" class="find-toggle" data-opt="wholeWord" aria-label="全字匹配" title="全字匹配（Alt+W）">ab</button>',
+      '<button type="button" class="find-toggle" data-opt="regex" aria-label="使用正则" title="使用正则（Alt+R）">.*</button></div>',
+      '<div class="find-steps" role="group" aria-label="前后匹配">',
+      '<button type="button" class="find-step" data-step="-1" aria-label="上一个匹配" title="上一个匹配（Shift+Enter）"><svg viewBox="0 0 20 20"><path d="M10 17V3m-6 6 6-6 6 6"/></svg></button>',
+      '<button type="button" class="find-step" data-step="1" aria-label="下一个匹配" title="下一个匹配（Enter）"><svg viewBox="0 0 20 20"><path d="M10 3v14m-6-6 6 6 6-6"/></svg></button></div>',
+      '<button type="button" class="find-close" title="关闭（Esc）" aria-label="关闭查找"><svg viewBox="0 0 20 20"><path d="m4 4 12 12M16 4 4 16"/></svg></button>',
       '</div>',
       '<div class="find-row find-replace-row hidden">',
-      '<input type="text" class="find-replace" spellcheck="false" placeholder="替换" aria-label="替换">',
+      '<input type="text" class="find-replace" spellcheck="false" placeholder="替换为…" aria-label="替换">',
       '<button type="button" class="find-replace-one" title="替换当前匹配（Enter）">替换</button>',
-      '<button type="button" class="find-replace-all" title="全部替换（Ctrl+Alt+Enter）">全部</button>',
+      '<button type="button" class="find-replace-all" title="全部替换（Ctrl+Alt+Enter）">全部替换</button>',
       '</div>'
     ].join('');
     bar.addEventListener('mousedown', function (event) {
@@ -478,6 +486,7 @@ window.SF.find = (function () {
         var opt = button.getAttribute('data-opt');
         state.opts[opt] = !state.opts[opt];
         button.classList.toggle('active', state.opts[opt]);
+        button.setAttribute('aria-pressed',String(state.opts[opt]));
         run(true);
         return;
       }
@@ -493,6 +502,7 @@ window.SF.find = (function () {
     state.input.addEventListener('input', function () { run(true); });
     state.replaceInput.addEventListener('input', function () { updateReplaceButtons(); });
     state.replaceInput.addEventListener('keydown', function (event) {
+      if(event.isComposing)return;
       if (event.key === 'Enter' && !event.altKey && !event.ctrlKey) {
         event.preventDefault();
         doReplace(false);
@@ -502,6 +512,7 @@ window.SF.find = (function () {
       }
     });
     state.input.addEventListener('keydown', function (event) {
+      if(event.isComposing)return;
       if (event.key === 'Enter') {
         event.preventDefault();
         if (event.ctrlKey && event.altKey) doReplace(true);
@@ -525,7 +536,7 @@ window.SF.find = (function () {
   function flip(opt) {
     var button = state.widget.querySelector('[data-opt="' + opt + '"]');
     state.opts[opt] = !state.opts[opt];
-    if (button) button.classList.toggle('active', state.opts[opt]);
+    if (button) {button.classList.toggle('active', state.opts[opt]);button.setAttribute('aria-pressed',String(state.opts[opt]))}
     run(true);
   }
 
@@ -540,7 +551,8 @@ window.SF.find = (function () {
     if (expand) {
       expand.textContent = (state.replaceMode && usable) ? '▾' : '▸';
       expand.classList.toggle('active', state.replaceMode && usable);
-      expand.disabled = !usable;
+      expand.disabled = !usable;expand.hidden=!usable;
+      expand.setAttribute('aria-expanded',String(state.replaceMode&&usable));
     }
     updateReplaceButtons();
     place();
@@ -580,7 +592,7 @@ window.SF.find = (function () {
   function paintValidity() {
     if (!state.input) return;
     var bad = !!state.error;
-    state.input.classList.toggle('invalid', bad);
+    state.input.classList.toggle('invalid', bad);state.input.setAttribute('aria-invalid',String(bad));
     if (bad) state.input.title = '正则无效：' + state.error;
     else state.input.removeAttribute('title');
   }
@@ -610,6 +622,7 @@ window.SF.find = (function () {
         (state.results.error ? ' · '+state.results.error : '');
       counter.classList.remove('empty');
     }
+    counter.title=counter.textContent;
     updateReplaceButtons();
   }
 
@@ -635,38 +648,112 @@ window.SF.find = (function () {
     /* 异步源（终端 addon-search）在结果的微任务里回调 */
   }
 
-  /** 定位：钉在被查区域右上角内侧，并夹在可视区内。 */
-  /* 面板固定贴视口右上角，不跟目标跑。
-     原先贴在「被查区域的右上角」，PDF/整页预览的目标矩形几乎盖满阅读区，
-     面板就落在页面顶部的工具栏与正文交界处（白底压白页），用户按了 Ctrl+F 以为没反应。
-     浏览器和 VS Code 的查找框都是视口固定位置，这里保持一致。 */
-  function place() {
-    var widget = state.widget;
-    var target = state.target;
-    if (!widget || !target || !target.el) return;
-    var width = widget.offsetWidth || 320;
-    var height = widget.offsetHeight || 32;
-    var viewportW = window.innerWidth;
-    var viewportH = window.innerHeight;
-    /* 让出 40px 自绘标题栏（z-index 90 会盖住面板），否则面板一出现就被标题栏遮掉半行 */
-    var chromeH = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--chrome-h'), 10);
-    if (!chromeH || isNaN(chromeH)) chromeH = 40;
-    var left = Math.max(8, Math.min(viewportW - width - 24, viewportW - width - 8));
-    var top = Math.max(chromeH + 8, Math.min(chromeH + 8, viewportH - height - 8));
-    widget.style.left = Math.round(left) + 'px';
-    widget.style.top = Math.round(top) + 'px';
-    widget.style.maxWidth = Math.round(Math.max(180, Math.min(width, viewportW - 32))) + 'px';
+  // Position relative to a stable, visible viewport rather than a scrolled
+  // paragraph, a single PDF page or the top-right corner of the main window.
+  let watched=null,resize=null,move=null,placement=0,hadSize=false;
+  function anchorFor(target){
+    const el=target.el;
+    if(target.viewport?.isConnected)return target.viewport;
+    const pane=el.closest?.('.terminal-instance,.desk-reference,#preview-pane,#source-pane,#code-pane,.viewer-pdf-layer,#workspace,.orb-dialog,.dock-pane-body,.dock-pane,dialog[open]');
+    return pane||el;
   }
-
-  function onViewportChange() {
-    if (!state.widget || state.widget.classList.contains('hidden')) return;
-    if (!state.target || !state.target.el || !state.target.el.isConnected) { close(); return; }
-    place();
+  function stopWatching(){
+    resize?.disconnect();move?.disconnect();
+    if(placement)window.cancelAnimationFrame?.(placement);
+    placement=0;resize=move=watched=null;hadSize=false;
   }
-
-  window.addEventListener('resize', onViewportChange, true);
-  window.addEventListener('scroll', onViewportChange, true);
-
+  function watch(host){
+    if(watched===host)return;
+    stopWatching();watched=host;
+    const win=host.ownerDocument.defaultView;
+    if(win.ResizeObserver){
+      resize=new win.ResizeObserver(onViewportChange);resize.observe(host);
+    }
+    if(win.MutationObserver){
+      move=new win.MutationObserver(onViewportChange);
+      // A floating group can move without changing size. Observe just the
+      // active ancestor chain, never the contents of a large document.
+      for(let node=host;node&&node!==host.ownerDocument.body;node=node.parentElement){
+        move.observe(node,{attributes:true,attributeFilter:['style','class','hidden']});
+      }
+    }
+  }
+  function align(widget,doc,win,rect,valid,maxWidth){
+    const toolbar=doc.querySelector('#tabbar');
+    const header=toolbar?.getBoundingClientRect()?.bottom||
+      (doc===globalThis.document?(parseFloat(win.getComputedStyle(doc.documentElement).getPropertyValue('--chrome-h'))||40):0);
+    const l=valid?Math.max(0,rect.left):0;
+    const r=valid?Math.min(win.innerWidth,rect.right):win.innerWidth;
+    const t=Math.max(header,valid?rect.top:0);
+    const b=valid?Math.min(win.innerHeight,rect.bottom):win.innerHeight;
+    const gap=r-l<380?6:10;
+    const width=Math.max(0,Math.min(maxWidth,r-l-2*gap));
+    const position={
+      left:Math.round(Math.max(l+gap,r-width-gap))+'px',
+      top:Math.round(Math.max(0,Math.min(t+gap,win.innerHeight-44)))+'px',
+      width:Math.floor(width)+'px',
+      maxHeight:Math.max(42,Math.floor(Math.min(maxWidth>568?win.innerHeight*.77:win.innerHeight,b-t-2*gap)))+'px'
+    };
+    for(const [k,v] of Object.entries(position))if(widget.style[k]!==v)widget.style[k]=v;
+  }
+  function pinWorkspace(widget){
+    const last=lastRegion?.isConnected&&lastRegion.getClientRects().length?lastRegion:null;
+    const current=regionFor(document.activeElement)||last;
+    const host=current||document.getElementById('workspace')||document.body;
+    const doc=host.ownerDocument,win=doc.defaultView;
+    if(widget.ownerDocument!==doc)doc.body.appendChild(widget);
+    let frame=0;
+    const position=()=>{
+      frame=0;const rect=host.getBoundingClientRect();
+      align(widget,doc,win,rect,rect.width>0&&rect.height>0,780);
+    };
+    const schedule=()=>{if(!frame)frame=win.requestAnimationFrame(position)};
+    const watchSize=win.ResizeObserver&&new win.ResizeObserver(schedule);
+    const watchMove=win.MutationObserver&&new win.MutationObserver(schedule);
+    watchSize?.observe(host);
+    for(let el=host;el&&el!==doc.body;el=el.parentNode)
+      watchMove?.observe(el,{attributes:true,attributeFilter:['style','class']});
+    win.addEventListener('resize',schedule);
+    position();
+    return ()=>{
+      watchSize?.disconnect();watchMove?.disconnect();win.removeEventListener('resize',schedule);
+      if(frame)win.cancelAnimationFrame(frame);
+    };
+  }
+  function place(){
+    placement=0;
+    const widget=state.widget,target=state.target;
+    if(!widget||widget.classList.contains('hidden')||!target?.el)return;
+    if(!target.el.isConnected){close({silent:true});return}
+    const host=anchorFor(target),doc=host.ownerDocument,win=doc.defaultView;
+    if(!win||win.closed){close({silent:true});return}
+    if(widget.ownerDocument!==doc)doc.body.appendChild(widget);
+    watch(host);
+    const rect=host.getBoundingClientRect();
+    const valid=rect.width>0&&rect.height>0;
+    if(!valid&&hadSize){close({silent:true});return}
+    hadSize=valid;
+    align(widget,doc,win,rect,valid,568);
+    const context=host.matches('.terminal-instance')?'终端':host.id==='source-pane'?'Markdown 源码':
+      host.id==='preview-pane'?'Markdown 预览':host.id==='code-pane'?'源码':host.matches('.desk-reference')?'对照文档':
+      host.matches('.orb-dialog')?'AI 对话':target.kind==='pdf'?'PDF':target.kind==='log'?'输出日志':
+      host.closest('#files-panel')?'文件':host.id==='workspace'?'当前文档':'当前面板';
+    const hint='在'+context+'中查找';
+    if(state.input.placeholder!==hint){
+      state.input.placeholder=hint;widget.setAttribute('aria-label',hint);
+    }
+  }
+  function onViewportChange(e){
+    if(!isOpen()||placement)return;
+    if(e?.type==='scroll'&&e.target?.nodeType&&watched?.contains(e.target))return;
+    if(window.requestAnimationFrame)placement=window.requestAnimationFrame(place);
+    else place();
+  }
+  const listen=window.SF.surfaces?.onWindow||window.addEventListener.bind(window);
+  listen('resize',onViewportChange,true);
+  listen('scroll',onViewportChange,true);
+  for(const event of ['sf:dock-panel-shown','sf:panels-changed','sf:desk-changed','sf:layout-settled'])
+    document.addEventListener(event,onViewportChange);
   /* 关闭的兜底：Esc 在任何焦点下都生效（原先只挂在两个输入框上，
      焦点回到编辑区后按 Esc 关不掉面板，这是「取消不了」的主要来源）。 */
   document.addEventListener('keydown', function (event) {
@@ -698,6 +785,7 @@ window.SF.find = (function () {
     var widget = build();
     widget.querySelectorAll('[data-opt]').forEach(function (button) {
       button.classList.toggle('active', !!state.opts[button.getAttribute('data-opt')]);
+      button.setAttribute('aria-pressed',String(button.classList.contains('active')));
     });
     widget.classList.remove('hidden');
     if (seed !== undefined && seed !== null) state.input.value = normalizeSeed(seed) || state.input.value;
@@ -741,6 +829,7 @@ window.SF.find = (function () {
     if (target) {
       try { target.clear(); } catch (err) { /* ignore */ }
     }
+    stopWatching();
     state.target = null;
     state.replaceMode = false;
     if (state.widget) {
@@ -762,6 +851,7 @@ window.SF.find = (function () {
     var item = {el:el,factory:factory};
     state.surfaces.push(item);
     return function unregister() {
+      if(state.target?.el===el)close({silent:true});
       var index = state.surfaces.indexOf(item);
       if (index >= 0) state.surfaces.splice(index,1);
     };
@@ -793,26 +883,61 @@ window.SF.find = (function () {
     if (node.tagName === 'TEXTAREA' && (node.id === 'source' || node.id === 'code-source' || node.dataset.findable === '1')) {
       return textareaTarget(node);
     }
-    var editor = node.closest ? node.closest('#doc') : null;
+    var editor = node.closest ? node.closest('#doc,#preview,#agent-log') : null;
     if (editor) return domTarget(editor);
     return null;
   }
 
+  let lastRegion=null;
+  function regionFor(node){
+    return node?.closest?.('.terminal-instance,.desk-reference,#preview-pane,#source-pane,#code-pane,.viewer-pdf-layer,#workspace,.orb-dialog,.dock-pane-body,[data-panel-id]');
+  }
+  function rememberRegion(event){
+    const node=event.target;
+    if(!node?.closest||node.closest('.find-widget,.dw-menu,.mb-pop,#menubar,.ctx-menu,dialog[open]'))return;
+    const region=regionFor(node);
+    if(!region)return;
+    lastRegion=region;
+    if(event.type==='pointerdown'&&isOpen()&&!node.closest('input,textarea,button,select,.map-grip')&&
+        !state.target?.el?.contains(node)){
+      const next=targetForNode(node);
+      if(next&&next.el!==state.target?.el)retarget(next);
+    }
+  }
+  document.addEventListener('pointerdown',rememberRegion,true);
+  document.addEventListener('focusin',rememberRegion,true);
+
+  function targetInRegion(region){
+    if(!region?.isConnected||!region.getClientRects().length)return null;
+    const target=targetForNode(region);
+    if(target)return target;
+    for(const surface of state.surfaces)
+      if(region.contains(surface.el)&&surface.el.isConnected&&surface.el.getClientRects().length)return surface.factory();
+    const terminal=region.querySelector('.terminal-instance.active');
+    if(terminal&&SF.terminal?.findTargetFor)return SF.terminal.findTargetFor(terminal);
+    for(const id of ['code-source','source','doc','preview','agent-log']){
+      const el=region.querySelector('#'+id);
+      if(el?.getClientRects().length)return id==='source'||id==='code-source'?textareaTarget(el):domTarget(el);
+    }
+    const body=region.querySelector('.dock-pane-body')||region;
+    if(body.closest('.dock-host-editor')||body.querySelector('canvas,iframe,.lab-virtual'))return null;
+    return domTarget(body);
+  }
+
   function activeTarget() {
-    var active = document.activeElement;
-    /* 焦点已经在本面板里时不换目标，否则输入一个字符就会把目标换掉 */
-    if (active && state.widget && state.widget.contains(active)) return state.target;
-    if (active) {
-      var surface = surfaceFor(active);
-      if (surface) return surface;
-      var terminalHost = active.closest ? active.closest('.terminal-instance') : null;
-      if (terminalHost && window.SF.terminal && window.SF.terminal.findTargetFor) {
-        return window.SF.terminal.findTargetFor(terminalHost);
-      }
-      var tag = active.tagName;
-      if (tag === 'TEXTAREA' || (tag === 'INPUT' && (!active.type || active.type === 'text'))) {
-        return textareaTarget(active);
-      }
+    const active=document.activeElement;
+    if (state.widget?.contains(active)) return state.target;
+    const direct=targetForNode(active);
+    if(direct)return direct;
+    const region=regionFor(active)||lastRegion;
+    const target=targetInRegion(region);
+    if(target)return target;
+    if(active?.tagName==='TEXTAREA'||active?.tagName==='INPUT'&&(!active.type||active.type==='text'))return textareaTarget(active);
+    const id=window.SF.dock?.currentPanel?.();
+    if(id){
+      const pane=Array.from(document.querySelectorAll('.dock-pane[data-panel-id]')).find(e=>e.dataset.panelId===id&&e.getClientRects().length);
+      const inner=targetInRegion(pane);
+      if(inner)return inner;
     }
     // 焦点不在输入控件上时：优先当前可见的 PDF，其次渲染区，再次源码框
     for (var i = 0; i < state.surfaces.length; i += 1) {
@@ -856,7 +981,7 @@ window.SF.find = (function () {
       var replaceTarget = activeTarget();
       if (!replaceTarget || !replaceTarget.canReplace) {
         /* 渲染视图没有可写目标：先切源码视图再开替换（VS Code 的替换只作用于文本编辑区） */
-        if (window.SF && typeof SF.setView === 'function') {
+        if (replaceTarget?.el?.matches?.('#doc,#preview') && window.SF && typeof SF.setView === 'function') {
           event.preventDefault();
           event.stopPropagation();
           var carried = state.input && state.input.value;
@@ -893,7 +1018,8 @@ window.SF.find = (function () {
       }
       /* 焦点在终端：不接管。Ctrl+F 只对编辑区生效，终端交还 shell。 */
       if (isTerminalNode(event.target)) return;
-      if(!event.shiftKey&&SF.htmlReader?.find()){
+      const focusArea=regionFor(event.target)||lastRegion;
+      if(!event.shiftKey&&(!focusArea?.isConnected||focusArea.closest('.dock-host-editor')&&!focusArea.closest('.desk-reference'))&&SF.htmlReader?.find()){
         event.preventDefault();event.stopPropagation();return;
       }
       var target = activeTarget();
@@ -922,7 +1048,7 @@ window.SF.find = (function () {
     var target = activeTarget();
     if (!target) { toast('当前没有可查找的区域'); return false; }
     var seed = selectionSeed(target);
-    if (wantReplace && !target.canReplace && window.SF && typeof SF.setView === 'function') {
+    if (wantReplace && !target.canReplace && target.el?.matches?.('#doc,#preview') && window.SF && typeof SF.setView === 'function') {
       var carried = seed || (state.input && state.input.value) || '';
       var source = document.getElementById('source');
       if (source && source.offsetParent) {   // 已经在源码视图里就没必要切
@@ -956,11 +1082,13 @@ window.SF.find = (function () {
     close: close,
     isOpen: isOpen,
     openActive: openActive,
+    pinWorkspace:pinWorkspace,
     selectionSeed: selectionSeed,     // 测试用：划词归一
     compilePattern: compilePattern,   // 测试用：正则诊断
     state: function () { return { error: state.error, opts: state.opts, results: state.results }; },
     registerSurface: registerSurface,
     textareaTarget: textareaTarget,
+    readonlyTarget:(el,adapter)=>textareaTarget(el,adapter),
     domTarget: domTarget,
     /* 诊断用：当前搜索目标是谁（焦点跟随是否生效） */
     targetInfo: function () {
@@ -979,6 +1107,7 @@ window.SF = window.SF || {};
 window.SF.workspaceSearch = (function () {
   'use strict';
 
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
   var TEXT_EXT = [
     'md', 'markdown', 'txt', 'v', 'sv', 'vh', 'svh', 'vhd', 'vhdl',
     'c', 'h', 'cpp', 'hpp', 'cc', 'py', 'js', 'ts', 'rs', 'json', 'yaml', 'yml',
@@ -987,7 +1116,7 @@ window.SF.workspaceSearch = (function () {
   var limits = { MAX_FILE_MATCHES: Infinity, MAX_TOTAL_MATCHES: Infinity, MAX_FILES_SCANNED: Infinity };
   var LINE_CLIP = 200;
 
-  var rootEl = null;
+  var rootEl = null,unpin=null;
   var inputEl = null;
   var resultsEl = null;
   var countEl = null;
@@ -1421,6 +1550,7 @@ window.SF.workspaceSearch = (function () {
     ensureEl();
     state.lastFocus=document.activeElement;
     rootEl.classList.remove('hidden');
+    unpin?.();unpin=SF.find?.pinWorkspace?.(rootEl);
     if (inputEl) inputEl.value = '';
     renderResults(emptyResult(),'');
     if (state.timer) { clearTimeout(state.timer); state.timer = null; }
@@ -1436,6 +1566,7 @@ window.SF.workspaceSearch = (function () {
     state.openSeq += 1;
     state.token += 1;
     if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+    unpin?.();unpin=null;
     if (rootEl) rootEl.classList.add('hidden');
     if (state.lastFocus?.isConnected) state.lastFocus.focus({preventScroll:true});
     state.lastFocus=null;

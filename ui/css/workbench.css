@@ -156,7 +156,17 @@ html:not(.reduce-motion) .modal-overlay:not(.hidden) > .modal-card {
   font-family:var(--interface);overflow:hidden;
 }
 .ws-search .ws-search-bar {padding:14px 14px 10px;border-bottom:0}
-.ws-search .ws-search-input {height:36px;border-radius:8px;padding-inline:12px}
+.ws-search .ws-search-input {height:39px;border-radius:7px;padding-inline:12px;font:15px var(--interface)}
+@container (max-width:570px){
+  .ws-search .ws-search-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:8px;gap:6px}
+  .ws-search .ws-search-input{width:100%;box-sizing:border-box}
+  .ws-search .ws-search-modes{grid-column:1/-1;grid-row:2;overflow-x:auto;scrollbar-width:thin}
+  .ws-search .ws-close{grid-column:2;grid-row:1}
+  .ws-search .ws-search-modes .ws-mode-btn{flex:1;padding-inline:4px}
+  .ws-search .ws-filters{overflow-x:auto;flex-wrap:nowrap!important;white-space:nowrap;scrollbar-width:thin;padding:0 8px 7px}
+  .ws-search .ws-filters button{flex:none}
+  .ws-search .ws-result-item{flex-wrap:wrap}
+}
 .ws-search .ws-search-modes {border-radius:8px;padding:3px}
 .ws-search .ws-mode-btn {height:28px;padding-inline:10px}
 .ws-search .ws-mode-btn.on {color:var(--accent);background:var(--accent-bg)}
