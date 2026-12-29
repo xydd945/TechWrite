@@ -39,6 +39,9 @@ try{
  const wait=(n=430)=>page.waitForTimeout(n),ev=s=>page.evaluate(s),shot=async n=>{await wait();await page.screenshot({path:'.tmp-workbench/results/dual-ui/'+n+'.png'})};
  await page.goto('http://localhost/index.html');await page.waitForFunction('!!window.SF?.dock?.isActive()',{},{timeout:10000});await wait(700);
 
+if(process.argv.includes('--avatar-surface')){
+ await require('./avatar-surface.cjs')({page,wait,output:'.tmp-workbench/results/dual-ui'});assert.deepEqual(errors,[]);return;
+}
 if(process.argv.includes('--wave-tools')){
  await require('./wave-tools.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
 }

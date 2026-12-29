@@ -91,3 +91,14 @@ cargo test --offline --release --locked --manifest-path wave-core/Cargo.toml --l
 ```
 
 候选版 EXE 的 SHA-256 为 `657a069ff92e124e22325bcc7e772cf08716ec4f2399db23a3d999ec25f9f62c`。基线、样本哈希、逐轮数据与显示环境见[原始测量记录](2026-12-29-wave-preview.json)。本次为本地试用，未推送公开版本。
+
+## 含离线模型的 Windows 安装包
+
+后续在本地制作了 `DigWriter_3.8.0_Wave-Preview_x64-setup.exe`，共 134,328,320 字节，SHA-256 为 `52920ed5446cc7bab0482532f73e224d7571f6c91351e90cdd24ac56c6be29b9`。使用上文同一份主程序。应用标识、注册项及默认目录与正式版隔离。安装器未签名，未公开发布。
+
+- 资源校验覆盖 17,322,499 字节的固定离线包、5 份角色配置及缩略图、Lumi 和相关资源共 70 项。安装目录内的相对路径为 `resources\avatars\DigWriter-Avatars.dwpack`，不需要另行下载。
+- 通过不注册到系统的独立安装测试验证首次安装、只读保护、重装修复、卸载和 2,214 项文件哈希。安装器不会覆盖现有个人模型包和日志。没有把正式版注册到试验目录，也没有终止正在运行的用户程序。
+- 使用独立 WebView2 测试程序，仅提供安装目录结构中的资源包。5 个角色均完成首帧渲染并响应鼠标，验证了模型切换、收藏、重启恢复和对话草稿。默认 Izumi 在浅色和深色下的背景采样点均保持透明。焦点轮廓与模型库预览渐变分别由两处 CSS 提供。
+- 正式版安装器的 10 项和试用版安装器的 11 项单元测试均通过。另用原有正式版入口编译安装引擎，产品名、版本和说明与原 3.8.0 引擎一致。
+
+构建入口为 `tools/workbench/build-wave-setup.ps1`，使用当前版本已校验的试用版目录、独立 SHA-256 清单、Inno Setup 7 和锁定的 Rust 依赖。通过 `tools/workbench/installer-smoke.ps1 -WavePreview` 运行隔离检验，正式版继续使用原有发布流程。

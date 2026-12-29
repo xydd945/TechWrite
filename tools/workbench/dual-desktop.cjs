@@ -48,7 +48,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  fs.mkdirSync(other);fs.writeFileSync(path.join(other,'Atlas.md'),'# Orion');
  fs.writeFileSync(path.join(other,'Makefile'),'build:\n\t@echo Orion\n');
  const large=path.join(root,'board1g.vcd');
- const scripted=['load-profile','tui-check','wave-dense','wave-tools','window-check','wave-large'].includes(process.env.DW_DUAL_CHECK);
+ const scripted=['load-profile','tui-check','wave-dense','wave-tools','window-check','wave-large','avatar-surface'].includes(process.env.DW_DUAL_CHECK);
  if(scripted){
    if(process.env.DW_DUAL_CHECK==='wave-large')fs.linkSync(path.resolve('.tmp-workbench/wave-fixtures-v1/board1g.vcd'),large);
    if(['load-profile','wave-dense','window-check'].includes(process.env.DW_DUAL_CHECK))require('./load-profile.cjs').fixture(root);
