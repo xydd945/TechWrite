@@ -1596,7 +1596,7 @@ window.SF.dock = (function () {
   }
   /* 工具条视图按钮：走 app.js 导出的 appActions.setView（与 #control-panel 的 .view-switch 同一实现） */
   function switchView(mode) {
-    if (!window.SF || !SF.appActions || !SF.appActions.setView) return false;
+    if (!window.SF || !SF.appActions?.canSwitchMarkdownView?.()) return false;
     try {
       var out = SF.appActions.setView(mode);
       if (out && typeof out.then === 'function') out.catch(function () { /* setView 内部已处理 */ });
@@ -2216,12 +2216,15 @@ window.SF.dock = (function () {
     var count = apiPanels().length;
     if (state.exitBtn) state.exitBtn.textContent = '退出停靠布局 [' + count + ']';
     if (state.viewBtns && state.viewBtns.length) {
+      const available=!!SF.appActions?.canSwitchMarkdownView?.();
+      state.viewBtns[0].parentElement.hidden=!available;
       var currentView = '';
       try {
         if (window.SF && SF.appActions && SF.appActions.getView) currentView = SF.appActions.getView() || '';
       } catch (err) { currentView = ''; }
       state.viewBtns.forEach(function (btn) {
-        var on = btn.getAttribute('data-view') === currentView;
+        btn.disabled=!available;
+        var on = available && btn.getAttribute('data-view') === currentView;
         btn.setAttribute('aria-pressed', on ? 'true' : 'false');
         btn.classList.toggle('active', on);
       });

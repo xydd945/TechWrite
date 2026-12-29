@@ -245,10 +245,10 @@
 
   var VIEWS = ['wysiwyg', 'source', 'split'];
   var VIEW_LABEL = { wysiwyg: '渲染视图', source: 'Markdown 源码', split: '并排视图' };
-  var TEXT_EXT = { md: 1, markdown: 1, mdown: 1, txt: 1 };
+  var TEXT_EXT = { md: 1, markdown: 1, mdown: 1 };
   var IMAGE_EXT = { png: 1, jpg: 1, jpeg: 1, gif: 1, webp: 1, bmp: 1, svg: 1 };
   var CODE_EXT = {
-    mk: 1, mak: 1, editorconfig: 1,
+    txt: 1, mk: 1, mak: 1, editorconfig: 1,
     v: 1, vh: 1, sv: 1, svh: 1, c: 1, h: 1, cpp: 1, cc: 1, cxx: 1, hpp: 1, hh: 1,
     py: 1, pyw: 1, js: 1, mjs: 1, cjs: 1, jsx: 1, ts: 1, tsx: 1, rs: 1, go: 1,
     java: 1, kt: 1, kts: 1, cs: 1, rb: 1, php: 1, lua: 1, r: 1, m: 1,
@@ -260,7 +260,7 @@
   };
   var REPORT_EXT = { html: 1, htm: 1 };
   var CODE_LABEL = {
-    v: 'Verilog', vh: 'Verilog 头文件', sv: 'SystemVerilog', svh: 'SystemVerilog 头文件',
+    txt: '纯文本', v: 'Verilog', vh: 'Verilog 头文件', sv: 'SystemVerilog', svh: 'SystemVerilog 头文件',
     c: 'C', h: 'C/C++ 头文件', cpp: 'C++', cc: 'C++', cxx: 'C++', hpp: 'C++ 头文件', hh: 'C++ 头文件',
     py: 'Python', pyw: 'Python', js: 'JavaScript', mjs: 'JavaScript', cjs: 'JavaScript', jsx: 'React JSX',
     ts: 'TypeScript', tsx: 'React TSX', rs: 'Rust', go: 'Go', java: 'Java', kt: 'Kotlin', kts: 'Kotlin',
@@ -531,6 +531,7 @@
   function hasDoc() { return docLoaded; }
   function setDocLoaded(value) {
     docLoaded = !!value;
+    syncMarkdownControls();
     if (figurePanel && !isEditable()) renderFiguresPanel(null);
     updateChrome();
   }
@@ -575,14 +576,28 @@
   function kindOf(path) {
     var ext = SF.extname(path);
     if (Object.hasOwn(REPORT_EXT,ext)) return 'html';
-    if (CODE_EXT[ext] || SF.codeStyle?.makefile(path)) return 'code';
+    if (Object.hasOwn(TEXT_EXT,ext)) return 'md';
     if (ext === 'drawio' || ext === 'dio') return 'drawio';
     if (ext === 'cir') return 'circuit';
     if (ext === 'pdf') return 'pdf';
-    if (IMAGE_EXT[ext]) return 'image';
-    return 'md';
+    if (Object.hasOwn(IMAGE_EXT,ext)) return 'image';
+    // An unknown text file (including an extensionless remote file) must not
+    // be rewritten by the Markdown round trip.
+    return 'code';
   }
   function isEditable() { return docLoaded && current.kind === 'md'; }
+  function canSwitchMarkdownView() {
+    return isEditable() && (!SF.dock?.isActive?.() || panelVisible('editor'));
+  }
+  function syncMarkdownControls() {
+    const enabled=isEditable();
+    $$('.view-switch').forEach(group=>{
+      group.hidden=!enabled;
+      group.querySelectorAll('button').forEach(button=>{button.disabled=!enabled;});
+    });
+    SF.dock?.syncViewButtons?.();
+    SF.workbench?.refresh?.();
+  }
   function isCodeDoc() { return docLoaded && current.kind === 'code'; }
   function isTempDoc() { return !!current.temp; }
   function autoAddTemp() { return read(AUTO_ADD_TEMP_KEY) === '1'; }
@@ -1710,7 +1725,7 @@
     });
     footLeft.textContent = VIEW_LABEL[mode];
     if (mode !== 'wysiwyg') hideStickyHead();
-    SF.dock?.syncViewButtons?.();
+    syncMarkdownControls();
   }
 
   /* 记录当前视图顶部对应的「最近标题 + 标题内比例」，
@@ -1852,7 +1867,7 @@
 
   async function setView(mode, opts) {
     opts = opts || {};
-    if (current.kind !== 'md') return;
+    if (!isEditable()) return false;
     if (VIEWS.indexOf(mode) < 0) mode = 'wysiwyg';
     if (mode === view && !opts.force) {
       applyViewChrome(mode);
@@ -2722,7 +2737,7 @@
       md: resolved.md,
       savedMd: tab.savedMd,
       recovered: !!tab.recovered,
-      kind: tab.kind || 'md',
+      kind: tab.kind || kindOf(tab.remote?.path || tab.fileName || tab.path),
       temp: !!tab.temp,
       fileName: tab.fileName || '',
       file: tab.file || null,
@@ -14213,7 +14228,7 @@
       ctxSecondary(ctxGroup('视图', [
         ctxItem('定位文件面板', function () { revealPanel('files'); }, { id: 'app.reveal-files', icon: '▤' }),
         ctxItem('定位编辑区', revealEditor, { id: 'app.reveal-editor', icon: '▣' }),
-        ctxItem('切换源码/渲染', function () { setView(view === 'source' ? 'wysiwyg' : 'source'); }, { id: 'app.toggle-view', icon: '⇄', disabled: !current.path })
+        canSwitchMarkdownView() && ctxItem('切换源码/渲染', toggleEditRender, { id: 'app.toggle-view', icon: '⇄' })
       ])),
       ctxGroup('应用', [
         ctxItem('设置…', openSettings, { id: 'app.settings', icon: '⚙' }),
@@ -15584,9 +15599,11 @@
     };
   }
   function ctxDocumentGroups(sourceMode) {
+    const saveItem=ctxItem('保存', function () { saveNow(true); }, { id: 'doc.save', icon: '⤓', disabled: !current.path });
+    if (!isEditable()) return [ctxSecondary(ctxGroup('文档',[saveItem]))];
     return [
       ctxSecondary(ctxGroup('文档', [
-        ctxItem('保存', function () { saveNow(true); }, { id: 'doc.save', icon: '⤓', disabled: !current.path }),
+        saveItem,
         ctxItem('导出 HTML…', exportHtml, { id: 'doc.export', icon: '⇩', disabled: !current.path }),
         ctxItem('复制评审清单', copyReviewList, { id: 'doc.review-list', icon: '⧉', disabled: !current.path }),
         ctxItem('文档体检', openHealthReport, { id: 'doc.health', icon: '⚕', disabled: !current.path }),
@@ -15803,7 +15820,7 @@
     }
     if(current.kind==='pdf' || current.kind==='image')return ctxMediaContextGroups();
     const groups=ctxTabbarContextGroups();
-    if(current.kind==='md') {
+    if(isEditable()) {
       groups.unshift(ctxGroup('编辑视图',[
         ctxItem('渲染视图',()=>setView('wysiwyg'),{id:'editor.rendered',checked:view==='wysiwyg'}),
         ctxItem('源码视图',()=>setView('source'),{id:'editor.source',checked:view==='source'}),
@@ -16602,6 +16619,8 @@
         closeTab(current.path);
       }
       if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'e') {
+        const pane=event.target.closest?.('.dock-host');
+        if ((pane && pane.dataset.panelId!=='editor') || ((current.path || docLoaded) && !canSwitchMarkdownView())) return;
         event.preventDefault();
         toggleEditRender();
       }
@@ -17801,6 +17820,7 @@
     /* PKG-3/3B：停靠工具条的分段视图按钮走这里（appActions 原本没有 setView 出口） */
     setView: function (mode) { return setView(mode); },
     getView: function () { return view; },
+    canSwitchMarkdownView,
     refreshAddress(){document.getElementById('reg-map')?.classList.remove('hidden');renderRegMap();},
     /* PKG-2/2.9：面板初次挂载后绑定滚动监听 */
     rebindDocScroll: function () { rebindDocScroll(); },

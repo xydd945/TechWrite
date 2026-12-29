@@ -68,6 +68,7 @@ html.reduce-motion,html.reduce-motion *,html.reduce-motion *::before,html.reduce
 .btn:active{transform:translateY(1px)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff)}
 .btn.primary:hover{background:var(--accent-hover);color:var(--on-accent,#fff)}
+.view-switch[hidden],.dock-view-switch[hidden]{display:none!important}
 .view-switch{display:flex;border:1px solid var(--line);border-radius:3px;overflow:hidden;background:var(--paper)}
 .view-switch button{border:0;border-right:1px solid var(--line);background:none;color:var(--ink-soft);
   cursor:pointer;font:600 11.5px/1 var(--font-serif);padding:8px 9px;white-space:nowrap}

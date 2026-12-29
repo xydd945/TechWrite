@@ -264,6 +264,7 @@ window.SF = window.SF || {};
     }
     for(const it of items){
       if(it.sep){end();continue;}
+      if(it.enabled===editorOpen && !editorOpen())continue;
       const id=String(it.id||'');
       const button={id:'menu.'+id,dataItem:id,label:it.label,title:it.title||'',glyph:it.glyph,
         hint:it.title?.match(/^(?:Ctrl|Alt|Shift)(?:\+[A-Za-z0-9]+)+/)?.[0]||'',
@@ -303,16 +304,7 @@ window.SF = window.SF || {};
   }
 
   function editorOpen() {
-    var open = true;
-    try {
-      if (dockActive() && SF.dock.panelList) {
-        var list = SF.dock.panelList();
-        for (var k = 0; k < list.length; k += 1) {
-          if (list[k].id === 'editor') { open = !list[k].hidden; break; }
-        }
-      }
-    } catch (err) { open = true; }
-    return !!document.querySelector('.view-switch') && open;
+    return !!SF.appActions?.canSwitchMarkdownView?.();
   }
 
   /* ---------- v1.42.0 D.1-A：全局命令面板（Ctrl+Shift+P） ----------

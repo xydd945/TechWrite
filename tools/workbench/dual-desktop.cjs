@@ -24,7 +24,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const testUser='preview'+require('node:crypto').randomBytes(6).toString('hex');
  if(secondary){
    assert.equal(env.DW_VERIFY_PREVIEW_PACKAGE,'1');
-   assert(['avatar-surface','mermaid-zoom','avatar-pack','motion-policy'].includes(env.DW_DUAL_CHECK));
+   assert(['avatar-surface','mermaid-zoom','avatar-pack','motion-policy','markdown-only'].includes(env.DW_DUAL_CHECK));
    env.DIGWRITER_WINDOW_REQUEST=JSON.stringify({profile:{
      name:'Atlas QA',host:'127.0.0.1',user:testUser,auth:'password',openShell:false,x11:false,x11Explicit:true,sftpOnly:true
    },directory:'/lab'});
@@ -60,8 +60,11 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  fs.mkdirSync(other);fs.writeFileSync(path.join(other,'Atlas.md'),'# Orion');
  fs.writeFileSync(path.join(other,'Makefile'),'build:\n\t@echo Orion\n');
  const large=path.join(root,'board1g.vcd');
- const scripted=['load-profile','tui-check','wave-dense','wave-tools','window-check','wave-large','avatar-surface','mermaid-zoom','motion-policy'].includes(process.env.DW_DUAL_CHECK);
+ const scripted=['load-profile','tui-check','wave-dense','wave-tools','window-check','wave-large','avatar-surface','mermaid-zoom','motion-policy','markdown-only'].includes(process.env.DW_DUAL_CHECK);
  if(scripted){
+   if(process.env.DW_DUAL_CHECK==='markdown-only'){
+     for(const [file,text] of Object.entries(require('./markdown-only.cjs').files))fs.writeFileSync(path.join(root,file),text,{flag:'wx'});
+   }
    if(process.env.DW_DUAL_CHECK==='mermaid-zoom')fs.writeFileSync(path.join(root,'Mermaid.md'),require('./mermaid-zoom.cjs').fixture,{flag:'wx'});
    if(process.env.DW_DUAL_CHECK==='wave-large')fs.linkSync(path.resolve('.tmp-workbench/wave-fixtures-v1/board1g.vcd'),large);
    if(['load-profile','wave-dense','window-check'].includes(process.env.DW_DUAL_CHECK))require('./load-profile.cjs').fixture(root);
