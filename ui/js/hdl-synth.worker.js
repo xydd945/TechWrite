@@ -1,6 +1,6 @@
 /* DigWriter · HDL 综合 Worker
  *
- * 把「Verilog 源码 → DigitalJS 网表」整条链放在 worker 里跑，主线程只负责画。
+ * 大图直接通过 MessagePort 发往绘图线程，主窗口只接收端口、统计与进度。
  * 综合配方（哪几个 pass、为什么）与日志解析在 hdl-synth.script.js，这里只做
  * 「收消息 → 调 yosys → 回包」，好让 Node 侧能引同一份配方做真管道测试。
  *
@@ -31,11 +31,29 @@ async function analyze(req) {
   }
 }
 
+// Include nested instances. Stop as soon as the SVG budget is exceeded.
+function weightAboveBudget(netlist){
+  let weight=0;
+  const blocks=[netlist];
+  while(blocks.length){
+    const block=blocks.pop(),nodes=Object.values(block.devices);
+    weight+=1+nodes.length+block.connectors.length;
+    if(weight>160)return true;
+    for(const d of nodes){
+      const sub=netlist.subcircuits?.[d.celltype];
+      if(sub)blocks.push(sub);
+    }
+  }
+  return false;
+}
+
 self.onmessage = async function (ev) {
   var req = ev.data || {};
   if (req.kind==='analyze') return analyze(req);
   var id = req.id;
   var started = Date.now();
+  const stage=(processed,text)=>{if(req.progress)self.postMessage({id,stage:text,processed})};
+  stage(8,'整理源文件与包含路径');
   /* 两种入参：sources = 工程里的源文件清单（新），source = 单份源码（老调用方/测试）。
      文件按**相对路径**建进 yosys 的虚拟文件系统：`include "x.vh" 是按包含者所在目录
      找的，平铺会让子目录里的工程找不到同目录的头文件。 */
@@ -74,13 +92,67 @@ self.onmessage = async function (ev) {
     var device = req.device === 'xc7' ? 'xc7' : 'generic';
     if (slang) fsFiles['design.f']=slangList(names);
     var units=names.filter(n=>!/\.s?vh$/i.test(n));
-    fsFiles['run.ys'] = buildScript(req.top || '', units.length?units:names, { device: device, slang: slang, allNames: names });
+    fsFiles['run.ys'] = buildScript(req.top || '', units.length?units:names, { device: device, slang: slang, allNames: names, captureRtl:!!req.scenePort,steps:req.steps });
     notes.push(slang?'SystemVerilog · Slang':'Verilog · Yosys');
-    var files = await runYosys(['-q', '-p', 'tee -o synth.log script run.ys'], fsFiles);
-    var log = stripAnsi(files['synth.log'] || '');
+    const script=fsFiles['run.ys'],boundary='write_json rtl.json\n';
+    const steps=[
+      ['hierarchy',20,'展开设计层级'],['proc',23,'转换过程逻辑'],['fsm',27,'优化状态机与存储器'],
+      ['techmap',39,'Yosys · 门级映射'],['synth_xilinx',35,'Yosys · Xilinx 映射'],
+      ['clean',50,'清理网表'],['write_json out.json',53,'写入门级网表']
+    ];
+    const decoder=new TextDecoder();
+    let carry='',highest=0;
+    function annotate(script){
+      if(!req.progress)return script;
+      return script.split('\n').map(line=>{
+        const i=steps.findIndex(([command])=>line===command||line.startsWith(command+' '));
+        return i<0?line:'log -stdout DW_YOSYS_STAGE_'+i+'\n'+line;
+      }).join('\n');
+    }
+    function stdout(bytes){
+      if(!bytes)return;
+      const lines=(carry+decoder.decode(bytes,{stream:true})).split('\n');
+      carry=lines.pop().slice(-64);
+      for(const line of lines){
+        const id=/^DW_YOSYS_STAGE_(\d+)\s*$/.exec(line)?.[1],step=steps[id];
+        if(step&&step[1]>highest){highest=step[1];stage(highest,step[2])}
+      }
+    }
+    const run=input=>runYosys(['-q','-p','tee -o synth.log script run.ys'],input,{stdout});
+    stage(15,'本地 Yosys · 解析设计');
+    let files,rtl=null,preview=false,frontLog='';
+    if(req.scenePort&&script.includes(boundary)){
+      // An intermediate RTLIL snapshot lets the exact same technology pass
+      // continue while the first usable diagram is already on screen.
+      const [front,back]=script.split(boundary);
+      fsFiles['run.ys']=annotate(front+boundary+'write_rtlil intermediate.il');
+      const result=await run(fsFiles);
+      frontLog=result['synth.log']||'';
+      if(result['rtl.json']){
+        try{
+          const rawRtl=JSON.parse(stripAnsi(result['rtl.json']));
+          const intermediate=prepareNetlist(yosys2digitaljs(rawRtl));
+          if(intermediate.stats.devices)rtl=intermediate.netlist;
+          if(rtl&&weightAboveBudget(rtl)){
+            const top=req.top||Object.keys(rawRtl.modules).find(k=>Number(rawRtl.modules[k].attributes?.top))||Object.keys(rawRtl.modules)[0];
+            req.scenePort.postMessage({rtl,top,preview:true});
+            self.postMessage({id,stage:'绘制 RTL 逻辑图',processed:31,preview:true});
+            preview=true;rtl=null;
+          }
+        }catch{notes.push('RTL 视图不可用，保留完整门级图')}
+      }
+      if(!result['intermediate.il'])throw Error('Yosys 未生成中间结果');
+      stage(34,'RTL 处理完成 · 准备门级映射');
+      files=await run({'intermediate.il':result['intermediate.il'],'run.ys':annotate('read_rtlil intermediate.il\n'+back)});
+    }else{
+      fsFiles['run.ys']=annotate(script);
+      files=await run(fsFiles);
+    }
+    var log=stripAnsi(frontLog+(files['synth.log']||'')).replace(/^DW_YOSYS_STAGE_\d+\s*$/gm,'');
     if (notes.length) log = '── 综合前端 ──\n' + notes.join('\n') + '\n\n' + log;
     var raw = files['out.json'];
     if (!raw) throw Object.assign(Error('没有产出网表'),{files:files});
+    stage(56,'读取 Yosys 网表');
     var json = JSON.parse(stripAnsi(raw));
     var modules = Object.keys(json.modules || {});
     if (!modules.length) {
@@ -101,6 +173,7 @@ self.onmessage = async function (ev) {
     }
     /* 转换阶段的说明（哪些原语被并成了导线、双沿寄存器怎么画的）先捞出来，
      * prepareNetlist 会重建对象，过了这一步就没了。 */
+    stage(62,'转换元件与连线');
     var converted = yosys2digitaljs(json);
     var convNotes = (converted && converted.notes) || [];
     if (convNotes.length) {
@@ -108,10 +181,25 @@ self.onmessage = async function (ev) {
     }
     /* prepareNetlist：顺手把 `$auto$…` 这类编译器名字从图上抹掉，再统计规模。 */
     var prepared = prepareNetlist(converted);
+    let scene=false,netlist=prepared.netlist;
+    if(req.scenePort){
+      if(preview||weightAboveBudget(netlist)||req.backend==='worker'){
+        scene=true;
+        stage(68,'准备原理图层级');
+        if(rtl&&Object.keys(rtl.devices).length>=prepared.stats.devices)rtl=null;
+        const devices=Object.create(null);
+        for(const [name,d] of Object.entries(netlist.devices))if(d.type==='Input'||d.type==='Output')
+          devices[name]={type:d.type,net:d.net,label:d.label,bits:d.bits,order:d.order};
+        stage(72,'传递完整网表到绘图线程');
+        req.scenePort.postMessage({netlist,rtl,top:req.top||modules[0]});
+        netlist={devices,connectors:[],subcircuits:{},scene:true};
+      }
+      req.scenePort.close();
+    }
     self.postMessage({
       id: id,
       ok: true,
-      netlist: prepared.netlist,
+      netlist,scene,preview,
       modules: modules,
       stats: prepared.stats,
       log: log,

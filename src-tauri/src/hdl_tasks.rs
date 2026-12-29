@@ -232,7 +232,7 @@ fn default_flow(
             "SRC := $(wildcard *.sv *.v)",
             &format!("SRC := {}", sources.join(" ")),
         )
-        .replace("$(TOP))\n", &format!("$(TOP)) {}\n", includes.join(" "))))
+        .replace("INC :=\n", &format!("INC := {}\n", includes.join(" "))))
 }
 use std::collections::BTreeMap;
 
@@ -591,7 +591,7 @@ mod tests {
         ] {
             assert!(!safe_name(s));
         }
-        for t in ["lint:", "model:", "build:", "sim:"] {
+        for t in ["lint:", "model:", "build:", "sim:", "schematic:", "YOSYS ?= yosys"] {
             assert!(DEFAULT_FLOW.contains(t));
         }
         assert!(make_name("Makefile.vcs") && make_name("fpga.mak"));

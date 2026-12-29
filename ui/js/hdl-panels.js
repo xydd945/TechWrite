@@ -115,6 +115,11 @@
  leaf(map.project,'流程','run',node=>{
    openNode('workspace-flow',node,$('hdl-pane-project'));
    SF.verification.attachFlow(node);
+   node.addEventListener('keydown',e=>{
+     if(e.defaultPrevented||e.isComposing||e.altKey||e.key!=='Enter'||!(e.ctrlKey||e.metaKey))return;
+     e.preventDefault();e.stopPropagation();
+     if(!SF.hdlWorkflow.state().busy)handle(()=>SF.hdlWorkflow.run())();
+   });
    SF.projectDeck.changed();
  },'nav');
  leaf(map.design,'设计结构','hdl',node=>{
@@ -123,8 +128,6 @@
  },'nav');
  leaf(map.graph,'HDL 原理图','hdl',node=>{
    openNode('workspace-schematic',node,$('hdl-pane-graph'));
-   const bar=node.querySelector('.hdl-toolbar')||$('hdl-pane-graph').firstElementChild;
-   bar.prepend(btn('从工程生成',null,()=>$('hdl-synth').click(),'hdl-btn'));
  });
  leaf('lab-objects','对象','outline',node=>{
    objectHost=node;objects=el('span','object-scope',path||'请选择实例');

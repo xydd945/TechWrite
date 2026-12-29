@@ -51,6 +51,7 @@
 <link rel="stylesheet" href="css/assistant.css">
 <link rel="stylesheet" href="css/chat-markdown.css">
 <link rel="stylesheet" href="css/hdl-design.css">
+<link rel="stylesheet" href="css/hdl-scene.css">
 <link rel="stylesheet" href="css/graph-explorer.css">
 <link rel="stylesheet" href="css/register-space.css">
 <link rel="stylesheet" href="css/surfaces.css">
@@ -688,7 +689,6 @@
               <button type="button" id="project-find" title="筛选源文件" aria-label="筛选源文件"></button>
             </div>
             <div id="hdl-project-commands" hidden>
-              <button type="button" id="hdl-synth" class="hdl-btn hdl-btn-primary" title="综合工程里列出的源文件并开始仿真（Ctrl+Enter）">综合并仿真</button>
               <input id="hdl-top" class="hdl-top" type="text" spellcheck="false" autocomplete="off" placeholder="顶层模块（留空自动）" title="顶层模块名，留空则由 Yosys 自动挑选">
               <button type="button" id="hdl-filelist" class="hdl-btn" title="把工程的源文件清单写成工作区根目录的 hdl-filelist.f（Slang 参数文件）">生成 filelist</button>
               <select id="hdl-device" class="hdl-device" title="综合目标：通用单元（$add/$dff，图可读性最好）或 Xilinx 7 系列原语（LUT6/FDRE/CARRY4，面积真实）">
@@ -710,6 +710,7 @@
             <button type="button" id="project-output" aria-label="打开工程输出" hidden>
               <span id="flow-state" role="status"></span><span class="project-output-action">查看输出</span>
             </button>
+            <div id="hdl-scene-progress" class="hdl-scene-progress" hidden role="status"><span></span><progress max="100" value="0" aria-label="HDL 原理图生成进度"></progress></div>
             <div id="hdl-status" class="hdl-status" data-state="idle" aria-live="polite">
               <span class="hdl-dot" aria-hidden="true"></span>
               <span id="hdl-status-text" class="hdl-status-text">就绪</span>
@@ -2901,6 +2902,7 @@
 <script src="js/hdl-display.js"></script>
 <script src="js/hdl-layout.js"></script>
 <script src="js/hdl-files.js"></script>
+<script src="js/hdl-scene.js"></script>
 <script src="js/hdl-engine.js"></script>
 <script src="js/hdl-analysis.js"></script>
 <script src="js/hdl-design.js"></script>

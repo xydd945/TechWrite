@@ -1,0 +1,36 @@
+.net-scene{position:absolute;inset:0;display:flex;flex-direction:column;min-height:0;min-width:0;color:var(--ink);background:var(--paper);contain:layout paint style}
+.net-stage{position:relative;flex:1;min-height:0;overflow:hidden;isolation:isolate;background-image:radial-gradient(color-mix(in srgb,var(--ink-faint) 18%,transparent) .7px,transparent .9px);background-size:18px 18px}
+.net-canvas{position:absolute;inset:0;transform-origin:0 0;cursor:grab;touch-action:none;outline-offset:-2px}
+.net-canvas:active{cursor:grabbing}
+.net-nav,.net-crumbs{display:flex;align-items:center;min-width:0;gap:6px}
+.net-nav{min-height:36px;padding:3px 9px;box-sizing:border-box;border-bottom:1px solid var(--line);container-type:inline-size}
+.net-scene :is(input,select,button){color:var(--ink);font:12px var(--interface);border:1px solid var(--line);background:var(--paper-2);padding:4px 7px;border-radius:5px;min-width:0}
+.net-scene button{cursor:pointer}
+.net-scene button:hover:not(:disabled){color:var(--accent);background:var(--accent-bg)}
+.net-crumbs{flex:1;overflow:auto;scrollbar-width:none}
+.net-crumbs button{border:0;background:none;flex:none;max-width:22ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.net-crumbs button:disabled{color:var(--accent);opacity:1;cursor:default}
+.net-nav .net-find{width:min(180px,34%);max-width:180px;flex:0 1 180px}
+.net-stats,.net-found,.net-scale{font:11px var(--font-mono,monospace);color:var(--ink-soft);white-space:nowrap}
+.net-scale{position:absolute;bottom:9px;left:9px;padding:4px 7px;background:var(--paper);border-radius:4px;pointer-events:none}
+.net-detail{display:grid;position:absolute;grid-template-columns:1fr auto;gap:5px;inset:10px 10px auto auto;max-width:min(330px,78%);max-height:51%;overflow:auto;padding:10px;background:var(--paper-2);border:1px solid var(--line);box-shadow:var(--dw-shadow);border-radius:9px;font-size:12px}
+.net-detail strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.net-detail button{padding:2px 7px;justify-self:start;color:var(--accent)}
+.net-actions{display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1}
+.net-pins{grid-column:1/-1;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.6 var(--font-mono,monospace);color:var(--ink-soft);user-select:text}
+.net-scene [hidden]{display:none!important}
+@container (max-width:530px){.net-stats{display:none}}
+@container (max-width:265px){.net-crumbs{display:none}}
+#hdl-paper:empty::before{content:"请在「流程」面板运行 schematic 生成原理图";position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--ink-faint);padding:18px}
+.hdl-scene-progress{display:grid;gap:6px;padding:8px 10px var(--dw-gap,8px);font-size:12px;color:var(--ink-soft)}
+.hdl-scene-progress[hidden]{display:none}
+.workspace-flow:has(.verify-rail) #hdl-scene-progress:not([hidden])~#hdl-status{display:none}
+.vf-targets .vf-goal-info{margin-right:auto;color:var(--accent);font-family:var(--interface);opacity:1}
+.vf-targets button.vf-yosys{gap:10px}
+.vf-targets .vf-stage{max-width:42%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vf-targets button.vf-yosys:has(.vf-stage) .vf-goal-info{display:none}
+.vf-targets button.vf-yosys[aria-pressed=true]:disabled{opacity:.9}
+.vf-targets button.vf-yosys .vf-stage{margin-left:auto}
+.net-detail button:disabled{opacity:.4}
+.hdl-scene-progress progress{display:block;width:100%;height:5px;accent-color:var(--accent)}
+.hdl-scene-progress span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

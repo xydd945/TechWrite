@@ -24,7 +24,7 @@
   function syncFlow(){
     if(!mounted||!d.contentMode())return;
     const flow=SF.hdlWorkflow.state();
-    const label=flow.busy?'停止':'make '+(flow.target||'lint');
+    const label=flow.busy?'停止':SF.hdlWorkflow.localYosys(flow)?'Yosys · 原理图':'make '+(flow.target||'lint');
     const run=get('desk-run');
     captions.get(run).textContent=label;
     run.title=flow.busy?'停止当前任务':'运行 '+label+' · 执行前会请求确认';

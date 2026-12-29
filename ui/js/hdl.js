@@ -281,14 +281,116 @@ window.SF.hdl = (function () {
     setLog('',false);
     if (cur==='design'&&panelIsVisible()||SF.hdlPanels?.ready()&&SF.dock.isPanelVisible('lab-design')) SF.hdlDesign?.open();
   }
+  // One request owns source reads, synthesis, layout, first paint and
+  // cancellation. The previous completed diagram remains usable until swap.
+  let buildSession=null,stagingScene=null;
+  function completeBuild(id,error){
+    if(!buildSession||id!==buildSession.id)return;
+    const {job,options}=buildSession;buildSession=null;
+    const progress=$('hdl-scene-progress');if(progress)progress.hidden=true;
+    if(error){
+      if(error.name==='AbortError')job?.invalidate(error.message);
+      else job?.fail(error);
+      options?.reject?.(error);
+    }else{
+      job?.done();options?.resolve?.({stats:state.stats,log:state.log,layout:state.layout});
+    }
+  }
+  function reportBuild(id,processed,stage){
+    if(buildSession?.id!==id||pending!==id)return;
+    const update={stage,processed,total:100};
+    if(buildSession.percent>processed)return;
+    buildSession.percent=processed;
+    buildSession.job?.update(update);
+    buildSession.options?.progress?.(update);
+    const block=$('hdl-scene-progress');
+    if(block){
+      block.hidden=false;
+      block.querySelector('progress').value=processed;
+      block.querySelector('span').textContent=stage+' · '+processed+'%';
+    }
+    if(!block&&el.statusText)el.statusText.textContent=stage;
+  }
+  function startBuild(id,options){
+    const job=options?.progress?null:SF.jobs?.start({title:'HDL 原理图',stage:'读取工程源文件',panel:'lab-flow',
+      owner:'hdl.synthesis',version:id,processed:0,total:100,cancel:()=>{if(pending===id&&buildSession?.id===id)cancelSynth('已取消综合')}});
+    buildSession={id,job,options,percent:0};
+    reportBuild(id,2,'读取工程源文件');
+  }
+  function generate({simulate=false,progress,top,backend,steps,automatic}={}){
+    return new Promise((resolve,reject)=>{
+      const start=synthNow(true,simulate,{progress,resolve,reject,top,backend,steps,automatic});
+      Promise.resolve(start).then(ok=>{if(!ok)reject(Error(state.text||'无法开始综合'))},reject);
+    });
+  }
+  function createScene(msg){
+    const sourceList=(pendingSig?.sources||[]).map(s=>s.rel||s.name);
+    const sourcePaths=(SF.hdlWorkflow?.selected()||settings.project).map(f=>f.path||'');
+    const viewer=SF.hdlScene.create(el.paper,msg.scenePort,{
+      progress:(percent,label)=>reportBuild(msg.id,percent,label),
+      locate({file,line}){
+        const idx=sourceList.indexOf(file);
+        if(idx<0||!sourcePaths[idx]){toast(file+' · 第 '+line+' 行');return}
+        SF.appActions.openDocAtLine(absPath(sourcePaths[idx]),Math.max(0,line-1),{kind:'hdl'});
+      },
+      drive(id){
+        const sig=wave.signals.find(sig=>sig.id===id);
+        if(circuit!==viewer||wave.trace)return toast('请先切回当前电路的实时波形');
+        if(sig)traceSource.driveSignal(sig);
+      },
+      failed(error){
+        if(circuit!==viewer)return;
+        stopSim();setStatus('error',error.message);toast(error.message);
+      }
+    });
+    return viewer;
+  }
+  function earlyScene(id,port){
+    if(id!==pending||!buildSession){port.close();return}
+    const fail=e=>{
+      if(id!==pending)return;
+      completeBuild(id,e);cancelSynth('原理图生成失败');
+      setStatus('error',e.message);
+    };
+    try{
+      const viewer=stagingScene=createScene({id,scenePort:port});
+      viewer.ready.then(()=>{
+        if(id!==pending||stagingScene!==viewer)return;
+        viewer.mount();
+        if(el.statusText)el.statusText.textContent='RTL 可浏览，门级图正在生成';
+        updateSimButtons();
+        if(cur==='project'&&panelVisibleForFlow()&&!buildSession?.options?.automatic)show('graph');
+      }).catch(fail);
+    }catch(error){fail(error)}
+  }
+  function panelVisibleForFlow(){
+    return SF.dock?.isPanelVisible?.('lab-flow');
+  }
+  async function mountScene(msg){
+    reportBuild(msg.id,73,'建立原理图索引');
+    const viewer=msg.preview?stagingScene:(stagingScene=createScene(msg));
+    if(!viewer)throw Error('绘图线程已取消');
+    try{
+      await viewer.ready;
+      if(!await viewer.complete)throw Error('绘图线程未能完成布局');
+      if(msg.id!==pending||stagingScene!==viewer){viewer.shutdown();return}
+      destroyCircuit();
+      circuit=viewer;paper=viewer.paper;viewPin=null;fitPending=false;
+      state.layout='canvas-worker';
+      viewer.mount();
+      resetWave(msg.netlist);updateSimButtons();
+    }finally{if(stagingScene===viewer){stagingScene=null;updateSimButtons()}}
+  }
   function interruptDrawing() {
+    stagingScene?.shutdown();stagingScene=null;
+    if(buildSession)completeBuild(buildSession.id,new DOMException('综合任务已取消','AbortError'));
     state.rendering=false;
     if (drawing) {
       SF.hdlLayout?.reset();
       destroyCircuit();
       lastSynthSig='';
     }
-    syncBusy();
+    syncBusy();updateSimButtons();
   }
   function cancelSynth(reason) {
     pending=++seq;
@@ -505,6 +607,11 @@ window.SF.hdl = (function () {
   function driveInput(sig, bits) {
     const force=wave.forces?.get(sig.id);
     if(force)bits=force.bits;
+    if(circuit?.fast){
+      circuit.drive(sig.id,bits);
+      if(wave.drive)wave.drive[sig.id]=bits.slice();
+      return true;
+    }
     var cell = cellFor(sig.id);
     if (!cell) return false;
     var cur = null;
@@ -1014,6 +1121,7 @@ window.SF.hdl = (function () {
    * 节流到几拍一秒，甚至干脆不动 —— 那样读回来的电平永远停在 x 上，波形看着像
    * 死的。节拍改由面板自己推，窗口在不在前台都不影响数据的正确性。 */
   function pump(max) {
+    if(circuit?.fast){circuit.settle();return 0}
     var e = circuit && circuit._engine;
     if (!e) return 0;
     var dev=wave.devices || 0;
@@ -1035,7 +1143,7 @@ window.SF.hdl = (function () {
   }
 
   /* 记一行波形。到上限就停表，并把提示换成「波形已满」。 */
-  function sampleWave() {
+  function sampleWave(received) {
     if(wave.trace)return false;
     if (!wave.signals.length) return false;
     if (wave.samples.length >= settings.samples) {
@@ -1045,11 +1153,19 @@ window.SF.hdl = (function () {
       }
       return false;
     }
+    if(circuit?.fast&&!received){
+      const session=circuit,record=wave.samples;
+      return session.sample(values=>{
+        if(circuit!==session||record!==wave.samples||wave.trace)return;
+        sampleWave(values);
+        if(wave.full||wave.samples.length>=settings.samples)stopSim();
+      });
+    }
     var row=[],prev=wave.samples.at(wave.samples.length-1)?.v;
     // Each row is immutable. Share unchanged columns across time so a
     // wide data bus doesn't allocate and format the same value per tick.
     for (var i=0;i<wave.signals.length;i++) {
-      var value=wave.signals[i].formula?null:readSignal(wave.signals[i]), prior=prev?.[i];
+      var value=wave.signals[i].formula?null:received?received[wave.signals[i].id]||null:readSignal(wave.signals[i]), prior=prev?.[i];
       if (value && prior && value.length===prior.length) {
         var j=0;
         while(j<value.length && value[j]===prior[j]) j++;
@@ -1071,7 +1187,7 @@ window.SF.hdl = (function () {
   /* 推进半拍：翻一次 clk，推完引擎，记一行。一个完整周期是两行 —— 波形里量的
    * 正是时序，一拍两行的 clk 才看得见高低电平。 */
   function stepOnce(record) {
-    if(wave.trace)return false;
+    if(wave.trace||circuit?.sampling)return false;
     if (!circuit) return false;
     prepareInputs();
     // Inputs toggled in the schematic may still be propagating through
@@ -1455,7 +1571,7 @@ window.SF.hdl = (function () {
       wave.rows=[];
       var empty=document.createElement('div');
       empty.className='hdl-wave-empty';
-      empty.textContent=!wave.signals.length?'还没有电路：先点「综合并仿真」':
+      empty.textContent=!wave.signals.length?'请在「流程」中运行 schematic，或打开已有波形':
         !wave.samples.length?'尚无采样，点击「运行」或「单步」开始记录':
         el.waveFilter?.value?'没有匹配的信号':'浏览列表为空';
       if(wave.samples.length&&wave.signals.length&&SF.waveBrowser){
@@ -2315,8 +2431,9 @@ window.SF.hdl = (function () {
   }
 
   function copyGraphImage() {
+    if(stagingScene||circuit?.fast)return (stagingScene||circuit).copy().then(blob=>copyPng(blob,'电路图')).catch(e=>{toast(e.message);return false});
     var g = graphBox();
-    if (!g) { toast('还没有电路图：先点「综合并仿真」'); return Promise.resolve(false); }
+    if (!g) { toast('请在「流程」中运行 schematic 生成原理图'); return Promise.resolve(false); }
     var str = svgMarkup(g.svg, g.box, g.px.w, g.px.h, true);
     return svgToPng(str, g.px.w, g.px.h, 2).then(function (blob) { return copyPng(blob, '电路图'); })
       .catch(function (err) { toast('复制失败：' + (err && err.message ? err.message : err)); return false; });
@@ -2373,12 +2490,12 @@ window.SF.hdl = (function () {
      * 自己记一份意图态，按下就翻转，引擎回话后以它为准。 */
     var running = !!(circuit && (simOn || circuit.running));
     if (el.run) {
-      el.run.disabled = !circuit || !!wave.trace;
+      el.run.disabled = !circuit || !!wave.trace || !!stagingScene;
       el.run.textContent = running ? '⏸ 暂停' : '▶ 运行';
       el.run.title = running ? '暂停实时仿真' : '开始实时仿真（每拍翻一次 clk）';
       el.run.classList.toggle('is-on', running);
     }
-    if (el.step) el.step.disabled = !circuit || !!wave.trace;
+    if (el.step) el.step.disabled = !circuit || !!wave.trace || !!stagingScene;
     if (el.waveRun) {
       el.waveRun.textContent=running?'⏸ 暂停':'▶ 运行';
       el.waveRun.classList.toggle('is-on',running);
@@ -2387,12 +2504,12 @@ window.SF.hdl = (function () {
     if (el.waveStep) el.waveStep.disabled=!circuit || !!wave.trace;
     if (el.waveReset) el.waveReset.disabled=!circuit || !!wave.trace || resetIndex()<0;
     if (el.waveUnit) el.waveUnit.disabled=!!wave.trace;
-    if (el.fit) el.fit.disabled = !paper;
-    if (el.graphCopy) el.graphCopy.disabled = !paper;
+    if (el.fit) el.fit.disabled = !paper&&!stagingScene;
+    if (el.graphCopy) el.graphCopy.disabled = !paper&&!stagingScene;
     if (el.waveCopy) el.waveCopy.disabled = !waveSvgEl;
     if (el.waveFit) el.waveFit.disabled = !waveSvgEl;
-    if (el.zoomIn) el.zoomIn.disabled = !circuit;
-    if (el.zoomOut) el.zoomOut.disabled = !circuit;
+    if (el.zoomIn) el.zoomIn.disabled = !circuit&&!stagingScene;
+    if (el.zoomOut) el.zoomOut.disabled = !circuit&&!stagingScene;
   }
 
   /* ---------- DigitalJS 电路图可读性调整 ---------- */
@@ -2643,8 +2760,11 @@ window.SF.hdl = (function () {
 
   function onWorkerMessage(ev) {
     var msg = ev.data || {};
-    if (msg.id !== pending) return;          /* 旧请求的迟到回复，丢掉 */
+    if (msg.id !== pending){msg.scenePort?.close();return}
     if (!msg.ok) {
+      state.rendering=false;state.autoSim=false;
+      stagingScene?.shutdown();stagingScene=null;updateSimButtons();
+      completeBuild(msg.id,Error(msg.error||'综合失败'));
       setStatus('error', msg.error || '综合失败', msg.ms ? msg.ms + ' ms' : '');
       setLog(msg.log || '', true);
       if (el.detailToggle) el.detailToggle.classList.remove('hidden');
@@ -2664,12 +2784,15 @@ window.SF.hdl = (function () {
     state.stats = st;
     var autoSim = state.autoSim === true;
     state.autoSim = false;
-    render(msg.netlist,msg.id).then(function () {
+    if(!msg.scene)reportBuild(msg.id,79,'安排元件与连线');
+    (msg.scene?mountScene(msg):render(msg.netlist,msg.id)).then(function () {
       if (msg.id!==pending) return;
       drawing=0;
       lastSynthSig=pendingSig;
       state.rendering=false;
       syncBusy();
+      state.text='原理图已就绪';if(el.statusText)el.statusText.textContent=state.text;
+      completeBuild(msg.id);
       if (!autoSim) return;
       /* 「综合并仿真」：综合完直接开跑，波形从第一拍开始记。 */
       startSim();
@@ -2678,14 +2801,14 @@ window.SF.hdl = (function () {
     }).catch(function (err) {
       if (msg.id!==pending) return;
       state.rendering=false;
-      lastSynthSig='';
-      destroyCircuit();
+      completeBuild(msg.id,err);
+      if(!msg.scene){lastSynthSig='';destroyCircuit()}
       setStatus('error', '电路图渲染失败：' + (err && err.message ? err.message : err));
     });
   }
 
   /* 综合：读工程里列出的源文件，一起交给 Yosys。force=false 时清单和内容都没变就跳过。 */
-  function synthNow(force, autoSim) {
+  function synthNow(force, autoSim, options) {
     const activeFiles=SF.hdlWorkflow?.selected()||settings.project;
     if (!activeFiles.length) {
       setStatus('idle', '工程里还没有源文件');
@@ -2693,10 +2816,12 @@ window.SF.hdl = (function () {
       return false;
     }
     var requestId=++seq;
+    if(buildSession)SF.hdlEngine?.cancel('synth');
     interruptDrawing();
     pending=requestId;
+    startBuild(requestId,options);
     pendingSig='';
-    var top0 = SF.hdlWorkflow?.top() ?? (el.top && el.top.value || '').trim();
+    var top0 = options?.top ?? SF.hdlWorkflow?.top() ?? (el.top && el.top.value || '').trim();
     var allInMemory = activeFiles.every(function (f) { return typeof f.text === 'string'; });
     if (allInMemory) {
       /* 工程里全是内存里的源码（示例/粘贴），同步发出去：点一下立刻有反应 */
@@ -2711,6 +2836,7 @@ window.SF.hdl = (function () {
       return postSynth(sources, top0, force, autoSim);
     }).catch(function (err) {
       if (requestId!==pending) return false;
+      completeBuild(requestId,err);
       setStatus('error', '读源文件失败：' + (err && err.message ? err.message : err));
       return false;
     });
@@ -2725,23 +2851,26 @@ window.SF.hdl = (function () {
       if (!force && old && sig.top===old.top && sig.device===old.device && sig.frontend===old.frontend &&
           (SF.hdlFiles?SF.hdlFiles.same(sources,old.sources):JSON.stringify(sources)===JSON.stringify(old.sources))) {
         pendingSig=old;
+        completeBuild(pending);
         if (state.status!=='ok') setStatus('ok', '已是最新');
         return false;
       }
       try {
         if (!SF.hdlEngine) ensureWorker();
       } catch (err) {
+        completeBuild(pending,err);
         setStatus('error', err && err.message ? err.message : String(err));
         return false;
       }
-      if (SF.hdlLayout) loadDigitaljs().catch(function () {});
       state.autoSim = autoSim === true;
       pendingSig = sig;
       setStatus('running', '正在综合 ' + sources.length + ' 个源文件…');
-      var req={id:pending,sources:sources,top:top,device:settings.device,frontend:settings.frontend};
+      var req={id:pending,sources:sources,top:top,device:settings.device,frontend:settings.frontend,backend:buildSession?.options?.backend,steps:buildSession?.options?.steps};
       if (SF.hdlEngine) {
-        SF.hdlEngine.synthesize(req).then(function (data) {onWorkerMessage({data:data});},function (err) {
+        SF.hdlEngine.synthesize(req,(p,s,port)=>{reportBuild(req.id,p,s);if(port)earlyScene(req.id,port)}).then(function (data) {onWorkerMessage({data:data});},function (err) {
           if (req.id!==pending) return;
+          stagingScene?.shutdown();stagingScene=null;updateSimButtons();
+          completeBuild(req.id,err);
           setStatus(err.name==='AbortError'?'idle':'error',err.message||String(err));
         });
       } else worker.postMessage(req);
@@ -2754,7 +2883,7 @@ window.SF.hdl = (function () {
     clearTimeout(debounceTimer);
     debounceTimer = setTimeout(function () {
       if (!panelIsVisible()) return;
-      synthNow(false);
+      SF.hdlWorkflow?.autoSchematic?.();
     }, SYNTH_DEBOUNCE);
   }
 
@@ -2845,6 +2974,8 @@ window.SF.hdl = (function () {
    *   3. 刚 displayOn 完元素还没进布局，bbox 是空的 —— 调用方用 rAF 推一帧再进来。
    */
   function fitView() {
+    if(stagingScene)return stagingScene.fit();
+    if(circuit?.fast)return circuit.fit();
     if (!paper) return false;
     var host = el.paper;
     if (!host || !host.clientWidth || !host.clientHeight) return false;
@@ -2888,7 +3019,7 @@ window.SF.hdl = (function () {
   function watchPaperSize() {
     if (paperRO || !window.ResizeObserver || !el.paper) return;
     paperRO = new ResizeObserver(function () {
-      if (!paper) return;
+      if (!paper||circuit?.fast) return;
       var b = el.paper.getBoundingClientRect();
       if (!b.width || !b.height) return;
       var w = Math.round(b.width);
@@ -3048,7 +3179,7 @@ window.SF.hdl = (function () {
        基准跳一下）。这里在捕捉阶段按下就开一个手势，基准永远是**当下**的平移量。 */
     if (el.paper) {
       el.paper.addEventListener('mousedown', function (evt) {
-        if (evt.button || !paper) return;
+        if (evt.button || !paper || circuit?.fast || stagingScene) return;
         var tgt = evt.target;
         if (tgt && tgt.closest && tgt.closest('button, a, input, select, textarea')) return;
         onPanDown(evt);
@@ -3160,6 +3291,8 @@ window.SF.hdl = (function () {
   }
 
   function zoom(delta, anchor) {
+    if(stagingScene)return stagingScene.zoom(delta,anchor);
+    if(circuit?.fast)return circuit.zoom(delta,anchor);
     if (!circuit || !paper) return false;
     var from = currentScale();
     var to = Math.max(Math.pow(1.1, ZOOM_MIN), Math.min(Math.pow(1.1, ZOOM_MAX), from * Math.pow(1.1, delta)));
@@ -3207,7 +3340,7 @@ window.SF.hdl = (function () {
     writeSettings();renderProject();
     setStatus('idle','已恢复工程清单');setLog('',false);
   }
-  function loadExample(key) {
+  function loadExample(key,stageOnly=false) {
     var ex = EXAMPLES[key];
     if (!ex) return false;
     saveList();
@@ -3219,7 +3352,7 @@ window.SF.hdl = (function () {
     writeStore(STORE_EXAMPLE, key);
     lastSynthSig = '';
     renderProject();
-    synthNow(true);
+    if(stageOnly)SF.projectDeck?.changed();else synthNow(true);
     return true;
   }
 
@@ -3676,15 +3809,6 @@ window.SF.hdl = (function () {
       });
     }
 
-    var synthBtn = $('hdl-synth');
-    if (synthBtn) synthBtn.addEventListener('click', function () { synthNow(true, true); });
-    /* Ctrl/Cmd+Enter 在面板里任意位置都能强制重综合（没有编辑框了，快捷键挂在面板上） */
-    el.panel.addEventListener('keydown', function (ev) {
-      if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'Enter' || ev.keyCode === 13)) {
-        ev.preventDefault();
-        synthNow(true, true);
-      }
-    });
     if (el.filelistBtn) el.filelistBtn.addEventListener('click', function () { writeFilelist(); });
     $('hdl-undo-list')?.addEventListener('click',restoreList);
     var resetBtn = $('hdl-reset');
@@ -3743,16 +3867,16 @@ window.SF.hdl = (function () {
       el.device.addEventListener('change', function () {
         settings.device = el.device.value === 'xc7' ? 'xc7' : 'generic';
         writeSettings();
-        /* 换目标器件等于换整条综合配方，缓存必须失效：立刻重跑一次。 */
-        if (settings.project.length) synthNow(true);
+        invalidateProject(false);
+        if(settings.auto&&settings.project.length)scheduleSynth();
       });
     }
     if (el.setAuto) {
       el.setAuto.addEventListener('change', function () {
         settings.auto = !!el.setAuto.checked;
         writeSettings();
-        /* 刚打开自动综合：工程里有东西就立刻跑一次，不用等下一次改动 */
-        if (settings.auto && settings.project.length) synthNow(true);
+        /* 自动综合也只能走内置流程，不能自动执行外部 Makefile。 */
+        if (settings.auto && settings.project.length) scheduleSynth();
       });
     }
     if (el.setClock) {
@@ -3833,7 +3957,7 @@ window.SF.hdl = (function () {
         opt.textContent = EXAMPLES[key].title;
         exSelect.appendChild(opt);
       });
-      exSelect.addEventListener('change', function () { loadExample(exSelect.value);exSelect.value=''; });
+      exSelect.addEventListener('change', function () { loadExample(exSelect.value,true);exSelect.value=''; });
     }
 
     var density=$('hdl-compact-wave');
@@ -3905,7 +4029,7 @@ window.SF.hdl = (function () {
     filelistText: filelistText,
     writeFilelist: writeFilelist,
     _projectState: function () { return settings.project.map(function (f) { return { path: f.path, name: f.name, virtual: !!f.virtual }; }); },
-    synthNow: synthNow,
+    synthNow: synthNow,generate,cancelSynth,
     loadExample: loadExample,
     reset: reset,
     toggleRun: toggleRun,
@@ -4130,6 +4254,7 @@ window.SF.hdl = (function () {
         hasCircuit: !!circuit,
         rendering: state.rendering===true,
         layout: state.layout||'',
+        scene:stagingScene?.info()||(circuit?.fast?circuit.info():null),
         hasWorker: !!worker || !!SF.hdlEngine?.state().live,
         project: settings.project.map(function (f) { return f.path || f.name; }),
         synced: lastSynthSig !== '' && lastSynthSig === pendingSig

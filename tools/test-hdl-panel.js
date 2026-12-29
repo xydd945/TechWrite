@@ -91,7 +91,7 @@ function test(name, fn) {
     for (const id of ['design','graph','project','wave'])assert.ok(PANEL_HTML.includes('hdl-pane-'+id));
     assert.ok(PANEL_HTML.indexOf('<iframe') < 0, '面板里还有 iframe：本地化后不该再内嵌站点');
     ['hdl-proj-files', 'hdl-proj-empty', 'hdl-filelist', 'hdl-paper', 'hdl-status', 'hdl-log', 'hdl-run',
-      'hdl-example', 'hdl-top', 'hdl-synth', 'hdl-wave', 'hdl-wave-clear', 'hdl-wave-hint', 'hdl-settings',
+      'hdl-example', 'hdl-top', 'hdl-scene-progress', 'hdl-wave', 'hdl-wave-clear', 'hdl-wave-hint', 'hdl-settings',
       'hdl-set-auto', 'hdl-set-samples']
       .forEach((id) => assert.ok(new RegExp('id="' + id + '"').test(PANEL_HTML), '缺 #' + id));
     /* 编辑框必须真的没了：工程模式里源码只在文件树上 */
@@ -841,7 +841,9 @@ function test(name, fn) {
     auto.dispatchEvent(new w.Event('change'));
     let saved = JSON.parse(w.localStorage.getItem('sf-hdl-settings:v2:c:/fake/ws') || '{}');
     assert.strictEqual(saved.auto, true, '自动综合没落盘：' + JSON.stringify(saved));
-    assert.strictEqual(w.SF.hdlEngine.state().active,'synth','打开自动综合应该发出任务');
+    assert.notEqual(w.SF.hdlEngine.state().active,'synth','设置切换不能立即绕过流程执行');
+    hdl.synthNow(true);
+    assert.strictEqual(w.SF.hdlEngine.state().active,'synth','任务可以通过状态行取消');
     $('hdl-cancel-synth').click();
     assert.ok($('hdl-settings-menu').classList.contains('hidden'),'点击设置外的取消按钮应关闭设置菜单');
     btn.click();
@@ -918,12 +920,12 @@ function test(name, fn) {
     assert.strictEqual($('hdl-status').getAttribute('data-state'), 'error', '旧请求把状态改回去了');
   });
 
-  await test('Ctrl+Enter 强制重综合（源码没变也要发）', function () {
+  await test('波形面板的 Ctrl+Enter 不得绕过流程触发综合', function () {
     const before = currentWorker().posts.length;
     const ev = new w.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true });
     $('hdl-panel').dispatchEvent(ev);
-    assert.strictEqual(currentWorker().posts.length, before + 1, 'Ctrl+Enter 没触发综合');
-    assert.ok(ev.defaultPrevented, 'Ctrl+Enter 没 preventDefault');
+    assert.strictEqual(currentWorker().posts.length, before, '波形快捷键意外执行综合');
+    assert.ok(!$('hdl-synth')&&!$('hdl-pane-graph').textContent.includes('从工程生成'));
   });
 
   /* 同一个文件不能进工程两次：文件树右键靠 hasFile 决定显示「加入」还是「移除」 */
@@ -1062,7 +1064,9 @@ function test(name, fn) {
     sel.value = 'xc7';
     sel.dispatchEvent(new w.Event('change', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 120));
-    assert.strictEqual(currentWorker().posts.length, before + 1, '换目标器件没有重新综合');
+    assert.strictEqual(currentWorker().posts.length,before,'修改器件不应触发即时编译');
+    hdl.synthNow(true);
+    assert.strictEqual(currentWorker().posts.length,before+1);
     const req = currentWorker().posts[currentWorker().posts.length - 1];
     assert.strictEqual(req.device, 'xc7', '请求里没带 xc7');
     const saved = JSON.parse(w.localStorage.getItem('sf-hdl-settings:v2:c:/fake/ws') || '{}');
@@ -1083,6 +1087,7 @@ function test(name, fn) {
     sel.value = 'generic';
     sel.dispatchEvent(new w.Event('change', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 120));
+    hdl.synthNow(true);
     assert.strictEqual(currentWorker().posts[currentWorker().posts.length - 1].device, 'generic', '切回通用没生效');
   });
 

@@ -33,14 +33,23 @@
     };
     const includes=[...new Set(files.filter(p=>/\.s?vh$/i.test(p)).map(p=>p.replace(/\\/g,'/').replace(/[^/]+$/,'')||'.'))];
     return [
-      '# DigWriter HDL IDE · GNU Make','VERILATOR ?= verilator',top?'TOP ?= '+top:'TOP ?=',
+      '# DigWriter HDL IDE · GNU Make','VERILATOR ?= verilator','YOSYS ?= yosys',top?'TOP ?= '+top:'TOP ?=',
       units.length?'SRC := '+units.map(quote).join(' '):'SRC := $(wildcard *.sv *.v)',
-      ('FLAGS := --timing --trace $(if $(TOP),--top-module $(TOP)) '+includes.map(p=>'-I'+quote(p)).join(' ')).trimEnd(),
-      '.PHONY: lint model build sim',
-      'lint: ## 检查语法和设计告警','\t$(VERILATOR) --lint-only $(FLAGS) $(SRC)',
-      'model: ## 生成 C++ 模型','\t$(VERILATOR) --cc $(FLAGS) $(SRC)',
-      'build: ## 编译可执行仿真模型','\t$(VERILATOR) --binary -j 2 $(FLAGS) -o dw_sim $(SRC)',
-      'sim: build ## 运行测试平台','\t./obj_dir/dw_sim',''
+      ('INC := '+includes.map(p=>'-I'+quote(p)).join(' ')).trimEnd(),
+      "FLAGS := --timing --trace $(if $(TOP),--top-module $(TOP)) $(INC)",
+      "YOSYS_STEPS := proc; opt; fsm -nomap; memory -nomap; wreduce -memx; opt -full; techmap; opt -full; clean -purge",
+      ".PHONY: lint model build sim schematic",
+      "lint: ## 检查语法和设计告警",
+      "\t$(VERILATOR) --lint-only $(FLAGS) $(SRC)",
+      "model: ## 生成 C++ 模型",
+      "\t$(VERILATOR) --cc $(FLAGS) $(SRC)",
+      "build: ## 编译可执行仿真模型",
+      "\t$(VERILATOR) --binary -j 2 $(FLAGS) -o dw_sim $(SRC)",
+      "sim: build ## 运行测试平台",
+      "\t./obj_dir/dw_sim",
+      "schematic: ## Yosys · 生成 HDL 原理图",
+      "\t$(YOSYS) -p 'read_verilog -sv $(INC) $(SRC); hierarchy $(if $(TOP),-top $(TOP),-auto-top); $(YOSYS_STEPS); write_json digwriter-netlist.json'",
+      ""
     ].join('\n');
   }
   // A VCS compiler diagnostic can put its location on the following line.
@@ -149,10 +158,15 @@
     const paths=files.map(f=>f.name);
     return paths.some(f=>/\.s?v$/i.test(f))?template(paths,top):flow.text;
   }
-  const presets=()=>[
-    {name:'lint',help:'检查语法与设计告警'},{name:'model',help:'生成 C++ 模型'},
-    {name:'build',help:'编译可执行仿真模型'},{name:'sim',deps:'build',help:'运行测试平台'}
-  ];
+  const presets=()=>recipes(template([],'',true));
+  const localYosys=(s,target=s?.target)=>!!s?.builtin&&!s.remote&&target==='schematic';
+  function synthesisSteps(s){
+    // Only the compiled-in template is interpreted in the virtual filesystem.
+    // Project Makefiles, including an identically named target, stay with Make.
+    const row=/^YOSYS_STEPS\s*:=\s*([^\r\n]+)/m.exec(s.text);
+    if(!row)throw Error('内置 Makefile 缺少 YOSYS_STEPS');
+    return row[1].split(';').map(v=>v.trim()).filter(Boolean);
+  }
   function state(){
     const active=flow||{builtin:true,file:'',directory:norm(workspace()),target:'lint',rules:presets(),available:[],text:''};
     return {...active,plan:flow,root:workspace(),loading:!!pending,ready:!!flow&&!pending&&!loadError,
@@ -337,30 +351,35 @@
   // Keep the WebView message pump running while the operator checks the
   // recipe. Native synchronous confirm() could stall subsequent async IPC.
   let reviewPending=false;
-  function reviewBuild({target,directory,command,notice,builtin}){
+  function reviewBuild({target,directory,command,notice,builtin,yosys}){
     if(reviewPending)return Promise.resolve(false);
     const {modal,note,el}=SF.lab;
     return new Promise((resolve,reject)=>{
       let accepted=false;
+      const simulate=yosys?SF.lab.field('完成后启动交互仿真',false,null,{type:'checkbox'}):null;
       const dialog=modal('确认构建 · '+target,{apply:'运行 '+target,
-        text:builtin?'内置 Verilator 流程会读取磁盘上已保存的源码。':
+        text:yosys?'使用随应用提供的本地 Yosys，在隔离的内存文件系统中综合。不会改写工程文件。':builtin?'内置 Verilator 流程会读取磁盘上已保存的源码。':
           'Makefile 及其包含文件可以执行命令。请核对路径，只运行可信流程。',
-        submit(){accepted=true;}});
+        submit(){accepted=yosys?{simulate:simulate.checked}:true;}});
       dialog.dialog.classList.add('make-review');
       dialog.body.append(el('strong','make-location',directory),el('code','make-command',command),note(notice));
+      if(simulate)dialog.body.append(SF.lab.label(simulate));
       dialog.dialog.addEventListener('close',()=>{reviewPending=false;resolve(accepted);},{once:true});
       reviewPending=true;
       try{dialog.show(dialog.foot.querySelector('button'));}
       catch(e){reviewPending=false;dialog.dialog.remove();reject(e);}
     });
   }
-  async function run(target,{enqueue=false,variables,origin}={}){
+  async function run(target,{enqueue=false,variables,origin,automatic=false}={}){
     if(buildId&&!enqueue)throw Error('已有构建在运行，可从运行菜单追加排队');
     if(!await ensure()||!flow)throw Error(loadError||'请先选择 Makefile');
     const active=flow,owner=workspace();
     target=String(target||active.target).trim();
     if(!validTarget(target))throw Error('请输入单个有效目标名称');
-    if(!active.config.make)throw Error('未检测到 GNU Make，请配置工具链');
+    const yosys=localYosys(active,target);
+    if(automatic&&!yosys)return false;
+    if(!yosys&&!active.config.make)throw Error('未检测到 GNU Make，请配置工具链');
+    if(yosys&&[...records.values()].some(j=>j.yosys&&j.live))throw Error('原理图正在生成，请先停止当前任务');
     const {file,directory,builtin,remote}=active;
     const location=SF.remoteWorkspace?.primary();
     if(location&&(!remote||location.sessionId!==remote.sessionId||!inside(directory,location.root)&&directory!==location.root))throw Error('请在当前远端文件夹中选择 Makefile，或切回本地工作区');
@@ -374,9 +393,9 @@
     const policy={owner,...policyFor(active,target),files:[]};
     if(builtin){
       if(!active.rules.some(r=>r.name===target))throw Error('内置 Makefile 没有这个目标');
-      preview();
+      if(!yosys)preview();
       if(!preset.files.some(f=>/\.s?v$/i.test(f.name)))throw Error('请先加入 .sv 或 .v 文件');
-      if(!active.config.verilator)throw Error('未找到 Verilator，请检查 HDL 工具链');
+      if(!yosys&&!active.config.verilator)throw Error('未找到 Verilator，请检查 HDL 工具链');
     }else{
       if(remote&&!SF.remote.sessionInfo(remote.sessionId).connected)throw Error('该远端会话已断开，请重新连接并载入流程');
       const plan=await readPlan(directory,file,revision,remote);
@@ -385,24 +404,29 @@
       policy.files=[...plan.paths].map(p=>[relative(p,directory),plan.parts.get(p)??null]);
       if(stale||plan.parts.size!==active.parts.size||[...plan.parts].some(([name,text])=>active.parts.get(name)!==text)){await refresh();throw Error('流程文件已变更，请核对刷新后的配方再运行');}
     }
-    const command='make -f '+(builtin?'-':JSON.stringify(file))+' -- '+target+
+    const steps=yosys?synthesisSteps(active):null;
+    if(yosys&&Object.keys(variables).some(k=>k!=='TOP'))throw Error('内置 schematic 只接受 TOP 参数。自定义命令请使用工程 Makefile。');
+    const selectedTop=yosys?(variables.TOP||preset.top||''):null;
+    const command=yosys?'内置 Makefile · schematic → Yosys (WASM) · '+(selectedTop||'自动顶层'):
+      'make -f '+(builtin?'-':JSON.stringify(file))+' -- '+target+
       Object.entries(variables).map(([k,v])=>' '+k+'='+v).join('');
-    const notice=remote?'远端 Linux · '+(background?'断线后保留，私有日志写入 /tmp，可重连查看':'跟随连接 · 断开时请求终止')+' · 独占执行':(builtin||policy.parallel?'允许跨工程并行':'独占执行')+(policy.resources.length?' · '+policy.resources.join('、'):'');
-    if(!await reviewBuild({target,directory:remote?remote.label+' · '+directory:directory,command,notice,builtin}))return false;
+    const notice=yosys?preset.files.length+' 个源文件 · 读取当前源文件清单，无需外部 GNU Make 或 Verilator':remote?'远端 Linux · '+(background?'断线后保留，私有日志写入 /tmp，可重连查看':'跟随连接 · 断开时请求终止')+' · 独占执行':(builtin||policy.parallel?'允许跨工程并行':'独占执行')+(policy.resources.length?' · '+policy.resources.join('、'):'');
+    const accepted=automatic?{}:await reviewBuild({target,directory:remote?remote.label+' · '+directory:directory,command,notice,builtin,yosys});
+    if(!accepted)return false;
     const latestPolicy=policyFor(active,target);
     if(stale||policy.parallel!==latestPolicy.parallel||JSON.stringify(policy.resources)!==JSON.stringify(latestPolicy.resources))
       throw Error('流程或资源声明已更改，请重新确认');
     if(active!==flow||owner!==workspace()||buildId&&!enqueue)return false;
-    if(!buildId)setTarget(target,true);
-    const id=buildId=crypto.randomUUID(),log=new window.__TAURI__.core.Channel();
+    if(!buildId&&!automatic)setTarget(target,true);
+    const id=buildId=crypto.randomUUID(),log=yosys?{}:new window.__TAURI__.core.Channel();
     const parsed=SF.verificationData?.stream();
-    const job={owner,id,target,directory,file,command,variables,remote,background,plan:active,started:Date.now(),cases:parsed?.cases||[],artifacts:[],live:true,stage:'正在执行',text:command+'\n',issues:[],listeners:new Set()};
+    const job={owner,id,target,directory,file,command,variables,remote,background,yosys,plan:active,started:Date.now(),cases:parsed?.cases||[],artifacts:[],live:true,stage:'正在执行',text:command+'\n',issues:[],listeners:new Set()};
     records.set(id,job);currentLog=id;
     SF.runLog?.write(job,'command',command+'\n');
     const begin=performance.now();
     $('issues').replaceChildren();
     paint(job);report('正在执行 '+target,'running');
-    const task=SF.jobs?.start({title:SF.basename(owner)+' · 构建',stage:target,session:id,independent:true,file:file||'内置 Makefile',panel:'hdl',
+    const task=SF.jobs?.start({title:yosys?'生成 HDL 原理图':SF.basename(owner)+' · 构建',stage:target,session:id,independent:true,file:file||'内置 Makefile',panel:yosys?'lab-flow':'hdl',
       cancel:()=>stop(id),locate:()=>inspect(job)});
     log.onmessage=msg=>{
       if(!job.live)return;
@@ -415,6 +439,24 @@
     };
     let code;
     try{
+      if(yosys){
+        const result=await SF.hdl.generate({top:selectedTop,steps,automatic,backend:'worker',simulate:!!accepted.simulate,progress(update){
+          if(!job.live||job.cancelled)return;
+          task?.update(update);job.stage=update.stage;
+          if(job.owner===workspace()&&currentLog===id){
+            $('outcome').textContent=update.stage;
+            const label=document.querySelector('.vf-targets [data-goal="schematic"] .vf-stage');
+            if(label)label.textContent=update.stage;
+          }
+        }});
+        if(job.cancelled)throw Error('已停止');
+        code=0;job.exitCode=0;job.status='ok';
+        job.stage='成功 · '+result.stats.devices+' 元件，'+result.stats.connectors+' 连线';
+        log.onmessage({stream:'stdout',text:result.log+'\n'});
+        task?.done();
+        if(!automatic&&owner===workspace()&&SF.hdl.currentTab()==='project'&&SF.dock?.isPanelVisible?.('lab-flow'))SF.hdl.show('graph');
+        return code;
+      }
       const status=new window.__TAURI__.core.Channel();
       status.onmessage=stage=>{
         if(!job.live)return;
@@ -438,10 +480,11 @@
       job.status=code||summary?.error?'error':vcsFatal?'warning':'ok';
       if(code||vcsFatal||summary?.error)task?.fail(job.stage);else task?.done();
     }catch(err){
+      if(yosys&&!(job.cancelled||err?.name==='AbortError'))log.onmessage({stream:'stderr',text:(SF.hdl._state().log||err.message)+'\n'});
       if(background&&String(err).includes('DW_RUN_DETACHED')){
         job.detached=true;job.stage='SSH 已断开，等待恢复';job.status='waiting';
         task?.invalidate(job.stage);SF.remoteRuns?.detached(job);
-      }else if(task?.signal.aborted||String(err).includes('已停止')){
+      }else if(job.cancelled||err?.name==='AbortError'||task?.signal.aborted||String(err).includes('已停止')){
         job.stage=remote?'已请求远端停止 · 请核对衍生进程':'已停止';job.status='cancelled';task?.invalidate(job.stage);
       }else{
         job.stage=String(err?.message||err);job.status='error';task?.fail(err);
@@ -499,7 +542,7 @@
   }
   function inspect(job){
     const {modal,note,btn}=SF.lab;
-    const dlg=modal('make '+job.target,{wide:true,text:job.directory});
+    const dlg=modal((job.yosys?'Yosys · ':'make ')+job.target,{wide:true,text:job.directory});
     const state=note(''),output=document.createElement('pre'),issues=document.createElement('div');
     output.className='desk-build-log';
     const cancel=btn('停止此任务',null,guard(()=>stop(job.id)));
@@ -548,7 +591,9 @@
     const active=records.get(id);
     if(active?.resumed)return SF.remoteRuns.stop(active);
     if(active?.live){
-      records.get(id).cancelled=true;return invoke('hdl_stop',{id});
+      active.cancelled=true;
+      if(active.yosys){SF.hdl.cancelSynth('已停止');return true}
+      return invoke('hdl_stop',{id});
     }
   }
   function reset(){
@@ -571,7 +616,12 @@
   document.addEventListener('sf:workspace-location',()=>{generation++;if(loose){loose=null;$('top').hidden=$('scan-state').hidden=true;document.getElementById('hdl-panel')?.classList.remove('flow-loose');}changed()});
   function saved(path){if(path&&flow?.paths.has(norm(path))){stale=true;changed();}}
   SF.hdlWorkflow={adopt:job=>{records.set(job.id,job);changed();},changed,local:()=>{if(buildId)return;flow=null;loadError='';return ensure()},diagnostics,configure,loadRemote,renderIssues,configureQueue,taskItems,tasks:()=>[...records.values()],reset,selected,mode,scan,roots,selectBuild:folder,top:()=>selected()?top():null,recipes,template,
-    state,ensure,load,folder,create,refresh,run,stop,preview,stored,isMakefile,saved,
+    state,ensure,load,folder,create,refresh,run,stop,preview,stored,isMakefile,saved,localYosys,
+    autoSchematic:guard(async()=>{
+      if(!buildId&&await ensure()&&flow?.builtin&&!buildId&&!SF.remoteWorkspace?.primary())
+        return run('schematic',{automatic:true,variables:{}});
+      return false;
+    }),
     builtin:async()=>{const ok=await apply('','lint',true);if(ok)report('');return ok;},
     pickTarget:setTarget};
   $('top').onchange=()=>{SF.hdlDesign.focusTop?.($('top').value);changed();};

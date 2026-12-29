@@ -37,10 +37,10 @@
   }
   function showFlow(){
     const s=state();
-    const dlg=modal(s.builtin?'内置 Makefile · Verilator':s.file,{wide:true});
+    const dlg=modal(s.builtin?'内置 Makefile · Verilator / Yosys':s.file,{wide:true});
     const code=el('pre','project-preview',flow.preview());
     code.id='flow-code';code.tabIndex=0;
-    const msg=note(s.builtin?'按当前清单生成。运行时交给 GNU Make，无需写入工程目录。':'工作目录 · '+s.directory);
+    const msg=note(s.builtin?'schematic 使用随包的本地 Yosys。其他目标调用 GNU Make。导出后在命令行运行需要相应工具。':'工作目录 · '+s.directory);
     const actions=row();
     if(s.builtin)actions.append(btn('导出到工程…',null,handle(async()=>{await flow.create();dlg.close();})));
     else actions.append(btn('在编辑器中打开',null,()=>{dlg.close();editFile(s);}));
@@ -81,7 +81,7 @@
     const dlg=modal('流程与工具链',{wide:true});
     const info=el('dl','wb-props');
     for(const [key,v] of [['工作目录',s.directory||'请先打开工作区'],['Makefile',s.builtin?'内置模板':s.file],
-      ['当前目标',s.target||'未选择'],['GNU Make',s.config?.make||'未检测到'],['Verilator',s.config?.verilator||'未检测到']]){
+      ['当前目标',s.target||'未选择'],['GNU Make',s.config?.make||'未检测到'],['Verilator',s.config?.verilator||'未检测到'],['Yosys','随应用提供 · 本地 WASM · schematic']]){
       info.append(el('dt','',key),el('dd','',v));
     }
     dlg.body.append(info,note('外部工程可使用 VCS、Icarus 或其他工具。加载流程只读取文件，不会执行配方。'));
@@ -136,7 +136,7 @@
     const cmd=(id,title,glyph,action,enabled=true,reason='',more={})=>({id:'flow.'+id,label:title,glyph,action:perform(action),disabled:!enabled,reason,...more});
     const busy=s.busy?'请先停止当前执行':'请先载入有效流程';
     const why=s.error||(!hasFolder?'请在桌面端打开本地工作区':!ready?busy:
-      !s.config?.make?'未找到 GNU Make':s.builtin&&!s.config.verilator?'未找到 Verilator':
+      !flow.localYosys(s)&&!s.config?.make?'未找到 GNU Make':s.builtin&&!flow.localYosys(s)&&!s.config.verilator?'未找到 Verilator':
       s.builtin&&!sourceCount()?'请先加入源文件':!s.target?'请先选择目标':'');
     return [
       cmd('load','载入 Makefile…','files',pickFile,SF.api.available&&!s.busy,'请先停止构建，或在桌面版打开'),
@@ -149,10 +149,11 @@
       cmd('tools','流程与工具链…','settings',tools),
       cmd('targets','选择目标…','outline',()=>targetList(false),ready,busy),
       cmd('run','运行 '+(s.target||'当前目标')+'…','run',()=>flow.run(),!why,why,{hint:'Ctrl+Shift+Enter'}),
-      cmd('other','查找并运行目标…','search',()=>targetList(true),ready&&!!s.config?.make,'需要可用的 Make 和流程'),
+      cmd('other','查找并运行目标…','search',()=>targetList(true),ready&&(s.builtin||!!s.config?.make),'需要可用的 Make 和流程'),
       cmd('stop','停止 Make 任务','pause',flow.stop,s.busy,'没有正在执行的目标'),
       cmd('output','查看工程输出','terminal',output),
       cmd('add','添加源文件…','scopeAdd',()=>{show();get('hdl-add-set').click();},s.mode==='project','请先切回工程模式'),
+      cmd('filelist','生成 filelist','files',()=>SF.hdl.writeFilelist(),!!SF.hdl.sourceCount(),'请先加入源文件'),
       cmd('undo','恢复源文件清单','back',()=>get('hdl-undo-list').click(),!get('hdl-undo-list').hidden&&s.mode==='project','没有可恢复的清单'),
       cmd('filter','筛选源文件','search',()=>{show();toggleFilter(true);},s.mode==='project','请切回工程模式',{hint:'Ctrl+F'}),
       cmd('properties','顶层与综合目标…','tune',properties),
@@ -167,7 +168,7 @@
     const getById=id=>map.get(id);
     const set=ids=>ids.split(' ').map(getById).filter(Boolean);
     const examples=Array.from(get('hdl-example').options).filter(o=>o.value).map(o=>({
-      id:'flow.example.'+o.value,label:o.textContent,action:()=>SF.hdl.loadExample(o.value)
+      id:'flow.example.'+o.value,label:o.textContent,action:()=>SF.hdl.loadExample(o.value,true)
     }));
     const rules=s.rules.slice(0,24).map((rule,i)=>({
       id:'flow.target.'+i,label:rule.name,glyph:'code',checked:rule.name===s.target,
@@ -181,11 +182,11 @@
     const targets=[group(rules),group(set('flow.targets flow.other'))];
     return {
       source:[group(set('flow.add flow.filter'),branch('examples','载入示例','hdl',examples)),
-        group(set('flow.scan flow.project')),group(set('hdl.filelist flow.undo hdl.clear'))],
+        group(set('flow.scan flow.project')),group(set('flow.filelist flow.undo hdl.clear'))],
       file:[group(set('flow.load flow.default'),branch('near','同目录文件','files',local),branch('recent','最近流程','clock',recent)),
         group(set('flow.directory flow.refresh flow.preview flow.edit flow.export')),group(set('flow.tools'))],
       run:[group(set('flow.run flow.stop'),{id:'flow.recipes',label:'选择 Make 目标',glyph:'outline',childrenGroups:targets}),
-        group(set('flow.other flow.output')),group(set('hdl.synth wave.sessions wave.sim.connect wave.sim.attach wave.sim.template'))],
+        group(set('flow.other flow.output')),group(set('wave.sessions wave.sim.connect wave.sim.attach wave.sim.template'))],
       view:[group(set('flow.properties hdl.tab-design hdl.tab-graph hdl.tab-wave')),
         group(set('flow.settings wb.properties wb.window wb.adjust'))],
       targets,mode:[group(set('flow.scan flow.project flow.properties'))]
@@ -242,7 +243,7 @@
   const scan=get('project-scan-mode');more(scan,'mode');
   get('project-output').onclick=output;
   filter.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();toggleFilter(false);}};
-  bar.closest('#hdl-panel').addEventListener('keydown',e=>{
+  get('hdl-pane-project').addEventListener('keydown',e=>{
     if(!active()||e.isComposing||!(e.ctrlKey||e.metaKey))return;
     if(e.shiftKey&&e.key==='Enter'){
       e.preventDefault();e.stopImmediatePropagation();if(!state().busy)wb.invoke('hdl','flow.run');
@@ -259,7 +260,7 @@
     const caption=get('project-name');
     caption.textContent=name||(SF.api.available?'HDL 工程':'HDL 示例');caption.title=s.root;
     const relative=s.builtin?'':(s.directory+'/'+s.file).slice(s.root.replace(/[\\/]+$/,'').length+1);
-    flowLabel.textContent=s.error?'选择 Makefile…':s.builtin?'内置 Makefile · Verilator':relative||s.file;
+    flowLabel.textContent=s.error?'选择 Makefile…':s.builtin?'内置 Makefile · Verilator / Yosys':relative||s.file;
     badge.title=s.error||[s.builtin?'内置流程':s.directory+'/'+s.file,s.rules.length+' 个目标',s.stale?'文件已修改，请刷新流程':''].filter(Boolean).join(' · ');
     badge.dataset.warning=String(!!s.error||s.stale);
     const top=flow.top()??get('hdl-top').value.trim();

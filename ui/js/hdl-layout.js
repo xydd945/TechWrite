@@ -54,8 +54,10 @@
       cache={key,result};
       return result;
     }
-    task.mode='digitaljs';
-    return new Original().layout(graph);
+    // Never retry a failed/aborted ELK job on the window event loop.
+    // DigitalJS still expects a resolved geometry object from its hook.
+    task.error=Error('布局线程未能生成完整连线，请在流程面板重试');
+    return {children:[],edges:[]};
   }
   function route(surface,graph,Original) {
     const task={mode:'pending'};
@@ -67,6 +69,7 @@
     const task=surfaces.get(surface);
     if (!task) return 'digitaljs';
     await task.promise;
+    if(task.error)throw task.error;
     return task.mode;
   }
   SF.hdlLayout={next,route,ready,reset};

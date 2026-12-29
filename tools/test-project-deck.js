@@ -16,6 +16,7 @@ const assert=require('node:assert/strict'),boot=require('./lib-ui-boot');
       if(name==='hdl_info')return {directory:root,files:[...files.keys()],make:'make',verilator:'verilator'};
       if(name==='plugin:dialog|open')return root+'/Makefile.fpga';
       if(name==='hdl_run'){calls.push(args);return 0;}
+      if(name==='hdl_limit')return null;
       return invoke(name,args);
     };
     api.readTextFile=async path=>{
@@ -50,7 +51,38 @@ const assert=require('node:assert/strict'),boot=require('./lib-ui-boot');
     flow.reset();await flow.ensure();
     assert.equal(flow.state().file,'Makefile.fpga');
     await flow.builtin();assert.equal(flow.stored().file,'');
-    assert.equal(flow.state().rules.length,4);
+    assert.equal(flow.state().rules.length,5);
+    assert(flow.state().rules.some(rule=>rule.name==='schematic'));
+    assert(!flow.localYosys({builtin:false,target:'schematic'}));
+    win.__TAURI__.core.Channel=class{};
+    files.set('custom.mk','schematic: ## custom HDL job\n\t@echo external\n');
+    await flow.load(root+'/custom.mk','schematic');
+    assert.equal(flow.localYosys(flow.state()),false);
+    const confirm=async operation=>{
+      assert(await app.waitFor(()=>$('dialog.make-review[open] footer .wb-accent'),2500));
+      $('dialog.make-review[open] footer .wb-accent').click();
+      return operation;
+    };
+    win.SF.verification.snapshot=async()=>[];
+    win.SF.verification.products=async()=>[];
+    assert.equal(await confirm(flow.run('schematic')),0);
+    assert.equal(calls.at(-1).file,'custom.mk');
+    assert.equal(calls.at(-1).target,'schematic');
+    assert.equal(calls.at(-1).preset,null);
+    await flow.builtin();
+    hdl.reset();hdl.addSource('tiny.v','module tiny(input a,output b); assign b=a; endmodule');
+    let request;
+    hdl.generate=async opts=>{
+      request=opts;opts.progress({stage:'RTL',processed:40,total:100});
+      return {stats:{devices:2,connectors:1},log:'fixture'};
+    };
+    const invocationCount=calls.length;
+    flow.state().config.make=flow.state().config.verilator=null;
+    assert.equal(await confirm(flow.run('schematic',{variables:{TOP:'tiny'}})),0);
+    assert.equal(calls.length,invocationCount,'no host make command for the embedded target');
+    assert.equal(request.top,'tiny');assert(request.steps.includes('techmap'));
+    assert.equal(flow.tasks().at(-1).status,'ok');
+    assert.equal(flow.state().busy,false);
     assert.deepEqual(app.errors,[]);
     console.log('PASS project menu, default flow, file selection, target restore, read-only discovery and changed include protection');
   }finally{win.close();}

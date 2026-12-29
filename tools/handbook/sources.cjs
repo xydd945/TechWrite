@@ -116,7 +116,7 @@ function distributedText(file,src) {
     if (second>0) src = src.slice(0,second).trimEnd()+'\n\n完整历史请参阅源码仓库的 `CHANGELOG.md`。\n';
   }
   if(file.endsWith('品牌资产.md')||file==='THIRD_PARTY_NOTICES.md')
-    src = src.replace(/\[([^\]\n]+)\]\((?:\.\.\/)*(tools\/(?:gen-digwriter-art\.py|patch-digitaljs\.cjs)|src-tauri\/Cargo\.lock)\)/g,
+    src = src.replace(/\[([^\]\n]+)\]\((?:\.\.\/)*(tools\/(?:gen-digwriter-art\.py|patch-digitaljs\.cjs|patch-digital-worker\.cjs)|src-tauri\/Cargo\.lock)\)/g,
       (_,title,name)=>title+'（源码仓库 `'+name+'`）');
   return src;
 }

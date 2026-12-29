@@ -14535,7 +14535,7 @@
       ctxItem('新建 drawio…', newDrawio, { id: 'files.new-drawio', icon: '◇', rank: 2 })
     ]);
   }
-  /* RTL 源文件专用一组：加入／移除 HDL IDE 工程，以及「直接综合」。
+  /* RTL 源文件专用一组：加入／移除 HDL IDE 工程，以及打开流程。
      单独成组是为了不掺进「打开／重命名／删除」那条通用文件链路 —— 对 .v 来说
      右键最想干的事就是把它塞进工程。 */
   function ctxHdlGroup(target) {
@@ -14562,13 +14562,11 @@
         SF.toast(r && r.added ? ('已加入 HDL IDE 工程：' + r.name) : ('没加入：' + ((r && r.reason) || '未知原因')));
       }, { id: 'hdl.project-add', icon: '⊕' }));
     }
-    items.push(ctxItem('在 HDL IDE 里综合', function () {
+    items.push(ctxItem(inProj?'打开 HDL 流程':'加入工程并打开流程', function () {
       var r0 = SF.hdl.addFile(path);
       if (r0 && !r0.added && r0.reason && r0.reason !== '已经在工程里') { SF.toast('没加入：' + r0.reason); return; }
-      revealPanel('hdl');
       SF.hdl.show('project');
-      SF.hdl.synthNow(true, true);
-    }, { id: 'hdl.project-synth', icon: '▶' }));
+    }, { id: 'hdl.open-flow', glyph:'run' }));
     return ctxGroup('HDL IDE 工程', items);
   }
 
@@ -15364,10 +15362,8 @@
     var files = h.projectFiles ? h.projectFiles() : [];
     var samples = st && st.wave ? st.wave.samples : 0;
     var groups = [ctxGroup('HDL IDE', [
-      ctxItem('综合并仿真', function () { h.synthNow(true, true); },
-        { id: 'hdl.synth', icon: '▶', disabled: !files.length }),
-      ctxItem('生成 filelist', function () { h.writeFilelist(); },
-        { id: 'hdl.filelist', icon: '≡', rank: 2, disabled: !files.length }),
+      ctxItem('打开流程面板', function () { h.show('project'); },
+        { id: 'hdl.open-flow', glyph:'run' }),
       ctxItem('清空工程', function () { h.reset(); },
         { id: 'hdl.clear', icon: '⌫', rank: 3, danger: true, disabled: !files.length })
     ])];

@@ -9,7 +9,10 @@ const installed=require('node:fs').readFileSync(require('node:path').join(__dirn
 assert.equal(flow.template([], '',true),installed,'Empty UI preview matches shipped Makefile');
 assert.deepEqual(flow.recipes('all: # Good\n\t@echo fake:\n.DEFAULT_GOAL := all\n.DEFAULT:\n.PHONY: all lint\n').map(r=>r.name),['all','lint']);
 const make=flow.template(['rtl/core.sv','shared defs/bus.svh'],'core');
-assert.deepEqual(flow.recipes(make).map(o=>o.name),['lint','model','build','sim']);
+assert.deepEqual(flow.recipes(make).map(o=>o.name),['lint','model','build','sim','schematic']);
+assert.equal(make.match(/^INC :=/gm).length,1);
+assert.match(make,/^YOSYS \?= yosys$/m);
+assert.match(make,/^schematic:.*\n\t\$\(YOSYS\).*\$\(INC\).*\$\(SRC\).*\$\(YOSYS_STEPS\).*write_json/m);
 assert.ok(make.includes('-I"shared defs/"'));
 assert.throws(()=>flow.template(['$(shell echo fail).v'],'test'));
 assert.throws(()=>flow.template(['rtl/demo.sv'],'$(arg)'));

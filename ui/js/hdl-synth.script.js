@@ -123,22 +123,16 @@ export function buildScript(top, names, opts) {
       'write_json -selected out.json'
     ]).join('\n');
   }
-  return [].concat(
-    head,
-    [
-      hier,
-      'proc',
-      'opt',
-      'fsm -nomap',
-      'memory -nomap',
-      'wreduce -memx',
-      'opt -full',
-      'techmap',
-      'opt -full',
-      'clean -purge',
-      'write_json out.json'
-    ]
-  ).join('\n');
+  const defaults=['proc','opt','fsm -nomap','memory -nomap','wreduce -memx','opt -full','techmap','opt -full','clean -purge'];
+  const steps=opts?.steps||defaults;
+  if(!Array.isArray(steps)||!steps.length||steps.some(step=>!defaults.includes(step)))
+    throw Error('内置 Yosys 流程含有不支持的步骤');
+  const script=[...head,hier];
+  for(const step of steps){
+    if(step==='techmap'&&opts?.captureRtl)script.push('write_json rtl.json');
+    script.push(step);
+  }
+  return [...script,'write_json out.json'].join('\n');
 }
 
 /* 从 yosys 日志里挑一条能给用户看的话：优先 ERROR，其次第一条 Warning。 */

@@ -24,7 +24,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const testUser='preview'+require('node:crypto').randomBytes(6).toString('hex');
  if(secondary){
    assert.equal(env.DW_VERIFY_PREVIEW_PACKAGE,'1');
-   assert(['avatar-surface','mermaid-zoom','avatar-pack','motion-policy','markdown-only','avatar-tracking','external-models'].includes(env.DW_DUAL_CHECK));
+   assert(['avatar-surface','mermaid-zoom','avatar-pack','motion-policy','markdown-only','avatar-tracking','external-models','hdl-schematic'].includes(env.DW_DUAL_CHECK));
    env.DIGWRITER_WINDOW_REQUEST=JSON.stringify({profile:{
      name:'Atlas QA',host:'127.0.0.1',user:testUser,auth:'password',openShell:false,x11:false,x11Explicit:true,sftpOnly:true
    },directory:'/lab'});
@@ -60,8 +60,13 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  fs.mkdirSync(other);fs.writeFileSync(path.join(other,'Atlas.md'),'# Orion');
  fs.writeFileSync(path.join(other,'Makefile'),'build:\n\t@echo Orion\n');
  const large=path.join(root,'board1g.vcd');
- const scripted=['load-profile','tui-check','wave-dense','wave-tools','window-check','wave-large','avatar-surface','mermaid-zoom','motion-policy','markdown-only','avatar-tracking','external-models'].includes(process.env.DW_DUAL_CHECK);
+ const scripted=['load-profile','tui-check','wave-dense','wave-tools','window-check','wave-large','avatar-surface','mermaid-zoom','motion-policy','markdown-only','avatar-tracking','external-models','hdl-schematic'].includes(process.env.DW_DUAL_CHECK);
  if(scripted){
+   if(process.env.DW_DUAL_CHECK==='hdl-schematic'&&process.env.DW_HDL_SAMPLE){
+     const file=process.env.DW_HDL_SAMPLE;
+     assert(/\.s?v$/i.test(file)&&fs.statSync(file).isFile());
+     fs.copyFileSync(file,path.join(root,path.basename(file)),fs.constants.COPYFILE_EXCL);
+   }
    if(process.env.DW_DUAL_CHECK==='markdown-only'){
      fs.writeFileSync(path.join(root,'Timing.html'),'<html><h1>Atlas · timing report</h1></html>',{flag:'wx'});
      for(const [file,text] of Object.entries(require('./markdown-only.cjs').files))fs.writeFileSync(path.join(root,file),text,{flag:'wx'});

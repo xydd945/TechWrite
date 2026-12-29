@@ -22,7 +22,8 @@ node -e "const f=require('node:fs'),m=JSON.parse(f.readFileSync('digital/package
 
 本轮已逐字验证内嵌 ELK 输入和 0.11.0 一致。DigitalJS 上游 `dist/main.js` 的 SHA-256 是 `abca664efa46e96e92227806665cdb878d06a4720520c115c8fd37f35f3c2a28`。对仓库中的该文件执行 `node tools/patch-digitaljs.cjs` 可重复应用本地补丁。脚本会先反向恢复三处入口、核验上游文件，再生成带 Worker 支持的版本。上游升级需要逐个核对这三处和 Worker 消息协议。
 
-- 主线程使用 DigitalJS 的 BrowserSynchEngine 处理交互仿真。布局通过 `hdl-layout.js` 转交同一构件内的 ELK。Worker 环境只初始化 ELK 消息分发，浏览器环境仍使用原来的模块入口。`821.main.js` 对应另一个仿真引擎，本工程未选择该引擎。
+- 内置 schematic 使用 DigitalJS 同版本的 `821.main.js` 和 `285.main.js`，在原理图 Worker 内按需加载事件仿真器。通过 `node tools/patch-digital-worker.cjs --check` 验证。首次从固定的 npm 源包提取时，把 `--check` 换成 `digitaljs-0.14.2.tgz` 路径，脚本验证原版、依赖块和 Worker 的哈希后才会写入尚不存在的目标。桥接只改变本地依赖路径和消息入口，并关闭不再需要的自动推送计时器。
+- 兼容的小图 SVG 路径使用 DigitalJS 的 BrowserSynchEngine，布局通过 `hdl-layout.js` 交给同一构件内的 ELK。布局线程失败时报告错误，禁止同步重试。
 - 转换器原先用 esbuild 生成 ESM 包。上游打包结果无法替代本地 Xilinx 原语适配层。升级时保留适配层及跳过项目子模块的行为。综合命令由 `ui/js/hdl-synth.script.js` 生成。应继续使用虚拟文件系统路径，避免 Node 命令行的转义方式改变文件名。
 - 依赖的 `package.json` 声明模块类型，供 Node 回归用。浏览器按模块 Worker 和经典脚本分别加载。
 

@@ -45,6 +45,11 @@ async function make(label){
     'ui/js/mermaid.js','ui/js/diagram-zoom.js','ui/css/diagram-zoom.css',
     'ui/js/dock.js','ui/js/assistant-gallery.js','ui/js/setup-preferences.js','src-tauri/src/setup_preferences.rs',
     'ui/js/assistant-model.js','ui/js/assistant-catalog.js','ui/js/assistant-preview.js','ui/css/assistant-preview.css',
+    'ui/js/hdl-engine.js','ui/js/hdl-scene.js','ui/js/hdl-scene.worker.js','ui/css/hdl-scene.css',
+    'ui/js/hdl-net-geometry.js','ui/js/hdl-net-paint.js','ui/js/hdl-net-simulation.js','ui/js/hdl-layout.js',
+    'ui/js/hdl-synth.script.js','ui/js/hdl-synth.worker.js','ui/js/hdl-panels.js','ui/js/project-deck.js',
+    'ui/js/verification.js','ui/js/content-desk.js','ui/js/workbench.js','ui/vendor/hdl/digitaljs/821.main.js',
+    'sdk/hdl/Makefile','src-tauri/src/hdl_tasks.rs',
     'src-tauri/src/wave_service.rs','src-tauri/src/wave_service/spectrum.rs',
     'wave-core/src/spectrum.rs','wave-core/src/spectrum/plot.rs');
   for(const file of [...extra,'ui/js/assistant-menu.js','ui/js/assistant-pack.js','ui/js/layout-studio.js','ui/index.html','ui/js/assistant-live2d.js','ui/js/assistant-orb.js','ui/js/assistant-bounds.js',

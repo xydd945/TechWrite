@@ -164,7 +164,7 @@
     editor:['editor.rendered','editor.source','editor.split','tabbar.new-doc'],
     git:['git.refresh','git.fetch','git.pull','git.commit'],
     kb:['graph.search','graph.overview','graph.canvas','graph.refresh'],
-    hdl:['hdl.synth','hdl.filelist','hdl.tab-design','hdl.tab-wave','wb.properties'],
+    hdl:['hdl.open-flow','hdl.tab-design','hdl.tab-wave','wb.properties'],
     agent:['agent.new-session','agent.sessions','agent.settings'],
     calc:['calc.copy','calc.mode-int','calc.mode-fixed'],
     ziro:['ziro.editor','ziro.reload','ziro.demo'],
@@ -175,7 +175,7 @@
     'registers.view-map':'registers','registers.view-list':'outline','hdl.tab-wave':'hdl','hdl.tab-design':'kb',
     'graph.canvas':'kb','graph.overview':'zoom','graph.refresh':'refresh','calc.mode-int':'calc',
     'calc.mode-fixed':'tune','term.filter':'search','remote.x11':'remote','git.commit':'git','git.pull':'down',
-    'git.fetch':'refresh','git.push':'up','remote.terminal':'terminal','hdl.synth':'run'
+    'git.fetch':'refresh','git.push':'up','remote.terminal':'terminal','hdl.open-flow':'run'
   };
   const hints={'editor.source':'Ctrl+E','terminal.new-powershell':'Ctrl+`','terminal.split':'Ctrl+Shift+\\',
     'remote.refresh':'F5'};

@@ -15,6 +15,10 @@
   function finish(task,error,reply) {
     if (active!==task) return;
     active=null;
+    if(task.channel){
+      if(!error&&reply?.ok&&reply.scene)reply.scenePort=task.channel;
+      else task.channel.close();
+    }
     if (task.kind==='analyze') {
       const ok=!error && reply.ok;
       previous=ok?task.files:new Map();
@@ -30,14 +34,21 @@
   }
 
   function start(task) {
-    if(task.kind==='synth')task.progress=SF.jobs?.start({title:'HDL 综合',stage:'生成网表',panel:'hdl',
+    if(task.kind==='synth'&&!task.notify)task.progress=SF.jobs?.start({title:'HDL 综合',stage:'生成网表',panel:'hdl',
       owner:'hdl.synthesis',version:task.data.id,cancel:()=>{if(active===task)cancel('synth');}});
     if (!worker) {
       const instance=new Worker('js/hdl-synth.worker.js',{type:'module'});
       SF.inputBridge?.attach(instance);
       worker=instance;
       instance.onmessage=ev=>{
-        if (instance===worker && active && ev.data.id===active.data.id) finish(active,null,ev.data);
+        if(instance!==worker||!active||ev.data.id!==active.data.id)return;
+        if(ev.data.stage){
+          const port=ev.data.preview?active.channel:null;
+          if(port)active.channel=null;
+          active.notify?.(ev.data.processed,ev.data.stage,port);
+          return;
+        }
+        finish(active,null,ev.data);
       };
       instance.onerror=ev=>{
         if (instance!==worker || !active) return;
@@ -56,7 +67,11 @@
       });
       message={...message,sources:delta};
     }
-    worker.postMessage({...message,kind:task.kind});
+    if(task.kind==='synth'&&task.notify&&SF.hdlScene&&typeof MessageChannel!=='undefined'){
+      const {port1,port2}=new MessageChannel();
+      task.channel=port1;
+      worker.postMessage({...message,kind:task.kind,scenePort:port2,progress:true},[port2]);
+    }else worker.postMessage({...message,kind:task.kind,progress:!!task.notify});
   }
 
   function pump() {
@@ -73,10 +88,10 @@
     try {start(task);} catch(e) {drop();finish(task,e);}
   }
 
-  function run(kind,data) {
+  function run(kind,data,notify) {
     return new Promise((resolve,reject)=>{
       queue.get(kind)?.reject(cancelled());
-      queue.set(kind,{kind,data,resolve,reject});
+      queue.set(kind,{kind,data,resolve,reject,notify});
       pump();
     });
   }
@@ -92,13 +107,13 @@
     for (const task of queue.values()) task.reject(cancelled());
     queue.clear();
     const previousTask=active;active=null;
-    previousTask?.progress?.invalidate();previousTask?.reject(cancelled());
+    previousTask?.channel?.close();previousTask?.progress?.invalidate();previousTask?.reject(cancelled());
     drop();
   }
 
   SF.hdlEngine={
     analyze:(sources,top)=>run('analyze',{sources,top,id:++next}).then(reply=>reply.result),
-    synthesize:data=>run('synth',data),
+    synthesize:(data,notify)=>run('synth',data,notify),
     cancel,dispose,
     state:()=>({live:!!worker,active:active?.kind||'',queued:queue.size,files:previous.size})
   };

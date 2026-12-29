@@ -82,6 +82,15 @@ if(process.argv.includes('--panel-find')){
 if(process.argv.includes('--follow')){
  await require('./assistant-follow.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
 }
+if(process.argv.includes('--hdl-schematic')){
+ await require('./hdl-schematic.cjs')({page,ev,wait,shot});assert.deepEqual(errors,[]);return;
+}
+if(process.argv.includes('--external-models')){
+ await require('./external-models.cjs')({page,ev,wait,shot});assert.deepEqual(errors,[]);return;
+}
+if(process.argv.includes('--external-sweep')){
+ await require('./external-sweep.cjs')({page});assert.deepEqual(errors,[]);return;
+}
 if(process.argv.includes('--avatar-tracking')){
  await require('./avatar-tracking.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
 }

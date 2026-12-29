@@ -64,8 +64,8 @@ test('app.js：HDL IDE 菜单按当前标签分支，ZiroEDA 有独立构造器'
      只写 tab === 'wave' 的话把 else-if 分支删掉照样匹配（变异体逃逸过一次）。 */
   assert.ok(/if \(tab === 'graph'\) \{[\s\S]*?hdl\.copy-graph[\s\S]*?else if \(tab === 'wave'\) \{[\s\S]*?hdl\.copy-wave/.test(APP_SRC),
     'HDL IDE 菜单没有按标签分支');
-  assert.ok(/id: 'hdl\.synth'/.test(APP_SRC), '缺少「综合并仿真」');
-  assert.ok(/id: 'hdl\.filelist'/.test(APP_SRC), '缺少「生成 filelist」');
+  assert.ok(!/id: 'hdl\.(synth|filelist)'/.test(APP_SRC), '编译和生成操作应只来自流程');
+  assert.ok(/id: 'hdl\.open-flow'/.test(APP_SRC), '缺少流程入口');
   assert.ok(/id: 'hdl\.copy-graph'/.test(APP_SRC), '电路图标签缺少复制图片');
   assert.ok(/id: 'hdl\.copy-wave'/.test(APP_SRC), '波形图标签缺少复制波形');
   assert.ok(/function ctxZiroContextGroups\(\)[\s\S]*?ziro\.reload/.test(APP_SRC), 'ZiroEDA 菜单缺少重新加载');
@@ -146,7 +146,7 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
     ['git-panel', ['刷新状态', '拉取（pull）', '推送（push）']],
     ['calc-modal', ['复制结果', '整数模式', '关闭计算器']],
     /* 两个工具面板以前没有自己的菜单，落到了通用「应用」菜单 */
-    ['hdl-panel', ['综合并仿真', '生成 filelist', '工程', '电路图', '波形图']],
+    ['hdl-panel', ['打开流程面板', '工程', '电路图', '波形图']],
     ['ziro-panel', ['重新加载工程', '打开设计编辑器', '载入示例工程']]
   ];
 
@@ -260,7 +260,7 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
       let labels = menuLabels();
       assert.ok(labels.some(function (l) { return l.indexOf('加入 HDL IDE 工程') >= 0; }),
         '没有「加入 HDL IDE 工程」；实际：' + labels.join(' / '));
-      assert.ok(labels.some(function (l) { return l.indexOf('在 HDL IDE 里综合') >= 0; }), '没有「在 HDL IDE 里综合」');
+      assert.ok(labels.some(l=>l.includes('加入工程并打开流程'))&&!labels.some(l=>l.includes('里综合')), '文件树只能转到流程');
       const clickMenu=label=>{
         const menu=Array.from(doc.querySelectorAll('.dock-menu-tab:not(.hidden) button,#context-menu .ctx-item'))
           .find(el=>el.textContent.includes(label));

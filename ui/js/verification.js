@@ -363,6 +363,10 @@
         }
         lastTarget={id:rule.name,at:performance.now()};flow.pickTarget(rule.name);
       });
+      if(flow.localYosys(s,rule.name)){
+        b.classList.add('vf-yosys');
+        b.append(el('small','vf-goal-info','Yosys · 原理图'));
+      }
       b.dataset.goal=rule.name;b.setAttribute('aria-pressed',String(rule.name===s.target));
       b.title=[rule.source||s.file,rule.help,rule.deps?'依赖 '+rule.deps:''].filter(Boolean).join(' · ');
       const last=jobs.find(j=>j.target===rule.name&&j.plan===s.plan);
@@ -387,7 +391,7 @@
     }
     if(!s.rules.length)target.append(note(s.error||'未发现显式目标。可通过运行配置手动填写。'));
     const buttons=el('div','vf-tools');
-    const run=icon(s.busy?'停止任务':'运行 '+(s.target||'目标'),s.busy?'pause':'run',()=>s.busy?flow.stop():flow.run(),'wb-accent');
+    const run=icon(s.busy?'停止任务':flow.localYosys(s)?'生成原理图':'运行 '+(s.target||'目标'),s.busy?'pause':'run',()=>s.busy?flow.stop():flow.run(),'wb-accent');
     run.disabled=!s.busy&&(!s.ready||!s.target);run.id='vf-run';
     buttons.append(run,btn('刷新配方','refresh',handle(()=>flow.refresh())),btn('恢复内置 Makefile','back',handle(()=>flow.builtin())));
     const links=el('div','vf-shortcuts');
