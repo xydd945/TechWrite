@@ -1,6 +1,6 @@
 # Exercise a new, unregistered test payload only. No production setup path or
 # installation destination is accepted. Run the release build separately.
-param([string]$IsccPath='',[switch]$Standalone)
+param([string]$IsccPath='',[switch]$Standalone,[switch]$WavePreview)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).ProviderPath
 . (Join-Path $PSScriptRoot 'storage.ps1')
@@ -9,6 +9,15 @@ $release=Join-Path $root 'src-tauri\target\release'
 $source=Join-Path $root 'src-tauri\inno'
 $launcher=Join-Path $source 'launcher'
 $target=Join-Path $launcher 'target'
+$iss=Join-Path $source 'DigWriter.iss'
+$features=@()
+if($WavePreview){
+  $version=(Get-Content -Raw -Encoding UTF8 -LiteralPath "$root/src-tauri/tauri.conf.json"|ConvertFrom-Json).version
+  $release=Join-Path $root "dist/DigWriter-$version-Wave-Preview"
+  $target=Join-Path $root '.tmp-build/wave-installer-target'
+  $iss=Join-Path $source 'WavePreview.iss'
+  $features=@('--features','wave-preview')
+}
 $staging=Join-Path $target 'package'
 if (!(Test-Path -LiteralPath (Join-Path $release 'dig-writer.exe'))) {throw 'Build the release application first'}
 if (!$IsccPath) {
@@ -26,23 +35,30 @@ try {
   $log=Join-Path $dir 'setup.log'
   $temp=Join-Path $dir 'temp'
   New-Item -ItemType Directory -Path $temp |Out-Null
-  & node (Join-Path $root 'tools\installer-avatars.cjs') stage
+  if($WavePreview){
+    & node (Join-Path $root 'tools/workbench/wave-setup.cjs') stage
+  }else{
+    & node (Join-Path $root 'tools\installer-avatars.cjs') stage
+  }
   if($LASTEXITCODE){throw 'Offline avatar verification failed'}
   $avatarName='DigWriter-Avatars.dwpack'
   Copy-Item -LiteralPath (Join-Path $staging $avatarName) -Destination $dir
-  & node (Join-Path $root 'tools\handbook\build.cjs') --installer
-  if($LASTEXITCODE){throw 'Guide generation failed'}
+  if(!$WavePreview){
+    & node (Join-Path $root 'tools\handbook\build.cjs') --installer
+    if($LASTEXITCODE){throw 'Guide generation failed'}
+  }
   $extras=@('DigWriter-Guide.html','DigWriter-Licenses.zip')
+  if($WavePreview){$extras+='DigWriter-Wave-Preview.id'}
   foreach($item in $extras) {Copy-Item -LiteralPath (Join-Path $staging $item) -Destination $dir}
   Copy-Item -LiteralPath (Join-Path $staging 'package-resources.iss') -Destination $dir
-  $argsForCompiler=@("/DSourceRoot=$release","/DOutputDir=$dir",'/DFAST_TEST=1','/DSMOKE_TEST=1','/Q',(Join-Path $source 'DigWriter.iss'))
+  $argsForCompiler=@("/DSourceRoot=$release","/DOutputDir=$dir",'/DFAST_TEST=1','/DSMOKE_TEST=1','/Q',$iss)
   & $IsccPath @argsForCompiler
   if($LASTEXITCODE){throw 'Smoke engine compilation failed'}
   Assert-WorkbenchSpace $root 22GB
   $engine=Join-Path $dir 'engine-smoke.exe'
   if(!(Test-Path -LiteralPath $engine -PathType Leaf)){throw 'Missing test-only payload'}
   $env:DIGWRITER_ENGINE=$engine
-  & cargo build --release --locked --offline --manifest-path (Join-Path $launcher 'Cargo.toml') --target-dir $target
+  & cargo build --release --locked --offline @features --manifest-path (Join-Path $launcher 'Cargo.toml') --target-dir $target
   if ($LASTEXITCODE){throw 'Smoke wrapper build failed'}
   $package=Join-Path $dir 'test-wizard.exe'
   Copy-Item -LiteralPath (Join-Path $target 'release\digwriter-setup.exe') -Destination $package
@@ -64,7 +80,7 @@ try {
   [IO.File]::WriteAllText($personal,'user sidecar fixture')
   $personalHash=(Get-FileHash -LiteralPath $personal).Hash
   function Invoke-DigWriterEngineTest([string]$TestName) {
-    & cargo test --release --locked --offline --manifest-path (Join-Path $launcher 'Cargo.toml') --target-dir $target ("smoke::"+$TestName) -- --ignored --exact --nocapture
+    & cargo test --release --locked --offline @features --manifest-path (Join-Path $launcher 'Cargo.toml') --target-dir $target ("smoke::"+$TestName) -- --ignored --exact --nocapture
     if($LASTEXITCODE){throw "Smoke integration test failed: $TestName"}
   }
   $uninstall=Join-Path $dest 'unins000.exe'

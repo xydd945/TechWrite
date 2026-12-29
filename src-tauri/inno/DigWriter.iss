@@ -1,11 +1,13 @@
 ; DigWriter installation engine. tools/build-inno.ps1 embeds this in the WebView2 wizard.
 
+#ifndef WAVE_PREVIEW
 #define MyAppName "DigWriter"
+#define MyAppId "{6E2C8D54-2E6F-4C0B-9B7E-6A4B0D2C7E11}"
+#endif
 #define MyAppVersion "3.8.0"
 #define MyAppPublisher "xydd945"
 #define MyAppURL "https://github.com/xydd945/TechWrite"
 #define MyAppExeName "dig-writer.exe"
-#define MyAppId "{6E2C8D54-2E6F-4C0B-9B7E-6A4B0D2C7E11}"
 
 #ifndef SourceRoot
   #define SourceRoot "..\target\release"
@@ -82,8 +84,13 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallFilesDir={app}
 ShowLanguageDialog=no
 #ifndef SMOKE_TEST
+#ifdef WAVE_PREVIEW
+AppMutex=Local\DigWriter.WavePreview
+SetupMutex=DigWriterWavePreviewSetup,Global\DigWriterWavePreviewSetup
+#else
 AppMutex=Local\DigWriter.SingleInstance
 SetupMutex=DigWriterSetup,Global\DigWriterSetup
+#endif
 CloseApplications=yes
 #else
 CloseApplications=no
@@ -111,7 +118,12 @@ Source: "..\icons\icon.ico"; DestDir: "{app}"; DestName: "digwriter-3.ico"; Flag
 Source: "{#OutputDir}\DigWriter-Guide.html"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#OutputDir}\DigWriter-Licenses.zip"; DestDir: "{app}"; Flags: ignoreversion
 
+#ifdef WAVE_PREVIEW
+Source: "{#OutputDir}\DigWriter-Wave-Preview.id"; DestDir: "{app}"; Flags: ignoreversion
+#endif
+
 #ifndef SMOKE_TEST
+#ifndef WAVE_PREVIEW
 [InstallDelete]
 ; 升级/迁移自旧 NSIS 版时清除其残留文件（正常路径先由旧卸载器移除）
 Type: files; Name: "{app}\uninstall.exe"
@@ -119,18 +131,23 @@ Type: files; Name: "{app}\tech-writer.exe"
 Type: files; Name: "{app}\techwriter-server.exe"
 Type: filesandordirs; Name: "{app}\techwriter-server"
 
+#endif
+
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\digwriter-3.ico"
 Name: "{group}\{#MyAppName} 使用手册"; Filename: "{app}\DigWriter-Guide.html"; IconFilename: "{app}\digwriter-3.ico"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\digwriter-3.ico"; Check: ShouldCreateDesktopShortcut
 #endif
 
+#ifndef WAVE_PREVIEW
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\ai-tools"
 Type: filesandordirs; Name: "{app}\billion-context"
 Type: filesandordirs; Name: "{app}\digwriter-server"
 Type: filesandordirs; Name: "{app}\xorg"
 Type: filesandordirs; Name: "{app}\xserver"
+
+#endif
 
 [Code]
 #include "include\Engine.iss"

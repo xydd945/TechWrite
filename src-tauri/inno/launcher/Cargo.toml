@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[features]
+wave-preview = []
+
 [dependencies]
 dirs = "6"
 rfd = { version = "0.17", default-features = false }

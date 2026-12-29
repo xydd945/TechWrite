@@ -60,7 +60,7 @@ fn run() -> Result<i32, Box<dyn std::error::Error>> {
     }
     let previous = if PREVIEW { None } else { engine::installed() };
     let local = dirs::data_local_dir().ok_or("无法定位本地应用目录")?;
-    let personal = local.join("DigWriter");
+    let personal = local.join(env!("APP_FOLDER"));
     let roots = destination::program_dirs();
     let default_dir = engine::default_dir(&options, previous.as_ref(), &roots, &personal);
     let desktop = options.desktop.unwrap_or_else(|| {
@@ -73,6 +73,8 @@ fn run() -> Result<i32, Box<dyn std::error::Error>> {
     let window = WindowBuilder::new()
         .with_title(if PREVIEW {
             "DigWriter 安装预览"
+        } else if cfg!(feature = "wave-preview") {
+            "安装 DigWriter 波形试用版"
         } else {
             "安装 DigWriter"
         })
@@ -160,9 +162,9 @@ fn run() -> Result<i32, Box<dyn std::error::Error>> {
                         .set_title("选择 DigWriter 安装位置").set_directory(start).pick_folder()
                     {
                         if !dest.join(engine::APP).is_file() && !dest.file_name()
-                            .is_some_and(|s| s.eq_ignore_ascii_case("DigWriter"))
+                            .is_some_and(|s| s.eq_ignore_ascii_case(env!("APP_FOLDER")))
                             && dest.read_dir().is_ok_and(|mut entries| entries.next().is_some()) {
-                            dest.push("DigWriter");
+                            dest.push(env!("APP_FOLDER"));
                         }
                         emit(&view, json!({"type":"path","path":dest}));
                     }

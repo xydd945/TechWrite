@@ -41,6 +41,18 @@ begin
   end;
 end;
 
+#ifdef WAVE_PREVIEW
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Marker: AnsiString;
+begin
+  Result := '';
+  if FileExists(ExpandConstant('{app}\{#MyAppExeName}')) then
+    if not LoadStringFromFile(ExpandConstant('{app}\DigWriter-Wave-Preview.id'), Marker)
+        or (String(Marker) <> '{#MyAppId}') then
+      Result := '请选择空文件夹或已有的波形试用版目录。';
+end;
+#else
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Legacy: String;
@@ -67,4 +79,5 @@ begin
     end;
   end;
 end;
+#endif
 #endif

@@ -4,6 +4,7 @@ use tauri_winres::{VersionInfo, WindowsResource};
 fn main() {
     for file in [
         "../DigWriter.iss",
+        "../WavePreview.iss",
         "../../icons/icon.ico",
         "../../../ui/assets/digwriter.svg",
         "index.html",
@@ -14,7 +15,11 @@ fn main() {
     ] {
         println!("cargo:rerun-if-changed={file}");
     }
-    let script = fs::read_to_string("../DigWriter.iss").unwrap();
+    let wave = cfg!(feature = "wave-preview");
+    let mut script = fs::read_to_string("../DigWriter.iss").unwrap();
+    if wave {
+        script.insert_str(0, &fs::read_to_string("../WavePreview.iss").unwrap());
+    }
     let define = |name: &str| {
         script
             .lines()
@@ -25,14 +30,22 @@ fn main() {
     let version = define("MyAppVersion");
     println!("cargo:rustc-env=APP_VERSION={version}");
     println!("cargo:rustc-env=APP_ID={}", define("MyAppId"));
+    println!("cargo:rustc-env=APP_FOLDER={}", define("MyAppName"));
     let numeric = version
         .split('.')
         .fold(0u64, |n, p| (n << 16) + p.parse::<u16>().unwrap() as u64)
         << 16;
     let mut res = WindowsResource::new();
     res.set_manifest_file("app.manifest");
-    res.set("ProductName", "DigWriter")
-        .set("FileDescription", "DigWriter 安装程序")
+    res.set("ProductName", define("MyAppName"))
+        .set(
+            "FileDescription",
+            if wave {
+                "DigWriter 波形试用版安装程序"
+            } else {
+                "DigWriter 安装程序"
+            },
+        )
         .set("CompanyName", define("MyAppPublisher"))
         .set("FileVersion", version)
         .set("ProductVersion", version)
@@ -57,6 +70,19 @@ fn main() {
             "data-version=\"dev\"",
             &format!("data-version=\"{version}\""),
         );
+    let html = if wave {
+        html.replace(
+            "<strong>DigWriter</strong>",
+            "<strong>DigWriter · 波形试用</strong>",
+        )
+        .replace(
+            "DigWriter 已准备就绪",
+            "已内置 5 个 Live2D 角色和 Lumi，可离线使用",
+        )
+        .replace("选择安装位置</h1>", "选择试用版安装位置</h1>")
+    } else {
+        html
+    };
     fs::write(
         PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("wizard.html"),
         &html,
@@ -70,6 +96,8 @@ fn main() {
         let identity = if engine.file_name().is_some_and(|n| n == "engine-smoke.exe") {
             println!("cargo:rustc-cfg=digwriter_smoke");
             "DigWriter.CardSmoke"
+        } else if wave {
+            "DigWriter.WaveCardSetup"
         } else {
             "DigWriter.CardSetup"
         };

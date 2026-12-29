@@ -54,7 +54,8 @@ pub fn installed() -> Option<Installation> {
     }
     let base = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
     let id = format!("{}_is1", env!("APP_ID"));
-    for name in [id.as_str(), "DigWriter"] {
+    let legacy = (!cfg!(feature = "wave-preview")).then_some("DigWriter");
+    for name in std::iter::once(id.as_str()).chain(legacy) {
         for (hive, view) in [
             (HKEY_CURRENT_USER, KEY_WOW64_64KEY),
             (HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY),
@@ -227,7 +228,7 @@ pub fn default_dir(
     }
     if opts.scope == Some(Scope::Machine) {
         if let Some(root) = roots.first() {
-            return root.join("DigWriter");
+            return root.join(env!("APP_FOLDER"));
         }
     }
     personal.to_owned()
@@ -268,7 +269,7 @@ pub fn command_line(opts: &Options, mut args: Vec<OsString>) -> io::Result<i32> 
         let previous = installed();
         let personal = dirs::data_local_dir()
             .ok_or_else(|| io::Error::other("无法定位本地应用目录"))?
-            .join("DigWriter");
+            .join(env!("APP_FOLDER"));
         let dir = default_dir(opts, previous.as_ref(), &roots, &personal);
         let Ok(plan) = destination::plan(&dir, previous.as_ref(), &roots, opts.scope) else {
             return Ok(87);
@@ -430,7 +431,7 @@ mod tests {
         assert!(opts.direct && !opts.help);
         assert_eq!(
             default_dir(&opts, None, &roots, personal),
-            roots[0].join("DigWriter")
+            roots[0].join(env!("APP_FOLDER"))
         );
         let old = Installation {
             scope: Scope::User,
