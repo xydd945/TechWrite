@@ -23,6 +23,9 @@ async function make(label){
   assert(code.includes('DigWriter.'+identity)&&code.includes('DigWriter-'+identity)&&!code.includes('    migrate_legacy_app_dirs();'));
   const extra=preview.prefix!=='fsdbpreview'?['ui/js/chat-diagram.js','ui/js/chat-markdown.js','ui/css/chat-markdown.css','ui/js/code-block-input.js',
     'ui/js/ai-chat.js','ui/js/ai-context.js','ui/js/agent.js','ui/js/app.js','ui/js/automd.js','ui/js/markdown.js','ui/css/workbench.css']:[];
+  if(preview.prefix==='wavepreview')extra.push('ui/js/hdl.js','ui/js/hdl-wave.js','ui/js/scope.js',
+    'ui/js/wave-browser.js','ui/css/wave-browser.css','ui/js/wave-roster.js','ui/js/trace-native.js',
+    'ui/js/desk-wave.js','ui/js/desk-pair.js','ui/js/wave-deck.js');
   for(const file of [...extra,'ui/js/assistant-menu.js','ui/js/assistant-pack.js','ui/js/layout-studio.js','ui/index.html','ui/js/assistant-live2d.js','ui/js/assistant-orb.js','ui/js/assistant-bounds.js',
     'ui/js/assistant-pack-render.js','ui/js/trace-adapter.js','ui/js/find.js','ui/js/terminal.js','ui/js/html-reader.js','ui/js/run-log.js',
     'ui/css/app.css','ui/css/assistant-orb.css','src-tauri/src/wave_service/fsdb.rs']){

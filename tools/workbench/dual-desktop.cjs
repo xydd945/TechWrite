@@ -48,7 +48,9 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  fs.mkdirSync(other);fs.writeFileSync(path.join(other,'Atlas.md'),'# Orion');
  fs.writeFileSync(path.join(other,'Makefile'),'build:\n\t@echo Orion\n');
  const large=path.join(root,'board1g.vcd');
- if(['markdown','chat-markdown','interactions','preset-sftp'].includes(process.env.DW_DUAL_CHECK)){
+ if(process.env.DW_DUAL_CHECK==='wave-browser'){
+   require('./wave-browser-check.cjs').fixtures(root);
+ }else if(['markdown','chat-markdown','interactions','preset-sftp'].includes(process.env.DW_DUAL_CHECK)){
    const {fixture,boundary,longBlock}=require('./markdown-check.cjs');
    fs.writeFileSync(path.join(root,'Blocks.md'),fixture,{flag:'wx'});
    fs.writeFileSync(path.join(root,'Boundary.md'),boundary,{flag:'wx'});
@@ -116,6 +118,11 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
      process.env.DW_DUAL_CHECK==='interactions'?require('./interaction-check.cjs'):
      process.env.DW_DUAL_CHECK==='markdown'?require('./markdown-check.cjs'):require('./chat-markdown-check.cjs');
    await run({page,ev,wait:pause,shot,native:true,root});
+   assert.deepEqual(errors,[]);return;
+ }
+ if(process.env.DW_DUAL_CHECK==='wave-browser'){
+   const shot=async name=>{await pause(300);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
+   await require('./wave-browser-check.cjs')({page,ev,wait:pause,shot,native:true,root});
    assert.deepEqual(errors,[]);return;
  }
  if(['panel-find','gaze','follow'].includes(process.env.DW_DUAL_CHECK)){

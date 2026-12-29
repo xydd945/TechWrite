@@ -1,0 +1,225 @@
+'use strict';
+const assert=require('node:assert/strict');
+module.exports=async({page,ev,wait,shot,native=false,root})=>{
+  page.setDefaultTimeout(9000);
+  const host=page.locator('#hdl-wave');
+  const view=()=>ev('SF.hdl.waveView()');
+  await ev('SF.workspaceReady');
+  await page.evaluate(()=>{
+    SF.layoutStudio.apply('wave');
+    const demo=SF.traceData.series([{t:0,clk:0,data:12},{t:10,clk:1,data:34},{t:20,clk:0,data:16},{t:40,clk:1,data:11},{t:80,clk:0,data:134},{t:120,clk:1,data:9},{t:160,clk:0,data:20},{t:200,clk:1,data:42}],
+      {clk:1,data:16},{unit:'ns',scope:'tb_top',seconds:1e-9,name:'Module matrix'});
+    const base=demo.signals;
+    demo.signals=[];
+    for(let i=0;i<1024;i++){
+      const scope='tb_top.u_dut.lane['+i+']';
+      for(let j=0;j<32;j++){
+        const reference=['clk','rst_n','tvalid','tready','tdata','enable'][j]||'probe_'+j;
+        demo.signals.push({...base[+(j===4||j>10)],scope,reference,name:scope+'.'+reference});
+      }
+    }
+    demo.from=0;demo.to=200;
+    window.matrix=demo;
+    const t=performance.now();SF.scope.open(demo);window.openMs=Math.round(performance.now()-t);
+  });
+  await host.waitFor();await wait(650);
+  const initial=await ev('({openMs,total:SF.scope.info().signals.length,visible:SF.hdl.laneModel?.().length??Object.values(SF.hdl._opts()).filter(o=>!o.hidden).length,rows:document.querySelectorAll("#hdl-wave .hdl-wave-label").length,height:document.querySelector("#hdl-wave").scrollHeight})');
+  console.log('Matrix',initial);
+  const rect=await host.boundingBox();
+  await page.mouse.move(rect.x+rect.width*.68,rect.y+115);
+  const full=await view();await page.mouse.wheel(0,-120);await wait(180);
+  console.log('Plain wheel',full,await view());
+  await shot('wave-catalog');
+  assert.deepEqual(await view(),full,'plain wheel must never change the time window');
+  assert.equal(initial.total,32768);assert.equal(initial.visible,6);
+  const lib=page.locator('#wave-area .wave-library');
+  const search=lib.locator('input[type=search]');
+  const rows=lib.locator('.wl-list');
+  const board=()=>ev('SF.hdl.traceSource.roster().names()');
+  const query=async q=>{await search.fill(q);await wait(180)};
+  const find=name=>lib.locator('[data-signal="'+name+'"]');
+  const target='tb_top.u_dut.lane[1023].tdata';
+  await lib.waitFor();
+  assert(await lib.locator('.wl-row').count()<45,'virtualized catalog');
+  const original=await board();
+  assert.equal(original.filter(n=>n.startsWith('tb_top.u_dut.lane[0].')).length,6);
+  const wheel=async(mod,amount,x,y)=>{
+    await page.mouse.move(x,y);if(mod)await page.keyboard.down(mod);
+    await page.mouse.wheel(0,amount);if(mod)await page.keyboard.up(mod);await wait(210);
+  };
+  const x=rect.x+rect.width*.69,y=rect.y+115;
+  await wheel('Control',-120,x,y);
+  const zoomed=await view();
+  assert(zoomed.b-zoomed.a<full.b-full.a&&zoomed.a>0,'Ctrl+wheel must zoom around the pointer');
+  await wheel(null,170,x,y);assert.deepEqual(await view(),zoomed);
+  await wheel('Shift',120,x,y);assert((await view()).a>zoomed.a,'Shift with no selection pans');
+  await ev('SF.hdl.resetWaveView()');await wait(120);
+  await query('lane[1023] tdata');
+  assert.equal(await lib.locator('.wl-signal').count(),1);
+  await find(target).dblclick();await wait(140);
+  assert.deepEqual(await board(),[...original,target]);
+  assert.equal(await find(target).count(),0);
+  assert.deepEqual(await view(),full);
+  await lib.getByRole('button',{name:'查看浏览列表'}).click();
+  assert.equal(await find(target).count(),1);
+  await find(target).locator('button').click();
+  assert.deepEqual(await board(),original);
+  await lib.getByRole('button',{name:'待选',exact:true}).click();
+  await query('lane[17].t');
+  const module=lib.locator('[data-module="tb_top.u_dut.lane[17]"]');
+  await module.locator('button').click();await wait(160);
+  const matching=(await board()).filter(n=>n.startsWith('tb_top.u_dut.lane[17].'));
+  assert.deepEqual(matching.map(n=>n.split('.').at(-1)),['tvalid','tready','tdata']);
+  await query('lane[63].t');
+  await find('tb_top.u_dut.lane[63].tvalid').click();
+  await find('tb_top.u_dut.lane[63].tready').click({modifiers:['Control']});
+  await lib.locator('.wl-apply').click();
+  assert.equal((await board()).length,11);
+  await query('lane[99].enable');await search.press('Enter');await wait(120);
+  assert.equal((await board()).at(-1),'tb_top.u_dut.lane[99].enable');
+  await query('lane[9].');
+  await lib.locator('[data-module="tb_top.u_dut.lane[9]"] button').click();await wait(250);
+  assert.equal((await board()).length,44);
+  await query('lane[18].t');
+  await find('tb_top.u_dut.lane[18].tdata').dragTo(host,{targetPosition:{x:340,y:80}});
+  await wait(170);assert.equal((await board()).length,45,'drag in a single bus');
+  assert.deepEqual(await view(),full);
+  await host.evaluate(n=>n.scrollTop=0);await wait(130);
+  await wheel(null,245,x,y);
+  assert((await host.evaluate(n=>n.scrollTop))>100,'wheel over the drawing must scroll rows');
+  assert.deepEqual(await view(),full);
+  await wheel(null,-120,rect.x+25,y);
+  const position=await host.evaluate(n=>n.scrollTop);
+  assert(position>0&&position<220,'same rule over the labels');
+  await wheel('Control',-120,x,y);
+  assert((await view()).b-(await view()).a<200);
+  await ev('SF.hdl.resetWaveView()');
+  await query('');await rows.hover();await page.mouse.wheel(0,740);await wait(300);
+  assert(await rows.evaluate(n=>n.scrollTop>300));
+  assert.equal(await host.evaluate(n=>n.scrollTop),position,'library scroll never moves the waveform');
+  await shot('wave-selected');
+  await ev('SF.workbench.invoke("hdl","wave.empty")');await wait(160);
+  assert.equal((await board()).length,0);
+  assert.equal(await ev('SF.scope.info().signals.length'),32768);
+  assert(await host.locator('.wl-empty-action').isVisible());
+  await lib.locator('.wl-reset').click();assert.deepEqual(await board(),original);
+  await ev('SF.hdl.traceSource.showLanes(["tb_top.u_dut.lane[7].enable"])');
+  assert.equal((await board()).at(-1),'tb_top.u_dut.lane[7].enable');
+  await lib.getByRole('button',{name:'收起信号库'}).click();
+  await wait(190);assert((await host.boundingBox()).width>rect.width+140);
+  await ev('SF.workbench.invoke("hdl","wave.signals")');
+  await lib.waitFor();await wait(200);
+  const grip=page.locator('#wave-area .wl-grip');
+  const width=(await lib.boundingBox()).width;
+  const size=await grip.boundingBox();
+  await page.mouse.move(size.x+2,size.y+28);await page.mouse.down();
+  await page.mouse.move(size.x+47,size.y+28,{steps:5});await page.mouse.up();await wait(240);
+  assert((await lib.boundingBox()).width>width+25);
+  await grip.dblclick();
+  console.log('PASS instance search, module add, double-click, drag, Ctrl multiselect, independent scroll, zoom, clear and restore');
+  if(!native){
+    await page.setViewportSize({width:740,height:700});await wait(420);
+    assert.equal(await lib.isVisible(),false,'narrow wave automatically collapses the catalog');
+    const before=(await host.boundingBox()).width;
+    await ev('SF.workbench.invoke("hdl","wave.signals")');await lib.waitFor();
+    assert.equal((await host.boundingBox()).width,before,'narrow library overlays the plot');
+    await query('lane[515].t');await shot('wave-narrow');
+    await search.press('Escape');await search.press('Escape');await wait(210);
+    assert(!await lib.isVisible());
+    console.log('PASS narrow view, search and Esc without plot reflow');
+  }else await nativeCases({page,ev,shot,wait,root});
+};
+module.exports.fixtures=root=>{
+  const fs=require('node:fs'),path=require('node:path');
+  for(const [file,salt] of [['TestA.vcd',0],['TestB.vcd',100]]){
+    const parts=['$timescale 1 ns $end\n$scope module tb_native $end\n'];
+    const signals=['clk','rst_n','tvalid','tready','tdata','enable','addr','count','irq','state','write','done'];
+    for(let j=0;j<128;j++){
+      parts.push('$scope module u_'+j+' $end\n');
+      for(const [i,name] of signals.entries())parts.push('$var wire '+(i===4?16:1)+' s'+j+'_'+i+' '+name+' $end\n');
+      parts.push('$upscope $end\n');
+    }
+    parts.push('$upscope $end\n$enddefinitions $end\n#0\n');
+    for(let j=0;j<128;j++)for(let i=0;i<signals.length;i++){
+      const value=i===4?'b'+(j+salt+1).toString(2).padStart(16,'0')+' ':String(i%2);
+      parts.push(value+'s'+j+'_'+i+'\n');
+    }
+    for(let t=1;t<=250;t++)parts.push('#'+(t*4)+'\n'+(t%2)+'s0_0\n');
+    fs.writeFileSync(path.join(root,file),parts.join(''),{flag:'wx'});
+  }
+};
+async function nativeCases({page,ev,shot,wait,root}){
+  const path=require('node:path'),host=page.locator('#hdl-wave');
+  const open=async name=>page.evaluate(async file=>{
+    const reader=SF.traceNative,s=await reader.open(file);
+    await reader.waitComplete(s);await reader.settled(s);
+    return {id:s.id,count:s.signals.length,drawn:s.visible.size,items:SF.hdl.traceSource.roster().names()};
+  },path.join(root,name));
+  const a=await open('TestA.vcd');await wait(320);
+  console.log('VCD loaded',a.count,a.drawn,a.items);
+  assert.equal(a.count,1536);
+  assert.equal(a.drawn,6,'native prefetch only covers the initial lanes');
+  assert.equal(a.items.length,6);
+  const target='tb_native.u_91.tdata';
+  const primary=page.locator('#wave-area');
+  const search=primary.locator('.wl-search input');
+  if(!await search.isVisible())await ev('SF.waveBrowser.open()');
+  await search.fill('u_91.tdata');
+  await primary.locator('[data-signal="'+target+'"] .wl-row-action').click();
+  await page.waitForFunction(n=>{
+    const reader=SF.traceNative.active();return reader.visible.has(reader.byName.get(n).id);
+  },target);
+  assert.equal(await page.evaluate(async n=>(await SF.traceNative.values([n],100))[n],target),'0000000001011100');
+  await ev('SF.hdl.traceSource.showLanes(SF.scope.info().signals.slice(80,115).map(s=>s.name))');
+  await ev('SF.traceNative.settled()');
+  const first=await ev('SF.hdl.traceSource.roster().names()');
+  assert.equal(first.length,42);
+  await ev('document.querySelector("#hdl-wave").scrollTop=285');
+  await wait(330);await ev('SF.traceNative.settled()');
+  const b=await open('TestB.vcd');await wait(320);
+  assert.equal(b.drawn,6);
+  const snapshot=()=>ev('({id:SF.traceNative.active().id,names:SF.hdl.traceSource.roster().names(),view:SF.hdl.waveView()})');
+  const before=await snapshot();
+  assert.equal(before.id,b.id);
+  await page.evaluate(id=>SF.deskPair.wave(id),a.id);
+  const pair=page.locator('.desk-reference');
+  const canvas=pair.locator('.pair-canvas');
+  await canvas.waitFor();await wait(600);
+  const status=async()=>page.evaluate(id=>{
+    const r=SF.traceNative.compare(id);
+    return {view:r?.view,lanes:r?.roster.names(),first:document.querySelector('.pair-canvas')?.dataset.firstSignal};
+  },a.id);
+  const start=await status();
+  assert.equal(start.lanes.length,42);assert(start.first,'comparison rows missing');
+  const rect=await canvas.boundingBox(),x=rect.x+rect.width*.8,y=rect.y+81;
+  await page.mouse.move(x,y);await page.mouse.wheel(0,160);await wait(400);
+  const scrolled=await status();
+  assert.notEqual(scrolled.first,start.first);
+  assert.deepEqual(scrolled.view,start.view);
+  await page.keyboard.down('Control');await page.mouse.wheel(0,-120);await page.keyboard.up('Control');await wait(340);
+  const zoomed=await status();assert(zoomed.view.b-zoomed.view.a<start.view.b-start.view.a);
+  assert.deepEqual(await snapshot(),before);
+  await pair.locator('.wl-open-toggle').click();
+  const secondary=pair.locator('.wave-library');
+  await secondary.locator('input').fill('u_58.');
+  await secondary.locator('[data-signal="tb_native.u_58.count"] button').click();
+  await wait(350);
+  assert.equal((await status()).lanes.length,43);
+  assert.deepEqual(await snapshot(),before,'editing comparison must leave the main view untouched');
+  await shot('wave-vcd-choices');
+  await secondary.getByRole('button',{name:'收起信号库'}).click();
+  await shot('wave-vcd-pair');
+  await ev('SF.deskPair.close()');await wait(170);
+  await page.evaluate(id=>SF.traceNative.activate(id),a.id);await wait(380);
+  assert.equal((await snapshot()).names.length,43);
+  assert((await snapshot()).names.includes('tb_native.u_58.count'));
+  const restored=(await snapshot()).view;
+  for(const key of ['a','b'])assert(Math.abs(restored[key]-zoomed.view[key])<1e-7,'restored range '+key);
+  assert(Math.abs((await host.evaluate(node=>node.scrollTop))-285)<2,'restore the original vertical scroll');
+  await ev('SF.traceNative.settled()');
+  await shot('wave-vcd-restored');
+  await page.evaluate(id=>SF.traceNative.activate(id),b.id);await wait(220);
+  assert.deepEqual(await snapshot(),before);
+  await ev('SF.traceNative.close()');
+  console.log('PASS two real 1536-lane VCDs, six native reads, precise bus value, independent scrolling/zoom and retained visible lists');
+}

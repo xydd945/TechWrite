@@ -145,10 +145,21 @@ module.exports=async function({page,ev,shot,wait,native=false}){
   await click('[data-desk-action=new]');await wait(120);
   assert(await page.locator('#new-file-editor').isVisible());await page.keyboard.press('Escape');await wait();
   if(!native)await page.setViewportSize({width:940,height:710});await wait();await shot('tabs-source');
-  await ev('SF.dock.useContentDesk()');await wait();
-  assert.equal(await page.locator('.desk-page-header').count(),0);
-  assert.equal(await ev('SF.dock.getLayoutSnapshot().groups.length'),6);
-  await ev('SF.dock.useContentDesk()');await wait();
+  if(await ev('!!SF.layoutStudio')){
+    const visible=await ev('SF.hdl.traceSource.roster().names()');
+    await ev('SF.layoutStudio.apply("studio")');await wait();
+    assert.equal(await ev('SF.layoutStudio.current()'),'studio');
+    assert.equal(await ev('SF.dock.getLayoutSnapshot().groups.length'),4);
+    assert(await ev('SF.dock.isPanelOpen("terminal")'));
+    await ev('SF.layoutStudio.apply("content")');await wait();
+    assert.equal(await ev('SF.layoutStudio.current()'),'content');
+    assert.deepEqual(await ev('SF.hdl.traceSource.roster().names()'),visible);
+  }else{
+    await ev('SF.dock.useContentDesk()');await wait();
+    assert.equal(await page.locator('.desk-page-header').count(),0);
+    assert.equal(await ev('SF.dock.getLayoutSnapshot().groups.length'),6);
+    await ev('SF.dock.useContentDesk()');await wait();
+  }
   assert.equal(await ev('SF.dock.deskGroups().length'),1);
   console.log('PASS category and member rows, split/merge, fixed toolbar, create document, mode roundtrip');
   if(!native){

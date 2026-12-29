@@ -4,7 +4,8 @@
 const editions=[
   ['fsdbpreview','Fsdb','Workbench','desktop-preview'],
   ['mdpreview','Markdown','Markdown','markdown-preview'],
-  ['uxpreview','Interaction','Interaction','interaction-preview']
+  ['uxpreview','Interaction','Interaction','interaction-preview'],
+  ['wavepreview','Wave','Wave','wave-preview']
 ];
 module.exports=label=>{
   const match=editions.find(([prefix])=>label.startsWith(prefix));
