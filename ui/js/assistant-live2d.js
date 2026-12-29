@@ -1,12 +1,12 @@
 /* The widget has its own opaque origin. The parent owns placement, focus,
-   gestures and opacity. Only local asset blobs reach the rendering frame. */
+   gestures and visibility. Only local asset blobs reach the rendering frame. */
 (function(SF){
   'use strict';
   const options={
     model:{scale:1},
     display:{position:'right',width:120,height:300,hOffset:0,vOffset:-20},
     mobile:{show:false,scale:0.3},
-    react:{opacityDefault:0.8,opacityOnHover:0.2}
+    react:{opacityDefault:1,opacityOnHover:1}
   };
   function bridge(renderPack){
     'use strict';
@@ -101,7 +101,7 @@
   // Pin both to one scheme without changing the workbench theme.
   const frameScheme='only light';
   const doc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+'">'+
-    '<style>:root{color-scheme:'+frameScheme+'}html,body{background:transparent!important;margin:0;overflow:hidden}#live2d-widget,#live2dcanvas{inset:0!important;width:100%!important;height:100%!important}</style>'+
+    '<style>:root{color-scheme:'+frameScheme+'}html,body{background:transparent!important;margin:0;overflow:hidden}#live2d-widget,#live2dcanvas{opacity:1!important;inset:0!important;width:100%!important;height:100%!important}</style>'+
     '<body><script>('+bridge.toString()+')('+SF.renderAvatarPack.toString()+');<\/script>';
   function silhouette(pixels,width=60,height=150){
     let path='';

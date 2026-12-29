@@ -5,14 +5,14 @@
   const {btn,el,field,label,note,modal,handle}=SF.lab;
   const skins=[['core','灵核'],['lumi','Lumi (New)'],['custom','自定义图片']];
   function attach(ball,controls){
-    const {prefs,live,lumi,settings,refresh,desktop,toggle,hide}=controls;
+    const {prefs,live,lumi,settings,refresh,desktop,toggle,hide,motionState,toggleMotion,systemMotion}=controls;
     const library=SF.assistantModel;
     const activeId=()=>ball.dataset.style==='live2d'?live?.current():null;
     const setStyle=style=>{prefs.style=style;refresh()};
     const pack=SF.avatarPack;
     let switching=false,installed;
     function openPack(){
-      return SF.assistantGallery.open({activeId,useModel,paused:!prefs.motion||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches});
+      return SF.assistantGallery.open({activeId,useModel,motionState,systemMotion});
     }
     // Read metadata while idle. Opening the app never starts 252 renderers.
     const init=()=>pack.catalog().then(result=>{installed=result}).catch(()=>{});
@@ -104,7 +104,7 @@
       const records=window.indexedDB?(await library.list().catch(()=>({items:[]}))).items:[];
       if(ball.hidden||!ball.isConnected)return;
       if(!installed)try{installed=await pack.catalog()}catch(error){SF.toast(String(error?.message||error))}
-      const active=activeId(),currentPack=pack.lookUp(active);
+      const active=activeId(),currentPack=pack.lookUp(active),motion=motionState();
       const builtin=skins.filter(([id])=>id==='core'||id==='custom'&&prefs.image);
       const item=(id,label,glyph,action,extra={})=>({id:'assistant.'+id,label,glyph,action:handle(action),...extra});
       const importModel=item('live2d','导入 Live2D 模型…','down',()=>settings('live2d'));
@@ -139,19 +139,18 @@
         ]},
         {items:[
           ...(currentPack?[{id:'assistant.packActions',label:'模型动作',glyph:'run',
-            disabled:!prefs.motion||!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+            disabled:!motion.level,reason:motion.reason,
             children:[item('gesture','点头','agent',()=>live.play('click',0)),...SF.assistantGallery.actions(currentPack).map((a,i)=>
               item('action.'+i,a.label,'run',()=>live.play(a.type,a.index),{title:a.title}))]},
             item('favorite',pack.saved().favorites?.includes(active)?'取消收藏':'收藏当前模型','pin',()=>pack.favorite(active))]:[]),
           ...(ball.dataset.style==='lumi'?[{id:'assistant.actions',label:'Lumi 动作',glyph:'agent',
-            disabled:!prefs.motion||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
-            title:!prefs.motion||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'请先恢复动效':'选择 Lumi 表情和动作',
+            disabled:!motion.level,reason:motion.reason,
+            title:motion.reason||'选择 Lumi 表情和动作',
             children:[['nod','点头'],['tilt','歪头'],['breeze','微风'],['hop','轻跳'],['talk','说话']].map(([id,text])=>
               item('lumi.'+id,text,'run',()=>lumi.play(id)))}]:[]),
-          item('motion',prefs.motion?'暂停动效':'恢复动效',prefs.motion?'pause':'run',()=>{
-            if(prefs.motion){prefs.lastMotion=prefs.motion;prefs.motion=0}else prefs.motion=prefs.lastMotion||1;
-            refresh();
-          }),
+          item('motion',motion.level?'暂停动效':systemMotion?.matches?'开启动效（仅精灵）':'恢复动效',motion.level?'pause':'run',()=>{
+            toggleMotion();refresh();
+          },{title:motion.reason||'暂停待机动作和视线跟随',hint:motion.limited?'系统已减弱动态':''}),
           item('lock','锁定精灵位置','lock',()=>{prefs.positionLocked=!prefs.positionLocked;refresh()},{checked:!!prefs.positionLocked}),
           item('reset','恢复右下角位置','locate',()=>{
             delete prefs.x;delete prefs.y;refresh();

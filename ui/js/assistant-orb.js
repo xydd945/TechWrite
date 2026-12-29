@@ -6,19 +6,44 @@
  const bounds=SF.assistantBounds;
  let fixed=null,side=null,activeDrag='';
  const prefKey='assistant.orb.v1';
- const prefs={diameter:46,opacity:80,snap:28,motion:1,style:'auto',hotkey:'Ctrl+I',...read(prefKey,{})};
+ const prefs={diameter:46,snap:28,motion:1,style:'auto',hotkey:'Ctrl+I',...read(prefKey,{})};
  // Migrate retired skins and the former default. Never discard an imported
  // model, a custom picture, a user-selected orb or a later explicit choice.
  if(!['core','live2d','custom','auto','lumi'].includes(prefs.style)||
     prefs.style==='lumi'&&!prefs.liveDefault)prefs.style='auto';
  prefs.liveDefault=true;
- delete prefs.left;delete prefs.top;
+ delete prefs.left;delete prefs.top;delete prefs.opacity;
  let defaultId=null;
  const holder=el('div','orb-root'),home=el('div','orb-home'),panel=el('section','orb-dialog'),dock=SF.dock;
  let ball,live,lumi,chat,shown=false,quick=false,anchor,pinned=false,returnFocus,quiet,clickTimer,dragged=false,previous,unread=false;
  const owner=()=>holder.ownerDocument;
  const resident=()=>!!SF.screens?.has('agent');
  const remember=()=>save(prefKey,prefs);
+ const systemMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+ const strength=value=>Number(value)===2?2:1;
+ // Legacy motion=0 was an explicit user pause. All other existing profiles
+ // retain the system's accessibility preference until the user opts in.
+ prefs.motion=Number(prefs.motion)===0?0:strength(prefs.motion);
+ function motionState(){
+   const policy=!prefs.motion?'off':prefs.alwaysAnimate?'always':'system';
+   const limited=policy==='system'&&!!systemMotion?.matches;
+   const level=limited?0:prefs.motion;
+   const reason=limited?'系统已启用“减少动态效果”':!level?'精灵动效已关闭':'';
+   return {policy,limited,level,reason};
+ }
+ function toggleMotion(){
+   if(motionState().level){
+     prefs.lastMotion=prefs.motion;prefs.motion=0;
+   }else{
+     if(systemMotion?.matches)prefs.alwaysAnimate=true;
+     prefs.motion=strength(prefs.motion||prefs.lastMotion);
+   }
+ }
+ function syncMotion(){
+   if(!ball)return;
+   place();state(phase);
+ }
+ systemMotion?.addEventListener?.('change',syncMotion);
  const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
  const names={idle:'待机',thinking:'正在思考',stream:'正在回答',task:'执行任务',waiting:'等待确认',complete:'回答完成',error:'请求失败'};
  let phase='idle';
@@ -29,7 +54,7 @@
    if(value==='complete'&&!shown)unread=true;
    live?.state(value);
    ball.dataset.state=value;ball.classList.toggle('unread',unread);
-   ball.title='AI 助手 · '+names[value]+' · '+prefs.hotkey;
+   ball.title=['AI 助手',names[value],prefs.hotkey,motionState().reason].filter(Boolean).join(' · ');
    ball.setAttribute('aria-label',ball.title);
    panel.querySelector('.orb-status').textContent=names[value];
  }
@@ -46,7 +71,8 @@
    const requested=prefs.style==='live2d'||automatic&&!!defaultId,cfg=SF.liveAssistant?.options;
    const mobile=requested&&cfg&&!cfg.mobile.show&&/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
    ball.hidden=!!prefs.hidden||resident()||!!mobile;
-   const level=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?0:prefs.motion;
+   const {level,policy}=motionState();
+   holder.dataset.motionPolicy=policy;
    live?.update(requested&&!ball.hidden,level,automatic?defaultId:null);
    const usingLumi=prefs.style==='lumi';
    if(lumi){
@@ -69,9 +95,7 @@
      left=SF.mapRail?.clearance(owner(),left,top,bw,bh)??left;
    }
    Object.assign(ball.style,{left:left+'px',top:top+'px',width:bw+'px',height:bh+'px'});
-   ball.style.setProperty('--orb-alpha',String(prefs.opacity/100));
-   ball.dataset.style=style;ball.dataset.motion=String(prefs.motion);
-   if(cfg)ball.style.setProperty('--live-hover',String(cfg.react.opacityOnHover));
+   ball.dataset.style=style;ball.dataset.motion=String(level);
    if(resident()){panel.style.cssText='inset:0;width:100%;height:100%';return}
    if(panel.classList.contains('full')){panel.style.cssText='inset:8px;width:auto;height:auto';return}
    if(activeDrag&&activeDrag!=='ball')return;
@@ -98,10 +122,10 @@
  }
  function wake(){
    if(!ball)return;
-   ball.classList.remove('quiet');clearTimeout(quiet);
+   clearTimeout(quiet);
    quiet=setTimeout(()=>{
      if(!shown&&!prefs.positionLocked&&!ball.matches(':hover')&&prefs.snap){
-       prefs.x=(prefs.x??1)>.5?1:0;ball.classList.add('quiet');place();
+       prefs.x=(prefs.x??1)>.5?1:0;place();
      }
    },prefs.snap*1000);
  }
@@ -211,9 +235,17 @@
      ...models.map(r=>[r.id,'预载 · '+r.name]),['live2d','Live2D · 本地模型'],
      ...SF.assistantMenu.skins.filter(([id])=>id!=='lumi'||lumi?.ready()||SF.avatarPack.hasLumi())]);
    const diameter=field('尺寸基准（46 为原始大小）',prefs.diameter,null,{type:'number',min:30,max:92});
-   const opacity=field('透明度（%）',prefs.opacity,null,{type:'number',min:25,max:100});
    const delay=field('闲置吸附（秒，0 关闭）',prefs.snap,null,{type:'number',min:0,max:1800});
-   const motion=field('动效强度',prefs.motion,[['0','关闭'],['1','柔和'],['2','增强']]);
+   const policy=field('精灵动效',motionState().policy,[['system','跟随系统'],['always','始终开启'],['off','关闭']]);
+   const motion=field('动效强度',strength(prefs.motion||prefs.lastMotion),[['1','柔和'],['2','增强']]);
+   const motionNote=note('');
+   function explain(){
+     const reduced=policy.value==='system'&&systemMotion?.matches;
+     motion.disabled=policy.value==='off'||reduced;
+     motionNote.textContent=reduced?'系统已启用“减少动态效果”，精灵暂停待机动作和视线跟随。选择“始终开启”只影响本应用。':
+       policy.value==='off'?'已暂停精灵动作和视线跟随。':policy.value==='always'?'仅对精灵开启动效，不修改系统设置。':'跟随系统动态效果设置，当前为开启。';
+   }
+   policy.onchange=explain;explain();
    const key=field('快速提问',prefs.hotkey,[['Ctrl+I','Ctrl+I · Markdown 中用 Ctrl+Shift+I'],['Ctrl+Shift+I','Ctrl+Shift+I'],['Alt+I','Alt+I'],['off','关闭']]);
    const hidden=field('隐藏悬浮球',!!prefs.hidden,null,{type:'checkbox'});
    const upload=field('自定义 PNG、WebP 或 GIF 图片','',null,{type:'file',accept:'image/png,image/webp,image/gif'});
@@ -264,10 +296,14 @@
        style.value='custom';
      }
      if(style.value==='custom'&&!prefs.image)throw Error('请先选择本地图片');
-     Object.assign(prefs,{diameter:clamp(+diameter.value,30,92),opacity:clamp(+opacity.value,25,100),snap:clamp(+delay.value,0,1800),style:preset?'live2d':style.value,motion:+motion.value,hotkey:key.value});
+     Object.assign(prefs,{diameter:clamp(+diameter.value,30,92),snap:clamp(+delay.value,0,1800),style:preset?'live2d':style.value,
+       motion:policy.value==='off'?0:strength(motion.value),lastMotion:strength(motion.value),
+       alwaysAnimate:policy.value==='always',hotkey:key.value});
      updateIcon();setVisible(!hidden.checked);state(phase);wake();
    }});
-   dialog.body.append(row(label(style),label(motion)),row(label(diameter),label(opacity)),label(delay),label(key),label(upload),imports,label(hidden),
+   systemMotion?.addEventListener?.('change',explain);
+   dialog.dialog.addEventListener('close',()=>systemMotion?.removeEventListener?.('change',explain),{once:true});
+   dialog.body.append(row(label(style),label(policy),label(motion)),motionNote,row(label(diameter),label(delay)),label(key),label(upload),imports,label(hidden),
      note('仅控制助手的显示范围。不会捕获其他窗口内容，也不会自动发送引用。'));
    style.onchange();
    if(window.indexedDB)SF.assistantModel?.list().then(data=>{
@@ -362,7 +398,7 @@
    });
    ball.ondblclick=()=>{clearTimeout(clickTimer);SF.agent.open();SF.agent.newSession()};
    ball.onmouseenter=wake;
-   SF.assistantMenu.attach(ball,{prefs,live,lumi,settings,desktop,
+   SF.assistantMenu.attach(ball,{prefs,live,lumi,settings,desktop,motionState,toggleMotion,systemMotion,
      toggle:()=>shown?close():SF.agent.open(),hide:()=>setVisible(false),
      refresh(){updateIcon();remember();state(phase);place();wake()}
    });

@@ -22,7 +22,8 @@
     }
     return result;
   }
-  async function open({activeId,useModel,paused}){
+  async function open({activeId,useModel,motionState,systemMotion}){
+    let paused=!motionState().level;
     const data=await pack.catalog();
     if(!data){SF.toast('未找到本地预载资源包');return}
     const view=modal('预载模型',{wide:true});
@@ -37,6 +38,11 @@
     const version=field('渲染版本','all',[['all','全部版本'],['2','Cubism 2'],['3','Cubism 3']]);
     const filters=el('div','av-filters');
     const motion=field('试播动作','',[]);
+    function motionChanged(){
+      paused=!motionState().level;
+      motion.hidden=paused||motion.options.length<=1;
+      if(!motion.disabled)preview?.send({type:'pause',value:paused});
+    }
     const star=btn('收藏模型',null,()=>{if(selected){pack.favorite(selected.id);draw(false)}});
     const apply=btn('使用此模型',null,handle(async()=>{
       if(!selected||busy)return;
@@ -207,7 +213,9 @@
     main.append(grid,details);
     view.body.append(bar,main);
     view.foot.prepend(count,message);
+    systemMotion?.addEventListener?.('change',motionChanged);
     view.dialog.addEventListener('close',()=>{
+      systemMotion?.removeEventListener?.('change',motionChanged);
       closed=true;++token;clearTimeout(timer);
       observer.disconnect();preview?.dispose();
       for(const url of urls.values())URL.revokeObjectURL(url);

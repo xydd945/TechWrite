@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),path=require('node:path'),fs=require(
 const {PNG}=require('pngjs');
 module.exports=async({page,output,wait})=>{
   const scheme=process.env.DW_SCHEME||'dark';
-  await page.emulateMedia({colorScheme:scheme});
+  await page.emulateMedia({colorScheme:scheme,reducedMotion:'reduce'});
   const ball=page.locator('#assistant-ball'),frame=ball.locator('iframe.dw-live-frame.ready');
   await frame.waitFor({timeout:20000});
   await page.mouse.move(15,15);await wait(400);
@@ -23,6 +23,7 @@ module.exports=async({page,output,wait})=>{
   }));
   assert.equal(await page.evaluate(()=>matchMedia('(prefers-color-scheme:dark)').matches),scheme==='dark');
   assert.equal(await frame.evaluate(n=>getComputedStyle(n).colorScheme),await inner.evaluate(()=>getComputedStyle(document.documentElement).colorScheme));
+  assert.equal(await inner.evaluate(()=>getComputedStyle(document.querySelector('canvas')).opacity),'1');
   const scene=await inner.evaluate(()=>[document.documentElement,document.body,document.querySelector('canvas')].map(n=>{
     const s=getComputedStyle(n);return [n.tagName,s.backgroundColor,s.filter,s.boxShadow,s.colorScheme];
   }));
@@ -68,6 +69,8 @@ module.exports=async({page,output,wait})=>{
     }
     await wait(320);
     const style=await css();
+    if(mode==='hover')assert(await ball.evaluate(b=>b.matches(':hover')));
+    assert(style.every(layer=>layer[5]==='1'),mode+' unexpected opacity '+JSON.stringify(style));
     const data=await page.screenshot({scale:'device'});
     const {width,height,data:raw}=PNG.sync.read(data);
     const rgb=(x,y)=>raw.subarray((Math.round(y*dpr)*width+Math.round(x*dpr))*4,(Math.round(y*dpr)*width+Math.round(x*dpr))*4+3).toString('hex');
@@ -90,5 +93,8 @@ module.exports=async({page,output,wait})=>{
     assert.equal(shadow,'none');assert.equal(backdrop,'none');
     if(item.mode!=='focus')assert.equal(filter,'none');
   }
-  console.log('PASS transparent model corners and edges, separate keyboard focus indicator');
+  // With motion paused an opaque patch must not change when the surface behind it changes.
+  assert.equal(report[0].samples.at(-1),report[1].samples.at(-1),'backdrop visible through model');
+  assert.equal(report[0].samples.at(-1),report[2].samples.at(-1),'hover changed model opacity');
+  console.log('PASS solid model on both backgrounds and hover, transparent edges, separate keyboard focus indicator');
 };

@@ -5,12 +5,9 @@
   padding:0; pointer-events:none; overflow:visible;
 }
 .assistant-ball:is([data-style=live2d],[data-style=lumi])>:is(.orb-core,.orb-ring){display:none}
-.orb-root .assistant-ball[data-style=lumi]:hover{opacity:var(--live-hover,.2)}
 .assistant-ball .lumi-model{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .orb-root .assistant-ball:is([data-style=lumi],[data-style=live2d]):focus-visible{outline:none!important;filter:drop-shadow(0 0 3px var(--accent))}
 .assistant-ball[data-style=lumi]>.orb-dot{right:22%;top:8%}
-.orb-root .assistant-ball:is([data-style=lumi],[data-style=live2d]).quiet:not(:hover){opacity:var(--orb-alpha)}
-.orb-root .assistant-ball[data-style=live2d]:hover{opacity:var(--live-hover,.2)}
 .assistant-ball .dw-live-frame,.assistant-ball .dw-live-hit{
   display:block;position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent;
   pointer-events:none;overflow:hidden

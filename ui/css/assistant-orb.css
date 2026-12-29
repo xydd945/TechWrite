@@ -1,11 +1,9 @@
 .orb-root{--core-color:#54e1c5;position:fixed;inset:0;z-index:950;pointer-events:none;font-family:var(--interface,system-ui);color:var(--ink)}
 .orb-root [hidden]{display:none!important}
 .orb-root .assistant-ball,.orb-root .orb-dialog{pointer-events:auto}
-.assistant-ball{position:absolute;display:grid;place-items:center;background:radial-gradient(circle at 36% 27%,#dffff792,transparent 26%),linear-gradient(145deg,#208877eb,#10424fed 65%,#122438);border:1px solid #61ecd5b0;border-radius:50%;box-shadow:inset 0 0 11px #4affe34a,0 0 0 4px #41dcc30e,0 5px 19px #041a2455;touch-action:none;opacity:var(--orb-alpha);padding:0;cursor:pointer;transition:opacity .22s,transform .18s}
+.assistant-ball{position:absolute;display:grid;place-items:center;background:radial-gradient(circle at 36% 27%,#dffff792,transparent 26%),linear-gradient(145deg,#208877eb,#10424fed 65%,#122438);border:1px solid #61ecd5b0;border-radius:50%;box-shadow:inset 0 0 11px #4affe34a,0 0 0 4px #41dcc30e,0 5px 19px #041a2455;touch-action:none;opacity:1;padding:0;cursor:pointer;transition:transform .18s}
 .assistant-ball:not([data-motion="0"]) .orb-core{animation:orb-float 3.7s ease-in-out infinite}
-.assistant-ball:hover{opacity:1}
 .assistant-ball[data-style=core]:hover{box-shadow:inset 0 0 16px #4affe380,0 0 0 6px #41dcc318,0 6px 20px #041a2455}
-.assistant-ball.quiet:not(:hover){opacity:calc(.48 * var(--orb-alpha))}
 .orb-core,.orb-ring,.orb-dot,.assistant-ball img{pointer-events:none;position:absolute}
 .orb-core{display:grid;place-items:center;inset:12%;background:radial-gradient(circle at 55% 50%,#98ffe7a3 1%,transparent 61%);border-radius:50%}
 .orb-core i,.orb-core b{width:8%;background:#e6fffa;height:53%;border-radius:6px;position:absolute;box-shadow:0 0 7px #e4ffff}
@@ -54,4 +52,6 @@
 @keyframes orb-turn{to{transform:rotate(328deg)}}
 @keyframes orb-float{0%,100%{transform:translateY(1px) scale(.94)}50%{transform:translateY(-1px) scale(1.03)}}
 @keyframes orb-in{from{opacity:.55;transform:translateY(6px) scale(.97)}}
-@media(prefers-reduced-motion:reduce){.orb-root *{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){
+  .orb-root:not([data-motion-policy=always]) *,.orb-root .orb-dialog,.orb-root .orb-dialog *{animation:none!important;transition:none!important}
+}
