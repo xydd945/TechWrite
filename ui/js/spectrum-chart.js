@@ -98,6 +98,43 @@
       const p=best.points;
       return p.subarray(Math.max(0,lower(p,lo)-2),lower(p,hi)+2);
     }
+    // At several bins per physical pixel, joining every up/down edge with
+    // an opaque stroke turns the noise floor into a solid bar. Retain the
+    // true extrema in each device column and plot their range translucently.
+    // The crest is drawn at the original frequency (not the bucket center).
+    function drawBand(ctx,s,points,X,Y,baseline,ratio,main,offset){
+      const columns=[],color=s.color;
+      let cell;
+      for(let i=0;i<points.length;i+=2){
+        const x=X(bin(s,points[i]))-offset,pixel=Math.floor(x*ratio),v=points[i+1];
+        if(!cell||cell.pixel!==pixel){
+          cell={pixel,x,lo:v,hi:v};
+          columns.push(cell);
+        }else{
+          if(v<cell.lo)cell.lo=v;
+          if(v>cell.hi){cell.hi=v;cell.x=x;}
+        }
+      }
+      // Fill whole device columns under the existing frequency clip.
+      ctx.save();ctx.setTransform(1,0,0,ratio,0,0);
+      ctx.fillStyle=color;ctx.globalAlpha=main ? .30 : .18;
+      for(const c of columns){
+        c.top=Y(c.hi);c.bottom=Y(c.lo);
+        ctx.fillRect(c.pixel,c.top,1,Math.max(0,c.bottom-c.top));
+      }
+      if(main){
+        ctx.globalAlpha=.075;
+        for(const c of columns)ctx.fillRect(c.pixel,c.bottom,1,Math.max(0,baseline-c.bottom));
+      }
+      ctx.restore();
+      ctx.strokeStyle=color;ctx.lineJoin='round';
+      ctx.globalAlpha=main ? .50 : .32;ctx.lineWidth=.65;ctx.beginPath();
+      for(const c of columns)ctx.lineTo((c.pixel+.5)/ratio,c.bottom);
+      ctx.stroke();
+      ctx.globalAlpha=main?1:.78;ctx.lineWidth=main?1.35:1.05;ctx.beginPath();
+      for(const c of columns)ctx.lineTo(c.x,c.top);
+      ctx.stroke();ctx.globalAlpha=1;
+    }
     function paint(){
       scheduled=0;
       if(!alive)return;
@@ -155,6 +192,10 @@
         const focused=current(),occupied=[];
         function drawLine(ctx,s,points,leftShift=0){
           const main=s===focused;
+          if((b-a)/s.info.step>2*w*ratio&&points.length>8){
+            drawBand(ctx,s,points,X,v=>Y(value(v)),top+h,ratio,main,leftShift);
+            return;
+          }
           ctx.strokeStyle=s.color;ctx.globalAlpha=main?1:.67;
           ctx.lineWidth=main?1.35:1.05;ctx.lineJoin='round';
           const baseline=top+h;
@@ -236,7 +277,14 @@
           }
           ctx.restore();
         }
-        state.markers.forEach((m,i)=>mark(m.hz,'M'+(i+1),primary,0));
+        state.markers.forEach((m,i)=>{
+          mark(m.hz,'M'+(i+1),primary,0);
+          const x=X(m.hz),y=Y(value(m.amplitude));
+          if(!Number.isFinite(y)||x<left||x>left+w||y<top||y>top+h)return;
+          ctx.save();ctx.beginPath();ctx.arc(x,y,3.4,0,Math.PI*2);
+          ctx.fillStyle=m.color||primary;ctx.fill();
+          ctx.strokeStyle=primary;ctx.lineWidth=1.35;ctx.stroke();ctx.restore();
+        });
         if(focused&&!focused.hidden){
           if(focused.info.peak!=null)mark(bin(focused,focused.info.peak),'F₀',focused.color,1);
           if(state.harmonics)for(const [n,k] of focused.info.metrics.harmonicBins)mark(bin(focused,k),'H'+n,'#c58738',2);
