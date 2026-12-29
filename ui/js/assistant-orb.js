@@ -228,7 +228,7 @@
    prefs.hidden=!on;if(!on)close();place();remember();
  }
  function importModel(){
-   const dialog=modal('导入 Live2D 模型',{submit:async()=>{
+   const dialog=modal('导入 Live2D 模型',{owner:owner(),submit:async()=>{
      await imports.apply(live);
      prefs.style='live2d';updateIcon();setVisible(true);state(phase);wake();
    }});
@@ -262,7 +262,7 @@
    const key=field('快速提问',prefs.hotkey,[['Ctrl+I','Ctrl+I · Markdown 中用 Ctrl+Shift+I'],['Ctrl+Shift+I','Ctrl+Shift+I'],['Alt+I','Alt+I'],['off','关闭']]);
    const hidden=field('隐藏悬浮球',!!prefs.hidden,null,{type:'checkbox'});
    const upload=field('自定义 PNG、WebP 或 GIF 图片','',null,{type:'file',accept:'image/png,image/webp,image/gif'});
-   const dialog=modal('助手外观和快捷键',{submit:async()=>{
+   const dialog=modal('助手外观和快捷键',{owner:owner(),submit:async()=>{
      const preset=SF.avatarPack.isPack(style.value);
      const selectedStyle=style.value;
      if(preset)await live.load(null,selectedStyle);
