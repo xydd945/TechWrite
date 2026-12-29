@@ -25,7 +25,15 @@ async function make(label){
     'ui/js/ai-chat.js','ui/js/ai-context.js','ui/js/agent.js','ui/js/app.js','ui/js/automd.js','ui/js/markdown.js','ui/css/workbench.css']:[];
   if(preview.prefix==='wavepreview')extra.push('ui/js/hdl.js','ui/js/hdl-wave.js','ui/js/scope.js',
     'ui/js/wave-browser.js','ui/css/wave-browser.css','ui/js/wave-roster.js','ui/js/trace-native.js',
-    'ui/js/desk-wave.js','ui/js/desk-pair.js','ui/js/wave-deck.js');
+    'ui/js/desk-wave.js','ui/js/desk-pair.js','ui/js/wave-deck.js','ui/js/wave-picker.js','ui/js/wave-measure.js',
+    'ui/js/wave-formula.js','ui/js/wave-lab.js','ui/js/wave-drafts.js','ui/js/logic-plan.js','ui/js/trace-wire.js',
+    'ui/js/protocol-tracks.js','ui/js/protocol-setup.js','ui/js/spectrum-chart.js','ui/js/spectrum-panel.js',
+    'ui/js/menubar.js','ui/js/help.js','ui/js/glyph.js','ui/js/tasks.js','ui/js/code-navigation.js','ui/js/features.js',
+    'ui/js/screens.js','ui/js/regmap.js','ui/js/panel-documents.js','ui/js/nodegraph.js','ui/js/text-query.js',
+    'ui/js/pdfview.js','ui/js/hdl-workflow.js','ui/js/remote-workspace.js','ui/js/remote.js','ui/js/workspace.js',
+    'ui/css/layout-studio.css','ui/css/tasks.css','ui/css/wave-analytics.css','ui/vendor/editor/source.js',
+    'src-tauri/src/wave_service.rs','src-tauri/src/wave_service/spectrum.rs',
+    'wave-core/src/spectrum.rs','wave-core/src/spectrum/plot.rs');
   for(const file of [...extra,'ui/js/assistant-menu.js','ui/js/assistant-pack.js','ui/js/layout-studio.js','ui/index.html','ui/js/assistant-live2d.js','ui/js/assistant-orb.js','ui/js/assistant-bounds.js',
     'ui/js/assistant-pack-render.js','ui/js/trace-adapter.js','ui/js/find.js','ui/js/terminal.js','ui/js/html-reader.js','ui/js/run-log.js',
     'ui/css/app.css','ui/css/assistant-orb.css','src-tauri/src/wave_service/fsdb.rs']){

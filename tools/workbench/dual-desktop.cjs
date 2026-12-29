@@ -48,8 +48,10 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  fs.mkdirSync(other);fs.writeFileSync(path.join(other,'Atlas.md'),'# Orion');
  fs.writeFileSync(path.join(other,'Makefile'),'build:\n\t@echo Orion\n');
  const large=path.join(root,'board1g.vcd');
- if(['load-profile','tui-check'].includes(process.env.DW_DUAL_CHECK)){
-   if(process.env.DW_DUAL_CHECK==='load-profile')require('./load-profile.cjs').fixture(root);
+ const scripted=['load-profile','tui-check','wave-dense','wave-tools','window-check','wave-large'].includes(process.env.DW_DUAL_CHECK);
+ if(scripted){
+   if(process.env.DW_DUAL_CHECK==='wave-large')fs.linkSync(path.resolve('.tmp-workbench/wave-fixtures-v1/board1g.vcd'),large);
+   if(['load-profile','wave-dense','window-check'].includes(process.env.DW_DUAL_CHECK))require('./load-profile.cjs').fixture(root);
  }else if(process.env.DW_DUAL_CHECK==='wave-browser'){
    require('./wave-browser-check.cjs').fixtures(root);
  }else if(['markdown','chat-markdown','interactions','preset-sftp'].includes(process.env.DW_DUAL_CHECK)){
@@ -58,7 +60,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    fs.writeFileSync(path.join(root,'Boundary.md'),boundary,{flag:'wx'});
    fs.writeFileSync(path.join(root,'LongBlock.md'),longBlock,{flag:'wx'});
    fs.writeFileSync(path.join(root,'Prose.md'),require('./interaction-check.cjs').prose,{flag:'wx'});
- }else if(['overview','panel-find','gaze','follow'].includes(process.env.DW_DUAL_CHECK)){
+ }else if(['overview','panel-find','scope-find','gaze','follow'].includes(process.env.DW_DUAL_CHECK)){
    const fixtures=require('./overview-fixtures.cjs');
    for(const [file,text] of Object.entries(fixtures))fs.writeFileSync(path.join(root,file),text,{flag:'wx'});
    const buffer=path.join(root,'lanes.sv');
@@ -122,9 +124,9 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    await run({page,ev,wait:pause,shot,native:true,root});
    assert.deepEqual(errors,[]);return;
  }
- if(['load-profile','tui-check'].includes(process.env.DW_DUAL_CHECK)){
+ if(scripted){
    const shot=async name=>{await pause(250);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
-   const script=process.env.DW_DUAL_CHECK==='load-profile'?require('./load-profile.cjs'):require('./tui-check.cjs');
+   const script=require('./'+process.env.DW_DUAL_CHECK+'.cjs');
    await script({page,ev,wait:pause,shot,native:true,root,output,browser,port});
    assert.deepEqual(errors,[]);return;
  }
@@ -133,11 +135,11 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    await require('./wave-browser-check.cjs')({page,ev,wait:pause,shot,native:true,root});
    assert.deepEqual(errors,[]);return;
  }
- if(['panel-find','gaze','follow'].includes(process.env.DW_DUAL_CHECK)){
+ if(['panel-find','scope-find','gaze','follow'].includes(process.env.DW_DUAL_CHECK)){
    const action=process.env.DW_DUAL_CHECK;
    const shot=async name=>{await pause(330);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
-   const run=action==='gaze'?require('./gaze-check.cjs'):action==='follow'?require('./assistant-follow.cjs'):require('./panel-find-check.cjs');
-   await run({page,ev,shot,wait:pause,native:true,output});
+   const run=action==='scope-find'?require('./scope-find-check.cjs'):action==='gaze'?require('./gaze-check.cjs'):action==='follow'?require('./assistant-follow.cjs'):require('./panel-find-check.cjs');
+   await run({page,ev,shot,wait:pause,native:true,output,port});
    assert.deepEqual(errors,[]);return;
  }
  if(process.env.DW_DUAL_CHECK==='overview'){
