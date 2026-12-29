@@ -15,7 +15,7 @@
   display:block;position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent;
   pointer-events:none;overflow:hidden
 }
-.assistant-ball .dw-live-frame{background:transparent!important;color-scheme:normal}
+.dw-live-frame{background:transparent!important}
 .assistant-ball .dw-live-frame:not(.ready){opacity:0}
 .assistant-ball .dw-live-hit path{fill:transparent;pointer-events:fill;cursor:pointer}
 .orb-import:not([hidden]){display:grid;gap:8px;padding:10px;border:1px solid var(--line);border-radius:8px}

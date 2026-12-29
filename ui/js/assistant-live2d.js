@@ -95,8 +95,13 @@
     });
   }
   const policy="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src blob:; connect-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'";
+  // Chromium can supply an opaque #121212 page behind a transparent
+  // cross-origin canvas when the embedder and document use different
+  // color schemes. These two surfaces have no browser-styled controls.
+  // Pin both to one scheme without changing the workbench theme.
+  const frameScheme='only light';
   const doc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+'">'+
-    '<style>:root{color-scheme:light dark}html,body{background:transparent!important;margin:0;overflow:hidden}#live2d-widget,#live2dcanvas{inset:0!important;width:100%!important;height:100%!important}</style>'+
+    '<style>:root{color-scheme:'+frameScheme+'}html,body{background:transparent!important;margin:0;overflow:hidden}#live2d-widget,#live2dcanvas{inset:0!important;width:100%!important;height:100%!important}</style>'+
     '<body><script>('+bridge.toString()+')('+SF.renderAvatarPack.toString()+');<\/script>';
   function silhouette(pixels,width=60,height=150){
     let path='';
@@ -114,6 +119,7 @@
   function spawn(node,bundle,onFailure){
     const frame=document.createElement('iframe');
     frame.className='dw-live-frame';
+    frame.style.colorScheme=frameScheme;
     frame.tabIndex=-1;
     frame.setAttribute('aria-hidden','true');
     frame.setAttribute('sandbox','allow-scripts');
