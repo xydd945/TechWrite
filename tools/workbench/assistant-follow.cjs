@@ -32,7 +32,7 @@ module.exports=async({page,ev,wait,shot,native=false})=>{
     near(follow.x-before.x,bb.x-b.x,'horizontal follow');
     assert(follow.y<before.y-10,'vertical follow');
     assert.deepEqual(await doc.boundingBox(),original,'chat must not reflow editor');
-    await shot('assistant-follow');
+    await page.mouse.move(38,68);await wait(280);await shot('assistant-follow');
     // Moving the header freely allows the 8 grips to be tested away from the edges.
     const initial=await dialog.locator('header.orb-bar').boundingBox();
     await move([initial.x+28,initial.y+15],338-initial.x,138-initial.y);
@@ -60,7 +60,7 @@ module.exports=async({page,ev,wait,shot,native=false})=>{
     await move(await hit(),50-pos.x,175-pos.y);
     const flipped=await bounds(),orb=await ball.boundingBox();
     assert(flipped.x>=orb.x+orb.width-1,'move to other side');
-    await shot('assistant-resized');
+    await page.mouse.move(1200,112);await wait(280);await shot('assistant-resized');
     if(!native){
       await page.setViewportSize({width:620,height:500});await wait(340);
       const small=await bounds();

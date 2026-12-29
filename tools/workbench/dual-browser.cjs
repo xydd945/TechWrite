@@ -26,10 +26,22 @@ try{
  if(c==='list_dir')return names.map(name=>({name,path:root+'/'+name,is_dir:false,mtime:1234,size:471}));
  return ({set_workspace:root,workspace_root:root,choose_workspace:root,open_workspace:root,read_doc:files[args?.path?.split('/').at(-1)]||'# Atlas',read_text_file:'module atlas_top;\nendmodule',app_version:'3.1.0',profile_get:{},ssh_profile_list:[],refs_list:[],refs_libraries:[],git_repo_info:{isRepo:false},write_doc:args?.path})[c]??null;
  }},event:{listen:async()=>()=>{}},convertFileSrc:p=>p,dialog:{open:async()=>null,save:async()=>null},window:{getCurrentWindow:()=>({setTitle:async()=>{},isMaximized:async()=>false})}};
- },{pack:process.argv.includes('--avatar-pack')||!!process.env.DW_AVATAR_PACK,many:process.argv.includes('--tabs'),files:{...(process.argv.includes('--overview')?require('./overview-fixtures.cjs'):{}),...Object.fromEntries(['atlas_top.sv','atlas_csr.sv','capture_lane.sv'].map(n=>[n,fs.readFileSync('docs/example/Atlas/rtl/'+n,'utf8')]))}});
+ },{pack:process.argv.includes('--avatar-pack')||!!process.env.DW_AVATAR_PACK,many:process.argv.includes('--tabs'),files:{...(process.argv.some(s=>['--overview','--panel-find'].includes(s))?require('./overview-fixtures.cjs'):{}),...Object.fromEntries(['atlas_top.sv','atlas_csr.sv','capture_lane.sv'].map(n=>[n,fs.readFileSync('docs/example/Atlas/rtl/'+n,'utf8')]))}});
  const wait=(n=430)=>page.waitForTimeout(n),ev=s=>page.evaluate(s),shot=async n=>{await wait();await page.screenshot({path:'.tmp-workbench/results/dual-ui/'+n+'.png'})};
  await page.goto('http://localhost/index.html');await page.waitForFunction('!!window.SF?.dock?.isActive()',{},{timeout:10000});await wait(700);
 
+if(process.argv.includes('--panel-find')){
+ await require('./panel-find-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
+}
+if(process.argv.includes('--follow')){
+ await require('./assistant-follow.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
+}
+if(process.argv.includes('--gaze')){
+ await require('./gaze-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
+}
+if(process.argv.includes('--fsdb-check')){
+ await require('./fsdb-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
+}
 if(process.argv.includes('--overview-bench')){
  await require('./overview-bench.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
 }

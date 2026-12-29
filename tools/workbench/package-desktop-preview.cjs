@@ -1,0 +1,69 @@
+#!/usr/bin/env node
+'use strict';
+// Never include local artwork, vendor animation runtimes or a cached profile
+// in the transferable program ZIP. Only the unpacked local copy can opt in.
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {root,version,read,pack}=require('../handbook/sources.cjs');
+const {reserve}=require('../handbook/build.cjs');
+const digest=bytes=>require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+const {payload,verify}=require('../handbook/portable.cjs');
+const sidecar='DigWriter-Avatars.dwpack';
+async function make(label){
+  assert(/^fsdbpreview[a-z0-9-]{1,24}$/.test(label));
+  reserve(root);
+  const dir=path.join(root,'.tmp-build','dual-'+label);
+  assert.equal(fs.realpathSync(dir).toLowerCase(),dir.toLowerCase());
+  const load=name=>fs.readFileSync(path.join(dir,name));
+  assert.equal(load('.owner').toString(),'DigWriter dual build '+label);
+  const cfg=JSON.parse(load('src-tauri/tauri.conf.json'));
+  assert.equal(cfg.identifier,'com.digwriter.fsdbpreview');assert.equal(cfg.version,version);
+  const code=load('src-tauri/src/main.rs').toString();
+  assert(code.includes('DigWriter.FsdbPreview')&&code.includes('DigWriter-FsdbPreview')&&!code.includes('    migrate_legacy_app_dirs();'));
+  for(const file of ['ui/index.html','ui/js/assistant-live2d.js','ui/js/assistant-orb.js','ui/js/assistant-bounds.js',
+    'ui/js/assistant-pack-render.js','ui/js/trace-adapter.js','ui/js/find.js','ui/js/terminal.js','ui/js/html-reader.js','ui/js/run-log.js',
+    'ui/css/app.css','ui/css/assistant-orb.css','src-tauri/src/wave_service/fsdb.rs']){
+    const normalize=b=>b.toString('utf8').replaceAll('\r\n','\n');
+    assert.equal(digest(Buffer.from(normalize(load(file)))),digest(Buffer.from(normalize(read(file)))),'Rebuild for '+file);
+  }
+  const inputs=await payload(true);
+  const exe=load('bin/dig-writer.exe');
+  assert.equal(exe.subarray(0,2).toString(),'MZ');
+  assert.equal(digest(exe),digest(read('src-tauri/target/release/digwriter-fsdb-preview.exe')));
+  assert.notEqual(digest(exe),digest(inputs.get('dig-writer.exe')));
+  inputs.set('dig-writer.exe',exe);
+  inputs.set('PREVIEW.md',read('docs/engineering/desktop-preview.md'));
+  for(const name of inputs.keys()){
+    assert(!name.match(/\.dwpack$|\.moc3?$|\.digwriter|lumi\.json$/i));
+  }
+  const labelDir='DigWriter-'+version+'-Workbench-Preview';
+  const dist=path.join(root,'dist'),dest=path.join(dist,labelDir),zip=dest+'.zip';
+  const sums=dest+'.sha256.txt';
+  assert.equal(fs.realpathSync(dist).toLowerCase(),dist.toLowerCase());
+  for(const item of [zip,dest,sums])assert(!fs.existsSync(item),'Refusing to replace '+item);
+  const bytes=await pack(inputs);
+  await verify(bytes,inputs);
+  reserve(root);
+  fs.mkdirSync(dest);
+  for(const [name,b] of inputs){
+    const file=path.resolve(dest,name);
+    assert(file.startsWith(dest+path.sep));
+    fs.mkdirSync(path.dirname(file),{recursive:true});
+    fs.writeFileSync(file,b,{flag:'wx'});
+    assert.equal(digest(fs.readFileSync(file)),digest(b),name);
+  }
+  const local={};
+  if(fs.existsSync(path.join(dir,'bin',sidecar))){
+    const receipt=require('./check-avatar-pack.cjs').verify(path.join(dir,'bin'));
+    assert.equal(receipt.entries,5);assert.equal(receipt.incomplete.length,0);
+    fs.copyFileSync(path.join(dir,'bin',sidecar),path.join(dest,sidecar),fs.constants.COPYFILE_EXCL);
+    assert.equal(digest(fs.readFileSync(path.join(dest,sidecar))),receipt.sha256);
+    local[sidecar]=receipt.sha256;
+  }
+  fs.writeFileSync(zip,bytes,{flag:'wx'});
+  assert.equal(digest(fs.readFileSync(zip)),digest(bytes));
+  const report={[path.basename(zip)]:digest(bytes),[labelDir+'/dig-writer.exe']:digest(exe)};
+  for(const [name,hash] of Object.entries(local))report[labelDir+'/'+name]=hash;
+  fs.writeFileSync(sums,Object.entries(report).map(([name,hash])=>hash+'  '+name).join('\n')+'\n',{flag:'wx'});
+  console.log(JSON.stringify({zip:bytes.length,files:inputs.size,...report}));
+}
+make(process.argv[2]).catch(e=>{console.error(e.message);process.exitCode=1});

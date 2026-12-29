@@ -36,7 +36,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  fs.mkdirSync(other);fs.writeFileSync(path.join(other,'Atlas.md'),'# Orion');
  fs.writeFileSync(path.join(other,'Makefile'),'build:\n\t@echo Orion\n');
  const large=path.join(root,'board1g.vcd');
- if(process.env.DW_DUAL_CHECK==='overview'){
+ if(['overview','panel-find','gaze','follow'].includes(process.env.DW_DUAL_CHECK)){
    const fixtures=require('./overview-fixtures.cjs');
    for(const [file,text] of Object.entries(fixtures))fs.writeFileSync(path.join(root,file),text,{flag:'wx'});
    const buffer=path.join(root,'lanes.sv');
@@ -92,6 +92,13 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const info=await ev('({viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,ua:navigator.userAgent})');
  const report={label,pid:run.pid,info,startedMs:Math.round(performance.now()-start),errors};
  const switchTo=folder=>page.evaluate(p=>SF.appActions.switchWorkspace(p),folder);
+ if(['panel-find','gaze','follow'].includes(process.env.DW_DUAL_CHECK)){
+   const action=process.env.DW_DUAL_CHECK;
+   const shot=async name=>{await pause(330);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
+   const run=action==='gaze'?require('./gaze-check.cjs'):action==='follow'?require('./assistant-follow.cjs'):require('./panel-find-check.cjs');
+   await run({page,ev,shot,wait:pause,native:true,output});
+   assert.deepEqual(errors,[]);return;
+ }
  if(process.env.DW_DUAL_CHECK==='overview'){
    const shot=async name=>{await pause(320);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
    await require('./overview-check.cjs')({page,ev,shot,wait:pause,native:true});

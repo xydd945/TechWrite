@@ -18,6 +18,14 @@ $workspace=$Label.StartsWith('reportsremote')
 $identity=if($pack){'com.digwriter.packpreview'}elseif($catalog){'com.digwriter.catalogpreview'}elseif($lumi){'com.digwriter.lumipreview'}elseif($avatar){'com.digwriter.avatarpreview'}elseif($studio){'com.digwriter.studiopreview'}elseif($workspace){'com.digwriter.workspacepreview'}elseif($reports){'com.digwriter.reportsdesk'}elseif($tiers){'com.digwriter.tiersdesk'}elseif($tabs){'com.digwriter.tabsdesk'}else{'com.digwriter.dualtest'}
 $mutex=if($pack){'DigWriter.PackPreview'}elseif($catalog){'DigWriter.CatalogPreview'}elseif($lumi){'DigWriter.LumiPreview'}elseif($avatar){'DigWriter.AvatarPreview'}elseif($studio){'DigWriter.StudioPreview'}elseif($workspace){'DigWriter.WorkspacePreview'}elseif($reports){'DigWriter.ReportsDesk'}elseif($tiers){'DigWriter.TiersDesk'}elseif($tabs){'DigWriter.TabsDesk'}else{'DigWriter.DualTest'}
 $folder=if($pack){'DigWriter-PackPreview'}elseif($catalog){'DigWriter-CatalogPreview'}elseif($lumi){'DigWriter-LumiPreview'}elseif($avatar){'DigWriter-AvatarPreview'}elseif($studio){'DigWriter-StudioPreview'}elseif($workspace){'DigWriter-WorkspacePreview'}elseif($reports){'DigWriter-ReportPreview'}elseif($tiers){'DigWriter-TiersPreview'}elseif($tabs){'DigWriter-TabsPreview'}else{'DigWriter-DualPreview'}
+if($Label.StartsWith('fsdbpreview')){
+  Push-Location $repo
+  try{
+    node tools/workbench/package-desktop-preview.cjs $Label
+    if($LASTEXITCODE){throw 'Preview verification failed'}
+  }finally{Pop-Location}
+  return
+}
 if($config.identifier -ne $identity){throw 'Not a preview binary'}
 $src=Get-Content -Raw -LiteralPath (Join-Path $source 'src-tauri/src/main.rs')
 if(!$src.Contains($mutex) -or !$src.Contains($folder) -or $src.Contains('    migrate_legacy_app_dirs();')){throw 'Preview identity checks failed'}
@@ -48,13 +56,13 @@ if($studio){
 }
 if($avatar){
   $assistant=[IO.File]::ReadAllText((Join-Path $repo 'docs/guide/assistant.md'))
-  $start=$assistant.IndexOf('### Lumi 悬浮精灵')
+  $start=$assistant.IndexOf('### 默认外观与可选 Lumi')
   $end=$assistant.IndexOf('**AI 功能可选。**')
   if($start -lt 0 -or $end -le $start){throw 'Live2D instructions missing'}
   $guide="# DigWriter 悬浮精灵开发预览`n`n解压后启动 dig-writer.exe。使用独立配置，在精灵右键菜单中选择「切换模型」可随时更换外观。`n`n"+$assistant.Substring($start,$end-$start)+$guide
 }
 if($pack){
-  $guide="# DigWriter 个人离线模型包`n`n右键 Lumi → 预载模型库 → 选择缩略图 → 使用此模型。保留 DigWriter-Avatars.dwpack 与程序在同一目录。请勿对外分发本机提供的素材。`n`n"+$guide
+  $guide="# DigWriter 个人离线模型包`n`n右键精灵 → 预载模型库 → 选择缩略图 → 使用此模型。保留 DigWriter-Avatars.dwpack 与程序在同一目录。请勿对外分发本机提供的素材。`n`n"+$guide
 }
 [IO.File]::WriteAllText((Join-Path $dest 'GUIDE.md'),$guide)
 $images=New-Item -ItemType Directory -Path (Join-Path $dest 'images')
