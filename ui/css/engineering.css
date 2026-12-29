@@ -162,3 +162,17 @@ html[data-popout],html[data-popout] body {min-width:0!important;min-height:0!imp
   .dw-out-head{padding-inline:5px;gap:4px}.dw-out-head>button{padding-inline:6px}
   .dw-out-head strong{max-width:7em}.dw-out-head .wb-actions button:not(.wb-all):nth-child(n+3){display:none}
 }
+
+/* The converter is always selected on the host that owns the recording. */
+.lab-modal .fsdb-tool-row{align-items:flex-end;gap:9px}
+.lab-modal .fsdb-tool-row>.lab-field:first-child{flex:0 1 135px}
+.lab-modal .fsdb-tool-row>.lab-field:nth-child(2){flex:4 1 255px}
+.lab-modal .fsdb-tool-row>.lab-field{margin-bottom:0}
+.lab-modal .fsdb-tool-row :is(input,select){height:31px}
+.lab-modal .fsdb-tool-row button{height:31px;margin:0}
+.lab-modal .fsdb-probe-status{margin:10px 1px 7px;padding:9px 11px;border-radius:6px;background:var(--paper-2);border-left:2px solid var(--ink-faint);font:12px/1.6 var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.lab-modal .fsdb-probe-status[data-state=ready]{border-color:var(--accent);color:var(--accent)}
+.lab-modal .fsdb-probe-status[data-state=error]{border-color:var(--danger,#df6c75);color:var(--danger,#df6c75)}
+.lab-modal .fsdb-remember{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-soft);margin-right:auto}
+.lab-modal .fsdb-remember[hidden]{display:none}
+.lab-modal .fsdb-remember input{margin:0;width:14px;height:14px}

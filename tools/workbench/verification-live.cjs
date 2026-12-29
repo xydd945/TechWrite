@@ -20,6 +20,9 @@ async function run({page,ev,pause}){
   await page.waitForFunction(()=>SF.remote.sessionInfo().connected,null,{timeout:20000});
   const id=await ev('SF.remote.currentSessionId()');
   try{
+    if(process.env.DW_VERIFY_FSDB_CHECK==='1'){
+      return await require('./fsdb-live.cjs')({page,ev,pause,folder});
+    }
     if(process.env.DW_VERIFY_MAP==='1'){
       await page.evaluate(async folder=>{
         const sf=SF,read=sf.api.sshReadFile,invoke=sf.api.invoke;

@@ -2794,6 +2794,7 @@ fn main() {
             wave_service::trace_cache,
             wave_service::trace_pick,
             wave_service::trace_open,
+            wave_service::fsdb::trace_fsdb_probe,
             wave_service::trace_catalog,
             wave_service::trace_timeline,
             wave_service::trace_query,

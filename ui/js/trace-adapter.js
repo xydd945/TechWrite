@@ -127,6 +127,89 @@
       }
       return SF.traceNative.open(path,{adapter:attach});
     }
+    // The same path can mean a different program for another account,
+    // port or host key. Never use a project file as an execution preference.
+    function remoteTool(dlg,sessionId){
+      const lookup=()=>sessionId?SF.remote.sessionInfo(sessionId):null;
+      const key=c=>c?.host&&c.user&&c.fingerprint?
+        'trace.fsdb.v1.'+JSON.stringify([c.host,c.port||22,c.user,c.fingerprint]):null;
+      const savedKey=key(lookup());
+      const stored=savedKey?SF.lab.read(savedKey,null):null;
+      const env=field('运行环境',stored?.interactive?'interactive':'login',[
+        ['login','登录 Bash'],['interactive','交互式 Bash']
+      ]);
+      const program=field('远端 fsdb2vcd 路径',typeof stored?.program==='string'?stored.program:'',null,{
+        placeholder:'自动查找，也可输入 /opt/verdi/bin/fsdb2vcd',autocomplete:'off',spellcheck:false
+      });
+      const remember=field('记住这台主机的路径和环境',!!savedKey,null,{type:'checkbox'});
+      const rememberLabel=SF.lab.el('label','fsdb-remember');
+      rememberLabel.append(remember,' 仅在此主机和账号下记住设置');
+      rememberLabel.hidden=!savedKey;
+      const result=note('');result.classList.add('fsdb-probe-status');
+      result.setAttribute('role','status');
+      const check=SF.lab.btn('检测工具','search',()=>detect(true).catch(()=>{}));
+      check.append(SF.lab.el('span','','检测工具'));
+      const reset=SF.lab.btn('恢复自动查找',null,()=>{
+        program.value='';env.value='login';if(savedKey)SF.lab.save(savedKey,null);
+        reset.disabled=true;detect(true).catch(()=>{});
+      });
+      const tools=row(label(env),label(program),check);
+      tools.classList.add('fsdb-tool-row');
+      dlg.body.append(tools,result,row(rememberLabel,reset),
+        note('查找 PATH、Verdi 安装目录及 verdi 所在目录。检测只检查路径和权限。'));
+      const originNames={PATH:'PATH',sibling:'verdi 同目录',Verdi:'Verdi 安装目录',manual:'指定路径'};
+      let serial=0,pending=null,verified=null,busy=false;
+      const settings=()=>({program:program.value.trim()||null,interactive:env.value==='interactive'});
+      function connected(){
+        const c=lookup();
+        if(!c?.connected||c.sessionId!==sessionId||savedKey!==key(c))throw Error('该远程会话已断开或主机身份已变化，请重新选择文件。');
+      }
+      function status(text,color){
+        result.textContent=text;result.dataset.state=color;result.dataset.error=String(color==='error');
+      }
+      function invalidate(){
+        ++serial;pending=verified=null;check.disabled=false;
+        reset.disabled=!program.value&&env.value==='login'&&!stored;
+        const alert=dlg.dialog.querySelector('[role=alert]');if(alert)alert.hidden=true;
+        status('点击「检测工具」核对远端路径。','pending');
+      }
+      async function detect(force=false){
+        try{connected()}catch(e){status(SF.lab.reason(e),'error');throw e}
+        const input=settings(),signature=JSON.stringify(input);
+        if(!force&&verified?.signature===signature)return verified;
+        if(pending?.signature===signature)return pending.promise;
+        const request=++serial;verified=null;
+        status('正在当前 SSH 主机查找 fsdb2vcd…','pending');
+        check.disabled=true;
+        const promise=Promise.resolve().then(async()=>{
+          if(input.program&&(!input.program.startsWith('/')||!input.program.endsWith('/fsdb2vcd')||/[\x00-\x1f\x7f]/.test(input.program)))
+            throw Error('请填写以 / 开头的远端 fsdb2vcd 绝对路径，不要包含命令行参数。');
+          const response=await SF.api.invoke('trace_fsdb_probe',{sessionId,...input});
+          if(request!==serial||!dlg.dialog.open)throw Error('检测已取消');
+          connected();
+          if(!response?.program||!Object.hasOwn(originNames,response.origin))throw Error('没有收到有效的工具路径');
+          status('已找到 · '+originNames[response.origin]+'  '+response.program,'ready');
+          return verified={...response,signature,input};
+        }).catch(e=>{
+          if(request===serial&&dlg.dialog.open)status(SF.lab.reason(e),'error');
+          throw e;
+        }).finally(()=>{if(request===serial){check.disabled=busy;pending=null}});
+        pending={promise,signature};
+        return promise;
+      }
+      function lock(on){
+        busy=on;env.disabled=program.disabled=remember.disabled=on;
+        check.disabled=on||!!pending;reset.disabled=on||(!program.value&&env.value==='login'&&!stored);
+      }
+      program.addEventListener('input',invalidate);
+      env.addEventListener('change',()=>{invalidate();detect(true).catch(()=>{})});
+      dlg.dialog.addEventListener('close',()=>{++serial},{once:true});
+      lock(false);
+      return {
+        detect,connected,lock,
+        keep(entry){if(savedKey)SF.lab.save(savedKey,remember.checked?entry.input:null)}
+      };
+    }
     // Conversion is an explicit operation. Never upload local files or pass
     // remote paths to a local tool without a user-selected reader.
     function convert(source,remote=null,ticket=null,tick=null){
@@ -136,15 +219,29 @@
       const end=field('结束时间','',null,{placeholder:'例如 250ns'});
       const program=field('授权的 fsdb2vcd 程序','',null,{placeholder:'本机可执行文件的完整路径'});
       const origin=project();
+      let tool;
       const dlg=modal('读取 FSDB · '+SF.basename(source),{wide:true,apply:'提取并打开',text:
         (remote?'远端 '+remote.label+' · 在原主机调用 fsdb2vcd。只传回提取的 VCD。':'本地 · 请选择已安装并信任的厂商工具。')+
-        '留空会转换全部信号和时间。转换使用临时磁盘空间，关闭波形后清理。',submit:async()=>{
+        '不填时间和层级时转换全部数据。关闭波形后清理临时文件。',submit:async()=>{
           if(project()!==origin)throw Error('工程已切换，请重新选择文件');
           if(remote&&!SF.remote.sessionInfo(sessionId).connected)throw Error('远程会话已断开');
           if(!SF.traceNative.settings().disk)throw Error('仅内存模式请使用外部读取器');
           if(!remote&&!program.value.trim())throw Error('请选择本机 fsdb2vcd 程序');
-          const fsdb={sessionId,program:sessionId?null:program.value.trim(),begin:begin.value.trim(),end:end.value.trim(),scope:scope.value.trim()};
-          const record=await SF.traceNative.open(ticket?null:source,{ticket,fsdb,name:SF.basename(source)});
+          const fsdb={sessionId,program:remote?null:program.value.trim(),begin:begin.value.trim(),end:end.value.trim(),scope:scope.value.trim()};
+          let record;
+          tool?.lock(true);
+          try{
+            let entry;
+            if(tool){
+              try{entry=await tool.detect()}
+              catch(e){if(dlg.body.querySelector('.fsdb-probe-status')?.dataset.state==='error')return false;throw e}
+              if(project()!==origin)throw Error('工程已切换，请重新选择文件');
+              tool.connected();
+              fsdb.program=entry.program;fsdb.interactive=entry.input.interactive;
+            }
+            record=await SF.traceNative.open(ticket?null:source,{ticket,fsdb,name:SF.basename(source)});
+            if(entry&&record)tool.keep(entry);
+          }finally{tool?.lock(false)}
           if(tick!=null&&record){
             await SF.traceNative.waitComplete(record);
             if(SF.traceNative.active()!==record)return;
@@ -158,11 +255,12 @@
           if(typeof file==='string')program.value=file;
         }));
         dlg.body.append(row(label(program),browse));
-      }
+      }else tool=remoteTool(dlg,sessionId);
       dlg.body.append(note(source),row(label(begin),label(end)),label(scope),
         note('只读提取。需要相应授权。远端临时分区保留至少 2 GiB，本机受波形缓存设置约束。'));
       if(!remote&&!ticket)dlg.body.append(SF.lab.btn('改用 digwriter.trace/1 外部读取器…',null,()=>{dlg.close();choose(source)}));
       dlg.show(remote?begin:program);
+      if(tool)tool.detect().catch(()=>{});
     }
     function choose(source=''){
       const mode=field('连接方式','launch',[['launch','启动本地程序'],['attach','连接本机端口']]);

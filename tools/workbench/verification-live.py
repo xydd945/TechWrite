@@ -44,11 +44,13 @@ def main():
     parser.add_argument('--user',required=True)
     parser.add_argument('--port',type=int,default=22)
     parser.add_argument('--fsdb',action='store_true')
+    parser.add_argument('--fsdb-check',action='store_true',help='Test a tiny FSDB through the file tree, without running a build')
     parser.add_argument('--tree',action='store_true')
     parser.add_argument('--overview',action='store_true',help='Only open a generated file over SFTP and verify line ranges')
     args=parser.parse_args()
-    profile=r'(?:avatarpack350|overview)[a-z0-9-]+' if args.overview else r'reports[a-z0-9-]+'
-    if not re.fullmatch(profile,args.label) or args.overview and (args.tree or args.fsdb):
+    isolated=args.overview or args.fsdb_check
+    profile=r'(?:avatarpack350|overview|fsdbpreview)[a-z0-9-]+' if isolated else r'reports[a-z0-9-]+'
+    if not re.fullmatch(profile,args.label) or isolated and (args.tree or args.fsdb) or args.overview and args.fsdb_check:
         raise ValueError('Expected an isolated preview for this test')
     if shutil.disk_usage(ROOT).free<28*1024**3:
         raise RuntimeError('Insufficient disk reserve')
@@ -72,6 +74,7 @@ def main():
         try:
             with client.open_sftp() as ftp:
                 files=('capture.sv',) if args.overview else ('Makefile','rtl.f','capture_gate.sv','capture.sv','tb.sv','tiny.vcd')
+                if args.fsdb_check: files=('tiny.vcd',)
                 for filename in files:
                     contents=VCD if filename=='tiny.vcd' else (ROOT/'tools'/'workbench'/'vcs'/filename).read_bytes().replace(b'\r\n',b'\n')
                     if filename=='Makefile':
@@ -92,8 +95,15 @@ def main():
                 with client.open_sftp() as ftp:
                     with ftp.open(folder+'/capture.sv','wb') as target:
                         target.write(contents.replace(b'WIDTH = 16',b'WIDTH = 24')+b'// local test marker\n')
+            if args.fsdb_check:
+                # A small, known four-state recording. Leave both the user's
+                # workspace and login configuration untouched.
+                convert=('set -e; umask 077; cd '+shlex.quote(folder)+
+                         '; ulimit -f 65536; vcd2fsdb tiny.vcd -o tiny.fsdb >convert.log 2>&1; '
+                         'test -s tiny.fsdb; mkdir private; : >private/fsdb2vcd; chmod 600 private/fsdb2vcd')
+                run('exec bash -lc '+shlex.quote(convert))
             payload=json.dumps(dict(host=args.host,port=args.port,user=args.user,password=password,folder=folder,keys=keys))
-            env=dict(os.environ,DW_DUAL_CHECK='verification-live',DW_VERIFY_MAP='1' if args.overview else '0',DW_VERIFY_TREE='1' if args.tree else '0',DW_VERIFY_FSDB='1' if args.fsdb else '0')
+            env=dict(os.environ,DW_DUAL_CHECK='verification-live',DW_VERIFY_FSDB_CHECK='1' if args.fsdb_check else '0',DW_VERIFY_MAP='1' if args.overview else '0',DW_VERIFY_TREE='1' if args.tree else '0',DW_VERIFY_FSDB='1' if args.fsdb else '0')
             subprocess.run([shutil.which('pwsh') or 'powershell','-NoProfile','-File','tools/workbench/dual-desktop.ps1',args.label],
                            cwd=ROOT,input=payload.encode(),env=env,check=True)
         finally:
