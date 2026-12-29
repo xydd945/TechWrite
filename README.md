@@ -9,7 +9,7 @@
 <p align="center">
   <a href="#安装和启动">安装</a>　·　
   <a href="#跟着-atlas-做一次评审">动手试用</a>　·　
-  <a href="docs/engineering/unified-studio.md">统一工作台预览</a>　·　
+  <a href="docs/engineering/unified-studio.md">统一工作台</a>　·　
   <a href="docs/guide/dual-workbench.md">3.3.0 工作台</a>　·　
   <a href="docs/guide/README.md">图文手册</a>　·　
   <a href="docs/guide/shortcuts.md">快捷键</a>　·　
@@ -24,10 +24,8 @@
 DigWriter 面向 FPGA、数字电路和嵌入式团队。可以先在 PDF 定位网络名，沿实例走到信号定义，在寄存器表里核对偏移，再把仿真波形和命令结果写进评审记录。文档和源码仍放在你的项目文件夹里，可以用 Git 审阅和交付。常用阅读、编辑、图谱、离线识别与 HDL 分析均在本机运行。SSH 和模型服务按需连接。
 
 <!-- digwriter-version -->
-当前版本 **v3.3.0**。 从工作台下拉框进入 HDL IDE，并排查看源码、波形和验证结果。本地与远端流程沿用工程的 Makefile。支持回归矩阵、相同 Seed 重跑、FSDB 分段提取和内嵌 HTML 报告。 TechWrite 是仓库名，应用沿用 DigWriter 产品身份。 [发布页](https://github.com/xydd945/TechWrite/releases/tag/v3.3.0) · [变更记录](CHANGELOG.md)
+当前版本 **v3.4.0**。 在「预设」中选择 18 套布局，或从「面板」单独打开流程、设计结构、对象、原理图、波形和 Log。SSH 工程接入文件树，AI 助手可在应用内或独立窗口中使用。 TechWrite 是仓库名，应用沿用 DigWriter 产品身份。 [发布页](https://github.com/xydd945/TechWrite/releases/tag/v3.4.0) · [变更记录](CHANGELOG.md)
 <!-- /digwriter-version -->
-
-> **开发预览**　[统一工作台的 18 套预设与仿真验证工作流](docs/engineering/unified-studio.md) 已在当前代码中接入。下方安装包和原使用手册仍按已发布版本说明。预览版使用独立配置，不替换安装版。
 
 ## 安装和启动
 
@@ -60,7 +58,7 @@ DigWriter 面向 FPGA、数字电路和嵌入式团队。可以先在 PDF 定位
 
 ## 按任务组织工作台
 
-**工作台切换**　进入 [HDL IDE](docs/guide/hdl.md) 可以并排调试源码、波形和验证结果。内容工作台把文档、波形和工具放在同一条标签栏中，按类别合并。需要对照多个工具时，从顶部下拉框切到多面板工作台，再拖动面板标签分组、浮动或送到其他显示器。三种模式共享工作内容，各自保留布局。详见[上手示例](docs/guide/dual-workbench.md)和[验证记录](docs/engineering/dual-workbench.md)。
+**安排工作区**　用[预设](docs/engineering/unified-studio.md)在写作、阅读、验证和联调之间切换，或从「面板」单独选择工具。按工程记住每套布局，文件、任务和终端会话保持打开。
 
 |常用分组|面板|典型用途|
 |---|---|---|
@@ -126,7 +124,7 @@ DigWriter 面向 FPGA、数字电路和嵌入式团队。可以先在 PDF 定位
 
 ## HDL IDE
 
-在顶部工作台下拉框选择 **HDL IDE**，从内置模板、本地 Makefile 或远端 SSH 主机加载验证流程。运行记录支持比较参数和产物，回归脚本可输出 DW_CASE 数据用于矩阵分析和相同 Seed 重跑。已安装授权转换器的环境可以按时间和层级提取 FSDB。[操作指南](docs/guide/hdl.md)
+选择 **预设 → HDL IDE**，从内置模板、本地 Makefile 或远端 SSH 主机加载验证流程。运行记录支持比较参数和产物，回归脚本可输出 DW_CASE 数据用于矩阵分析和相同 Seed 重跑。已安装授权转换器的环境可以按时间和层级提取 FSDB。[操作指南](docs/guide/hdl.md)
 
 ![Windows 客户端中的回归矩阵，使用 Atlas 测试配方生成的样例记录](docs/images/guide/verification-matrix.png)
 

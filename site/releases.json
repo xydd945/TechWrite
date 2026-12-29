@@ -3,12 +3,12 @@
   "meta": {
     "product": "DigWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
-    "generatedAt": "2026-12-28",
-    "latest": "3.3.0",
+    "generatedAt": "2026-12-29",
+    "latest": "3.4.0",
     "dataSources": [
       {
-        "name": "docs/reports/2026-12-28-3.3.0-发布说明.md",
-        "use": "v3.3.0 版本发布：从工作台下拉框进入 HDL IDE，并排查看源码、波形和验证结果。本地与远端流程沿用工程的 Makefile。支持回归矩阵、相同 Seed 重跑、FSDB 分段提取和内嵌 HTML 报告。"
+        "name": "docs/reports/2026-12-29-3.4.0-发布说明.md",
+        "use": "v3.4.0 版本发布：在「预设」中选择 18 套布局，或从「面板」单独打开流程、设计结构、对象、原理图、波形和 Log。SSH 工程接入文件树，AI 助手可在应用内或独立窗口中使用。"
       }
     ],
     "conventions": {
@@ -20,6 +20,108 @@
     }
   },
   "releases": [
+    {
+      "version": "3.4.0",
+      "date": "2026-12-29",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已构建",
+      "gitTag": "v3.4.0",
+      "summary": "在「预设」中选择 18 套布局，或从「面板」单独打开流程、设计结构、对象、原理图、波形和 Log。SSH 工程接入文件树，AI 助手可在应用内或独立窗口中使用。",
+      "highlights": [
+        "统一停靠工作台取代多种工作台模式。预设支持悬停预览、收藏、按工程记忆、撤销、导入和导出，切换时保留已打开文件和运行任务。",
+        "HDL 验证沿用 Makefile 配方。Log 提供跨任务输出和单任务筛选，回归矩阵可独立打开。实例定位分别遵循设计结构、对象和源码的锁定状态。",
+        "全局文件树可挂载 Linux 工程，连接和多个 Shell 由终端管理。目录跟随默认关闭。远端 Make 可选择保留后台任务并在重连后恢复输出。",
+        "新增本地绘制的工程精灵。支持选区快速提问、拖放引用、发送前预览和桌面常驻，透明区域允许操作下层内容。",
+        "离线手册新增统一工作台指南、操作截图和压力测试记录，附 Atlas 示例工程。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（三卡片向导）",
+          "fileName": "DigWriter_3.4.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "3454e3c516517494e4c44cad708591588d69d4a70df60d1ee21fe23b650fb49d",
+          "sizeBytes": 118644224,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/DigWriter_3.4.0_x64-setup.exe",
+          "note": "Rust/WebView2 向导内嵌 Inno Setup 7 引擎，包含离线手册和许可证。程序版本 3.4.0。",
+          "giteeNote": "待发布回填"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "DigWriter_3.4.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "0889b5be8a241438f5e3a8083ee9862a671188f321f7d236e7a666be8ad27e20",
+          "sizeBytes": 111355092,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/DigWriter_3.4.0_x64-portable.zip",
+          "note": "内含桌面程序、图标、离线图文手册、Atlas 工程、许可及三个运行资源目录。已逐项校验压缩包内容。需要随附 X Server 时请使用安装版。",
+          "giteeNote": "待发布回填"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v3.4.0.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "41f85565e2de92017b257c7c72be4b4cfad15ce4e4b4a6087e06d1462617e8c8",
+          "sizeBytes": 315,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/SHA256SUMS-v3.4.0.txt",
+          "note": "3 行（安装版 / 便携版 / 独立可执行文件），格式 `sha256  name  size`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF），逐项与发布说明 §5 一致。",
+          "giteeNote": "待发布回填"
+        }
+      ],
+      "assetNote": "本地安装版、便携包和校验清单已生成。独立主程序 dig-writer.exe 随便携包分发。发布校验完成后提供下载链接。",
+      "published": null,
+      "verification": [
+        {
+          "label": "发布与校验",
+          "value": "使用同一批本机构建的文件生成校验清单。"
+        },
+        {
+          "label": "前端检查与回归",
+          "value": "129 个 Node 回归脚本、核心 JS 语法检查和安装向导默认 Rust 测试均通过。"
+        },
+        {
+          "label": "站点数据",
+          "value": "`node site/check-data.js` 全部检查通过（内嵌快照一致、离线检查、产物文件名 / 体积 / SHA256 与实测一致）"
+        },
+        {
+          "label": "构建与打包",
+          "value": "Tauri Release 主程序 dig-writer.exe（105,438,208 B）。Rust/WebView2 向导内嵌 Inno Setup 7（lzma2）安装引擎（118,644,224 B）。便携包包含图文手册，逐文件验证完成（111,355,092 B）。"
+        },
+        {
+          "label": "真机验证",
+          "value": "Windows 10、WebView2 159 隔离构建验证 18 套预设、未保存源码和锁定测量区间、两份波形与独立窗口。实际 Make 测试检查 192 个回归用例、并行任务、排队取消与配方变更。1 GiB 合成 VCD 一次完整索引用时 3.765 秒，操作系统文件缓存未清空。终端目录跟随通过两个模拟连接与三个终端组件核验。"
+        }
+      ],
+      "knownIssues": [
+        "复杂工程切换布局仍可能出现长任务。1 GiB VCD、128 页 PDF 与 Make 同时运行的隔离测试中，最长主线程任务为 241 ms。",
+        "商业仿真器、FSDB 读取器及许可证需自行配置。本轮未复验真实 FSDB 和多块物理显示器。目录跟随要求 Shell 发出 OSC 7 目录通知。",
+        "Windows x64 包未附可信发布者签名。请先按 SHA-256 校验下载文件。"
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-29-3.4.0-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "3.3.0",
       "date": "2026-12-28",

@@ -68,6 +68,16 @@ try{
   assert.ok(listing()[0].assets.every(a=>a.url&&a.giteeUrl));
   assert.ok(read(doc).includes('保留之前的发行版'));
   assert.equal(read(doc),read('dist/RELEASE_NOTES_v'+version+'.md'));
+  const limited=structuredClone(data);
+  limited.gitee.checksumsOnly=true;
+  limited.gitee.attachments=limited.gitee.attachments.filter(a=>a.name===assets.checksums.fileName);
+  assert.throws(()=>publish(limited));
+  limited.gitee.verified={records:{[assets.checksums.fileName]:assets.checksums.sha256}};
+  publish(limited);check();
+  assert.equal(listing()[0].assets.filter(a=>a.giteeUrl).length,1);
+  assert.ok(listing()[0].assets.every(a=>a.url&&(!a.giteeUrl||a.kind==='checksums')));
+  assert(read(doc).includes('仅提供校验清单')&&read(doc).includes('releases/download/v'+version+'/'));
+  assert(!read(doc).includes('两端均已发布'));
   const {split}=require('./split-installer.cjs');
   const dir=path.join(work,'parts');
   const installer=path.join(work,assets.installer.fileName);

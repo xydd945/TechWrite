@@ -208,15 +208,15 @@ if (data) {
 
     /* The tag records measured build outputs. Only enable public links
        after the publication step validates both sets of remote assets. */
-    const HOSTED = true;
-    const CURRENT = '3.3.0';
+    const HOSTED = false;
+    const CURRENT = '3.4.0';
     const CURRENT_TAG = 'v' + CURRENT;
     const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
     const GITEE_ASSET = 'https://gitee.com/wymvelyaten/tech-writer/releases/download/' + CURRENT_TAG + '/';
-                                                            const EXPECTED_ASSETS = [
-      { kind: 'installer', fileName: 'DigWriter_3.3.0_x64-setup.exe', sizeBytes: 118009344, sha256: '443877345ff6040922711e754e6466b2329e5f3983593da2574087fc3b41e8b9', uploaded: HOSTED },
-      { kind: 'portable', fileName: 'DigWriter_3.3.0_x64-portable.zip', sizeBytes: 110172503, sha256: '20c99d58c05f2501e4974d8344fb781fa1d612956b388891136e4f1844d591d6', uploaded: HOSTED },
-      { kind: 'checksums', fileName: 'SHA256SUMS-v3.3.0.txt', sizeBytes: 315, sha256: '17fbef0639bd6e40b334da4d61063efc81eaa6a24750b0749fb4ac856a0f4bb5', uploaded: HOSTED }
+                                                                    const EXPECTED_ASSETS = [
+      { kind: 'installer', fileName: 'DigWriter_3.4.0_x64-setup.exe', sizeBytes: 118644224, sha256: '3454e3c516517494e4c44cad708591588d69d4a70df60d1ee21fe23b650fb49d', uploaded: HOSTED },
+      { kind: 'portable', fileName: 'DigWriter_3.4.0_x64-portable.zip', sizeBytes: 111355092, sha256: '0889b5be8a241438f5e3a8083ee9862a671188f321f7d236e7a666be8ad27e20', uploaded: HOSTED },
+      { kind: 'checksums', fileName: 'SHA256SUMS-v3.4.0.txt', sizeBytes: 315, sha256: '41f85565e2de92017b257c7c72be4b4cfad15ce4e4b4a6087e06d1462617e8c8', uploaded: HOSTED }
     ];
 
     if (latest !== String(releases[0].version)) {
@@ -237,7 +237,7 @@ if (data) {
       fail('v' + CURRENT + ' 构建状态与发布说明不一致', current.status + ' / ' + current.statusLabel);
     } else if (current.gitTag !== CURRENT_TAG) {
       fail('v' + CURRENT + ' 已发布却未登记正确的 gitTag', String(current.gitTag));
-    } else if (String(current.date) !== '2026-12-28') {
+    } else if (String(current.date) !== '2026-12-29') {
       fail('v' + CURRENT + ' 发布日期与发布说明不一致', String(current.date));
     } else if (!Array.isArray(current.assets) || current.assets.length !== EXPECTED_ASSETS.length) {
       fail('v' + CURRENT + ' 产物条数异常', String(current.assets && current.assets.length));
@@ -261,7 +261,10 @@ if (data) {
           if (String(asset.url) !== GH_ASSET + expected.fileName) {
             fail('v' + CURRENT + ' GitHub 直链不是该 tag 下的正式资产地址', expected.fileName + ' → ' + String(asset.url));
           }
-          if (asset.giteeIncomplete) {
+          if (current.published?.giteeChecksumsOnly === true && expected.kind !== 'checksums') {
+            if (asset.giteeUrl !== null || asset.giteeParts || asset.giteeIncomplete || !asset.giteeNote?.includes('未托管'))
+              fail('未托管的包不能展示镜像下载链接', expected.fileName);
+          } else if (asset.giteeIncomplete) {
             const part=asset.giteeIncomplete.first;
             if(asset.kind!=='portable'||asset.giteeIncomplete.reason!=='quota'||asset.giteeUrl!==null||asset.giteeParts||
                part?.name!==expected.fileName+'.001'||!Number.isSafeInteger(part.size)||part.size<=0||
