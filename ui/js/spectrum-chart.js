@@ -1,5 +1,4 @@
-/* An exact bin is read only when a marker is placed. During drag and
-   wheel input the existing paths remain visible until a newer frame wins. */
+/* Keep the frequency axis responsive while the host refines exact extrema. */
 (function(SF){
   'use strict';
   const {el}=SF.lab;
@@ -28,41 +27,106 @@
     return [1,2,2.5,5,10].find(k=>k*base>=size)*base;
   }
   const colors=['#24b69a','#df8c33','#7988ec','#d16c9e','#46a0db','#b3964d'];
-  function chart(wrap,state,{inspect,changed,report}){
+  function chart(wrap,state,{inspect,report}){
     const surface=el('canvas','freq-canvas'),indicator=el('div','freq-pointer');
     const select=el('div','freq-select'),hint=el('div','freq-hint');
     surface.tabIndex=0;surface.setAttribute('aria-label','频谱。滚轮缩放，拖动区域放大，Shift 拖动平移。单击添加游标，双击全览。');
     indicator.hidden=hint.hidden=select.hidden=true;wrap.append(surface,indicator,hint,select);
-    let revision=0,loading=false,scheduled=0,alive=true,pointer,anchor=null,rendered,click=0;
+    let scheduled=0,alive=true,pointer,anchor=null,rendered,click=0,settle=0;
+    const tiles=new Map();
+    let panning=false,strip=null,heldMaximum=0;
     const current=()=>state.lines.find(r=>r.id===state.active)||state.lines.at(-1);
     const visible=()=>state.lines.filter(s=>!s.hidden);
     const windowOf=()=>state.zoom?constrain(state.lines,...state.zoom):extent(state.lines);
-    function limits(){return {width:wrap.clientWidth,height:wrap.clientHeight};}
     function schedule(){
-      ++revision;
-      if(!scheduled&&!loading)scheduled=requestAnimationFrame(paint);
+      if(!alive)return;
+      const view=surface.ownerDocument.defaultView;
+      if(!view||scheduled?.view===view)return;
+      if(scheduled)scheduled.view.cancelAnimationFrame(scheduled.id);
+      scheduled={view,id:view.requestAnimationFrame(paint)};
     }
-    async function paint(){
+    function lower(points,key){
+      let lo=0,hi=points.length/2;
+      while(lo<hi){const mid=(lo+hi)>>1;if(points[mid*2]<key)lo=mid+1;else hi=mid;}
+      return 2*lo;
+    }
+    // Keep one whole-record overview, the latest overscanned range and
+    // one final exact frame per trace. At most one IPC per trace in flight.
+    function fetchTile(s,slot,lo,hi,pixels,kind){
+      const key=[lo,hi,pixels].join(':');
+      if(slot.pending||slot.failed===key)return;
+      slot.pending=true;
+      SF.spectralEngine.query(s.id,lo,hi,pixels).then(points=>{
+        if(!alive||tiles.get(s)!==slot)return;
+        slot.failed=null;
+        const tile={lo,hi,pixels,points,density:pixels/(hi-lo)};
+        slot[kind]=tile;
+        if(!lo&&hi===s.bins)slot.overview=tile;
+      },e=>{
+        if(alive&&tiles.get(s)===slot){slot.failed=key;report(e);}
+      }).finally(()=>{
+        slot.pending=false;
+        if(alive&&tiles.get(s)===slot)schedule();
+      });
+    }
+    function pointsFor(s,a,b,width){
+      const range=SF.sampleData.visible(s.info,s.bins,a,b);
+      if(!range)return [];
+      let slot=tiles.get(s);
+      if(!slot)tiles.set(s,slot={});
+      const [lo,hi]=range,size=hi-lo;
+      const pixels=Math.min(65536,size,width);
+      // During interaction, project an already loaded envelope into the
+      // current frequency coordinates. Never label a previous window as new.
+      const exact=[slot.exact,slot.pad,slot.overview].find(t=>
+        t&&t.lo===lo&&t.hi===hi&&(t.pixels===pixels||t.pixels===size));
+      if(exact){slot.display=exact;return exact.points;}
+      let best;
+      for(const tile of [slot.pad,slot.exact,slot.overview]){
+        if(tile&&tile.lo<=lo&&tile.hi>=hi&&(!best||tile.density>best.density))best=tile;
+      }
+      if(!settle){
+        fetchTile(s,slot,lo,hi,pixels,'exact');
+      }else if(!best||best.density+1e-10<pixels/size){
+        const extra=Math.min(Math.ceil(size*.50),Math.floor(size*(65536/pixels-1)/2));
+        const start=Math.max(0,lo-extra),end=Math.min(s.bins,hi+extra);
+        const density=Math.min(65536,end-start,Math.ceil(pixels*(end-start)/size));
+        fetchTile(s,slot,start,end,density,'pad');
+      }
+      slot.display=best;
+      if(!best)return null;
+      const p=best.points;
+      return p.subarray(Math.max(0,lower(p,lo)-2),lower(p,hi)+2);
+    }
+    function paint(){
       scheduled=0;
-      const {width,height}=limits();if(!width||!height||!alive)return;
+      if(!alive)return;
+      const traces=visible();
+      for(const s of tiles.keys())if(!traces.includes(s))tiles.delete(s);
+      const width=wrap.clientWidth,height=wrap.clientHeight;
+      if(!width||!height||!state.lines.length)return;
       const view=surface.ownerDocument.defaultView,ratio=view.devicePixelRatio||1;
       const left=width>440?56:42,right=17,top=30,bottom=30;
       const w=Math.max(1,width-left-right),h=Math.max(1,height-bottom-top);
-      const [a,b]=windowOf(),typ=state.units,plan=revision;
-      const traces=visible();
-      loading=true;
+      const [a,b]=windowOf(),typ=state.units;
       try{
-        const data=await Promise.all(traces.map(async s=>{
-          const range=SF.sampleData.visible(s.info,s.bins,a,b);
-          if(!range)return {s,points:[]};
-          return {s,points:await SF.spectralEngine.query(s.id,range[0],range[1],Math.min(65536,Math.ceil(w*ratio)))};
-        }));
-        if(plan!==revision||!alive)return;
-        const get=key=>view.getComputedStyle(surface).getPropertyValue(key).trim();
-        surface.width=Math.max(1,Math.round(width*ratio));surface.height=Math.max(1,Math.round(height*ratio));
-        const ctx=surface.getContext('2d');ctx.scale(ratio,ratio);
+        const data=traces.map(s=>({s,points:pointsFor(s,a,b,Math.ceil(w*ratio))}));
+        if(data.some(d=>d.points===null))return;
+        const style=view.getComputedStyle(surface);
+        const get=key=>style.getPropertyValue(key).trim();
+        const pw=Math.max(1,Math.round(width*ratio)),ph=Math.max(1,Math.round(height*ratio));
+        if(surface.width!==pw)surface.width=pw;
+        if(surface.height!==ph)surface.height=ph;
+        const ctx=surface.getContext('2d');
+        ctx.setTransform(ratio,0,0,ratio,0,0);
+        ctx.clearRect(0,0,width,height);
+        const grid=get('--line-soft');
         let maximum=0;
         for(const entry of data)for(let i=1;i<entry.points.length;i+=2)maximum=Math.max(maximum,entry.points[i]);
+        // Keep the vertical reference steady when a dominant tone leaves
+        // and re-enters the plot. A larger peak may always expand the scale.
+        if(panning)maximum=Math.max(heldMaximum,maximum);
+        heldMaximum=maximum;
         const logarithmic=typ==='db';
         const cap=logarithmic?Math.ceil(db(maximum||1)/10)*10+5:(maximum||1)*1.07;
         const floor=logarithmic?cap-state.span:0;
@@ -76,7 +140,7 @@
         for(let i=0;i<=ticks;i++){
           const v=cap-i*(cap-floor)/ticks,y=Math.round(Y(v))+.5;
           ctx.fillText(logarithmic?v.toFixed(0):format(v,3),left-9,y);
-          ctx.strokeStyle=get('--line-soft');ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(left+w,y);ctx.stroke();
+          ctx.strokeStyle=grid;ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(left+w,y);ctx.stroke();
         }
         ctx.textAlign='left';ctx.fillText(logarithmic?'dB re 1':'幅值',8,12);
         const fstep=steps(b-a,Math.max(1,Math.floor(w/103)));
@@ -84,28 +148,83 @@
         for(let i=0;i<100;i++){
           const f=(Math.ceil(a/fstep)+i)*fstep;if(f>b)break;
           const x=Math.round(X(f))+.5;
-          ctx.strokeStyle=get('--line-soft');ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,h+top);ctx.stroke();
+          ctx.strokeStyle=grid;ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,h+top);ctx.stroke();
           ctx.fillText(hz(f,5),Math.max(36,Math.min(width-36,x)),height-13);
         }
         ctx.save();ctx.beginPath();ctx.rect(left,top,w,h);ctx.clip();
-        for(const {s,points} of data){
-          const opacity=s===current()?1:.67;
+        const focused=current(),occupied=[];
+        function drawLine(ctx,s,points,leftShift=0){
+          const main=s===focused;
+          ctx.strokeStyle=s.color;ctx.globalAlpha=main?1:.67;
+          ctx.lineWidth=main?1.35:1.05;ctx.lineJoin='round';
+          const baseline=top+h;
+          // Very long, self-adjacent gradient edges cause pathological
+          // tessellation in WebView2. Split only the area, at whole device
+          // pixels, interpolating the exact intersection. The outline stays
+          // a single path, with all first/min/max/last points and joins.
+          let area=null,start=0,px=0,py=0,count=0;
+          if(main&&points.length>=4){
+            const fill=ctx.createLinearGradient(0,top,0,baseline);
+            fill.addColorStop(0,s.color+'45');fill.addColorStop(1,s.color+'03');ctx.fillStyle=fill;
+            area=new Path2D();
+          }
+          function seal(x){
+            area.lineTo(x,baseline);area.lineTo(start,baseline);area.closePath();ctx.fill(area);
+          }
           ctx.beginPath();
           for(let i=0;i<points.length;i+=2){
-            const x=X(bin(s,points[i])),y=Y(value(points[i+1]));
+            const x=X(bin(s,points[i]))-leftShift,y=Y(value(points[i+1]));
             if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);
+            if(!area)continue;
+            if(!i){area.moveTo(x,y);start=x;}
+            else{
+              if(count>=64&&x>px){
+                const edge=Math.ceil(px*ratio)/ratio;
+                if(edge<=x){
+                  const yEdge=py+(y-py)*(edge-px)/(x-px);
+                  area.lineTo(edge,yEdge);seal(edge);
+                  area=new Path2D();area.moveTo(edge,yEdge);
+                  start=edge;count=0;
+                }
+              }
+              area.lineTo(x,y);
+            }
+            px=x;py=y;count++;
           }
-          ctx.strokeStyle=s.color;ctx.globalAlpha=opacity;
-          ctx.lineWidth=s===current()?1.35:1.05;ctx.lineJoin='round';ctx.stroke();
-          if(points.length>=4&&s===current()){
-            ctx.lineTo(X(bin(s,points.at(-2))),top+h);ctx.lineTo(X(bin(s,points[0])),top+h);ctx.closePath();
-            const fill=ctx.createLinearGradient(0,top,0,h+top);
-            fill.addColorStop(0,s.color+'45');fill.addColorStop(1,s.color+'03');ctx.fillStyle=fill;ctx.fill();
-          }
+          ctx.stroke();
+          if(area)seal(px);
           ctx.globalAlpha=1;
         }
+        for(const {s,points} of data){
+          if(!points.length)continue;
+          const tile=tiles.get(s)?.display;
+          // Panning is a translation. Rasterize the overscan once at the
+          // display's native DPR. The ruler, cursors and labels remain live
+          // vectors. Zoom, scale changes and the final frame use raw points.
+          if(!panning||s!==focused||points.length<768||!tile){
+            drawLine(ctx,s,points);continue;
+          }
+          const p=tile.points,start=X(bin(s,p[0]))*ratio;
+          const size=Math.ceil(X(bin(s,p.at(-2)))*ratio-start)+6;
+          if(size>8192||size*ph>4*1024*1024){
+            drawLine(ctx,s,points);continue;
+          }
+          const key=[width,height,ratio,cap,floor,typ,s.color,(b-a).toPrecision(10)].join(':');
+          if(!strip||strip.tile!==tile||strip.key!==key){
+            const layer=surface.ownerDocument.createElement('canvas');
+            layer.width=size;layer.height=ph;
+            const context=layer.getContext('2d');
+            if(!context){drawLine(ctx,s,points);continue;}
+            const origin=Math.floor(start)-2;
+            context.setTransform(ratio,0,0,ratio,0,0);
+            drawLine(context,s,p,origin/ratio);
+            strip={tile,key,layer,offset:origin-start};
+          }
+          ctx.save();ctx.setTransform(1,0,0,1,0,0);
+          ctx.drawImage(strip.layer,Math.round(start+strip.offset),0);
+          ctx.restore();
+        }
         ctx.restore();
-        const focused=current(),occupied=[];
         function mark(f,label,color,style){
           const x=X(f);if(x<left||x>left+w)return;
           ctx.save();ctx.strokeStyle=color;ctx.lineWidth=style===0?1.35:1;
@@ -124,8 +243,7 @@
         }
         rendered={a,b,X,left,w,width,height,focused,points:data.find(d=>d.s===focused)?.points||[]};
         if(pointer!=null)move(pointer);
-      }catch(e){if(alive&&plan===revision)report(e);}
-      finally{loading=false;if(plan!==revision&&alive)schedule();}
+      }catch(e){if(alive)report(e);}
     }
     function locate(x,model=rendered){
       const {a,b,left,w}=model;return a+(b-a)*Math.max(0,Math.min(1,(x-left)/w));
@@ -149,12 +267,17 @@
         const b=points[2*i],v=points[2*i+1];
         if(Math.abs(b-key)<=.5)hint.textContent=hz(bin(focused,b),7)+' · '+(state.units==='db'?format(db(v),5)+' dB':format(v));
       }
-      hint.style.left=Math.max(4,Math.min(width-hint.offsetWidth-3,x+9))+'px';
+      const flip=x>width*.56;
+      hint.style.left=(flip?x-9:x+9)+'px';
+      hint.style.transform=flip?'translateX(-100%)':'';
     }
     function hide(){pointer=null;indicator.hidden=hint.hidden=true;}
-    function zoom(low,high){
+    function zoom(low,high,pan=false){
+      panning=pan;if(!pan)strip=null;
       state.zoom=low==null?null:constrain(state.lines,low,high);
-      schedule();changed();
+      clearTimeout(settle);
+      settle=setTimeout(()=>{settle=0;panning=false;strip=null;schedule();},105);
+      schedule();
     }
     function around(factor,x=.5){
       if(!state.lines.length)return;
@@ -167,7 +290,7 @@
       const fraction=Math.max(0,Math.min(1,(coordinate(e)-rendered.left)/rendered.w));
       if(e.shiftKey){
         const [a,b]=windowOf(),dx=(b-a)*.08*Math.sign(e.deltaY||e.deltaX);
-        zoom(a+dx,b+dx);
+        zoom(a+dx,b+dx,true);
       }else around(Math.exp(Math.min(.65,Math.max(-.65,e.deltaY*.002))),fraction);
     },{passive:false});
     surface.onpointerdown=e=>{
@@ -181,7 +304,7 @@
       if(e.pointerId!==anchor.id)return;
       if(anchor.pan){
         const d=anchor.data,delta=(anchor.x-x)*(d.b-d.a)/d.w;
-        zoom(d.a+delta,d.b+delta);
+        zoom(d.a+delta,d.b+delta,true);
       }else{
         select.hidden=false;select.style.left=Math.min(x,anchor.x)+'px';select.style.width=Math.abs(anchor.x-x)+'px';
       }
@@ -206,7 +329,7 @@
       e.preventDefault();e.stopPropagation();
     };
     const resize=new ResizeObserver(schedule);resize.observe(wrap);schedule();
-    return {schedule,around,zoom,windowOf,dispose(){alive=false;revision++;resize.disconnect();clearTimeout(click);cancelAnimationFrame(scheduled);}};
+    return {schedule,around,zoom,windowOf,dispose(){alive=false;strip=null;tiles.clear();resize.disconnect();clearTimeout(click);clearTimeout(settle);if(scheduled)scheduled.view.cancelAnimationFrame(scheduled.id);}};
   }
   SF.spectralChart={chart,format,hz,db,bin,extent,constrain,colors};
 })(window.SF);

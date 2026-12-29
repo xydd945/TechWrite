@@ -549,35 +549,5 @@ impl Engine {
         Ok(out)
     }
 }
-impl Spectrum {
-    /// Preserve extrema at their actual bin. The exact underlying array
-    /// remains available for export, cursor readings and zoom.
-    pub fn plot(&self, lo: usize, hi: usize, pixels: usize) -> Result<Vec<(usize, f64)>> {
-        if lo >= hi || hi > self.bins.len() || pixels == 0 {
-            return Err("频谱窗口无效".into());
-        }
-        let mut out = Vec::new();
-        for i in 0..pixels.min(hi - lo) {
-            let start = lo + i * (hi - lo) / pixels.min(hi - lo);
-            let end = lo + (i + 1) * (hi - lo) / pixels.min(hi - lo);
-            let mut min = start;
-            let mut max = start;
-            for j in start + 1..end {
-                if self.bins[j] < self.bins[min] {
-                    min = j;
-                }
-                if self.bins[j] > self.bins[max] {
-                    max = j;
-                }
-            }
-            let mut points = [start, min, max, end - 1];
-            points.sort_unstable();
-            for x in points {
-                if out.last().is_none_or(|&(j, _)| x != j) {
-                    out.push((x, self.bins[x]));
-                }
-            }
-        }
-        Ok(out)
-    }
-}
+mod plot;
+pub use plot::IndexedSpectrum;

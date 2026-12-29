@@ -2,7 +2,7 @@
 //! requests extrema for physical pixels; exact bins remain available to
 //! markers and export. Desktop samples use an explicit binary upload.
 use super::{owner, Slot, Waves, Work, MIB};
-use dw_wave::spectrum::{Channel, Complex64, Engine, Settings, Spectrum};
+use dw_wave::spectrum::{Channel, Complex64, Engine, IndexedSpectrum, Settings};
 use dw_wave::{Sampling, Tick, Trace, TraceSource, CANCELLED};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -22,7 +22,7 @@ pub(super) const LOCAL: &str = "samples";
 pub(super) struct Store {
     pub(super) local: Arc<Slot>,
     engine: Engine,
-    items: Mutex<HashMap<Uuid, Arc<Spectrum>>>,
+    items: Mutex<HashMap<Uuid, IndexedSpectrum>>,
     epoch: AtomicU64,
 }
 impl Default for Store {
@@ -47,7 +47,7 @@ impl Store {
     fn publish(
         &self,
         id: Uuid,
-        spectrum: Spectrum,
+        mut spectrum: IndexedSpectrum,
         epoch: u64,
         budget: usize,
     ) -> Result<Value, String> {
@@ -58,13 +58,32 @@ impl Store {
         if items.contains_key(&id) {
             return Err("频谱任务已存在".into());
         }
-        let bytes = spectrum.bins.capacity() * 8;
-        let occupied: usize = items.values().map(|v| v.bins.capacity() * 8).sum();
-        if occupied + bytes > budget {
-            return Err("叠加频谱达到内存预算，请关闭未使用的频谱或调整内存设置".into());
+        let mut total =
+            items.values().map(IndexedSpectrum::bytes).sum::<usize>() + spectrum.bytes();
+        if total > budget {
+            // Only evict rebuildable acceleration data. Do not reduce the number
+            // of overlays that fit or discard the user's exact bins.
+            let indexes = items
+                .values()
+                .map(IndexedSpectrum::index_bytes)
+                .sum::<usize>()
+                + spectrum.index_bytes();
+            if total - indexes > budget {
+                return Err("叠加频谱达到内存预算，请关闭未使用的频谱或调整内存设置".into());
+            }
+            for old in items.values_mut() {
+                total -= old.index_bytes();
+                old.discard_index();
+                if total <= budget {
+                    break;
+                }
+            }
+            if total > budget {
+                spectrum.discard_index();
+            }
         }
-        let reply = json!({"id":id.to_string(),"info":spectrum.info,"bytes":bytes,"bins":spectrum.bins.len()});
-        items.insert(id, Arc::new(spectrum));
+        let reply = json!({"id":id.to_string(),"info":spectrum.data().info,"bytes":spectrum.bytes(),"bins":spectrum.data().bins.len()});
+        items.insert(id, spectrum);
         Ok(reply)
     }
 }
@@ -211,7 +230,11 @@ pub async fn trace_spectrum(
         if stopped() {
             return Err(CANCELLED.into());
         }
-        store.publish(work.key, result, epoch, limit)
+        let indexed = result.indexed();
+        if stopped() {
+            return Err(CANCELLED.into());
+        }
+        store.publish(work.key, indexed, epoch, limit)
     })
     .await
     .map_err(|e| format!("频谱计算中断 {e}"))?
@@ -235,7 +258,7 @@ pub fn trace_bins(
         .get(&id)
         .cloned()
         .ok_or("该频谱已释放")?;
-    if hi <= lo || hi > spectrum.bins.len() || pixels > 65536 {
+    if hi <= lo || hi > spectrum.data().bins.len() || pixels > 65536 {
         return Err("频谱范围无效".into());
     }
     let mut output = Vec::new();
@@ -244,7 +267,7 @@ pub fn trace_bins(
             return Err("请分段读取频谱".into());
         }
         output.reserve((hi - lo) * 8);
-        for value in &spectrum.bins[lo..hi] {
+        for value in &spectrum.data().bins[lo..hi] {
             output.extend_from_slice(&value.to_le_bytes());
         }
     } else {
@@ -272,4 +295,40 @@ pub fn trace_spectrum_drop(
         .map_err(|e| e.to_string())?
         .remove(&id);
     Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dw_wave::spectrum::Spectrum;
+
+    #[test]
+    fn overlay_budget_discards_only_rebuildable_extrema() {
+        let store = Store::default();
+        let n = 1 << 16;
+        let make = || {
+            Spectrum {
+                info: Default::default(),
+                bins: (0..n).map(|i| (i % 43) as f64).collect(),
+            }
+            .indexed()
+        };
+        let raw_bytes = n * size_of::<f64>();
+        let ids = [Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4()];
+        let budget = raw_bytes * 2;
+        store.publish(ids[0], make(), 0, budget).unwrap();
+        let reader = store.items.lock().unwrap()[&ids[0]].clone();
+        assert!(reader.index_bytes() > 0);
+        store.publish(ids[1], make(), 0, budget).unwrap();
+        assert!(store.publish(ids[2], make(), 0, budget).is_err());
+        let items = store.items.lock().unwrap();
+        assert_eq!(items.len(), 2);
+        assert_eq!(
+            items.values().map(IndexedSpectrum::bytes).sum::<usize>(),
+            budget
+        );
+        for value in items.values() {
+            assert_eq!(value.data().bins, reader.data().bins);
+            assert_eq!(value.plot(500, n - 1, 480), reader.plot(500, n - 1, 480));
+        }
+    }
 }

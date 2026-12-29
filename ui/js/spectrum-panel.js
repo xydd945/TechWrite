@@ -209,7 +209,7 @@
     const status=note(''),aside=el('div','freq-meta');
     node.append(tools,legend,place,plot,markers,metrics,aside,status);
     ui={legend,tools,place,plot,markers,metrics,status,aside,chart:chart(plot,state,{
-      inspect:handle(mark,announce),changed:()=>wb.refresh(),report:announce})};
+      inspect:handle(mark,announce),report:announce})};
     signal.addEventListener('abort',()=>{ui?.chart.dispose();ui=null;},{once:true});
     render();
   }
