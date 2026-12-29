@@ -1,5 +1,19 @@
 # 变更记录
 
+## 2026-12-29 · 3.5.0（版本发布）
+
+文件树与大纲合在一处。代码、Markdown 和 Log 右侧新增全局缩略图与概览标尺，可以预览上下文、追踪信号和定位报错。AI 精灵支持本地模型管理。 [发布说明与校验值](docs/reports/2026-12-29-3.5.0-发布说明.md)
+
+### 本版条目
+
+- 文件树与大纲可分别滚动、折叠和调整高度。旧布局会合并独立大纲。支持 Markdown 标题与代码块、PDF 书签与页面、电路标签、HDL 与常见代码符号及 Makefile 目标和依赖。
+- 在视图菜单中分别开关缩略图与概览标尺。提供色块、字符和结构三种显示方式，支持悬停预览、拖动、手动调宽、分屏对照和窄窗自动适配。
+- 标尺显示查找、Git 增删改、断点、诊断和书签。选中 Verilog 或 SystemVerilog 信号，查看当前设计单元内的声明、赋值、读取和端口引用。SSH 工程只额外请求 Git 变更行号。
+- Log 通过行索引回看早期输出，支持任务切换、红黄提示、前后查找和恢复实时跟随。保留原始输出导出。
+- 未改动的普通长文切入 Markdown 双栏时可复用阅读内容。隔离 Edge 同口径四轮测试中，6 万行样例打开并切入双栏的中位时间由 1805 毫秒降至 998 毫秒。
+- 右键精灵可管理模型、切换外观和收藏。公开包内置工程精灵，独立本机资源包可提供原生 Lumi 和其他角色。个人贴图、模型及其运行库不随公开包分发。
+- 离线手册新增文件导航章节、桌面截图和逐轮性能数据，更新工作区、快捷键及助手指南。
+
 ## 2026-12-29 · 3.4.0（版本发布）
 
 在「预设」中选择 18 套布局，或从「面板」单独打开流程、设计结构、对象、原理图、波形和 Log。SSH 工程接入文件树，AI 助手可在应用内或独立窗口中使用。 [发布说明与校验值](docs/reports/2026-12-29-3.4.0-发布说明.md)
@@ -1453,7 +1467,7 @@ Git 面板现在能自己收尾冲突：合并 / 变基 / 拣选 / 回退卡在 
 > 1 项发布回归修复：v1.32.1 的本地终端「打开即退出 1」并未真正修好——`LocalTerms` 同时实现 `Clone` 与 `Drop`，命令闭包里的 clone 一结束就触发 `Drop` 把整表终端 kill。现在只有 managed state 的原始实例承担退出清理；**真机自测 cmd 与 PowerShell 都能打开并保持交互**。
 
 - 修复（终端根因，`src-tauri/src/local_term.rs`）：P1-01 锁分层后 `LocalTerms` 用 `Arc<Mutex<TermTable>>` 支持 `clone()` 迁入 `spawn_blocking`，同时又保留 `Drop` 兜底清理；`local_term_open` 里的 `state.inner().clone()` 在闭包返回时被 drop ⇒ 日志 `local-term: drop 兜底清理 (1 个终端)` → 刚打开的 shell 立即被 kill，`reap/exit code=1`。新增 `owned` 标记：`Clone` 产生的只是共享句柄（`owned=false`），`Drop` 只对 managed state 原始实例生效；`write` / `resize` / `close` 路径的 clone 同样不再误清理。
-- 真机自测（本机 release 构建 + WebView2 CDP，非静态推断）：终端菜单开 cmd → 标签「本地cmd 1×」、提示符 `C:\Users\wymve\Desktop\tech-writer>`；再开 PowerShell → 「本地PowerShell 1×」、提示符 `PS C:\Users\wymve\Desktop\tech-writer>`；两个子进程持续存活，日志无新增 `kill`/`exit`。同次自测还验证了启动即自动开 X Server（监听 `127.0.0.1:6000`，`-fp` 字体路径生效）。
+- 真机自测（本机 release 构建 + WebView2 CDP，非静态推断）：终端菜单开 cmd → 标签「本地cmd 1×」、提示符 `%USERPROFILE%\Desktop\tech-writer>`；再开 PowerShell → 「本地PowerShell 1×」、提示符 `PS %USERPROFILE%\Desktop\tech-writer>`；两个子进程持续存活，日志无新增 `kill`/`exit`。同次自测还验证了启动即自动开 X Server（监听 `127.0.0.1:6000`，`-fp` 字体路径生效）。
 - 测试：新增单测 `local_term::tests::clone_drop_does_not_clean_terminals`（clone drop 不清表、managed state drop 仍清理）；`cargo test --bin tech-writer` **115 passed / 0 failed / 7 ignored**；`cargo check --all-targets` **0 warning**；Node 全量 **44/44 PASS**（本轮未改前端/工具脚本）。
 - 版本：`src-tauri/Cargo.toml` = `src-tauri/tauri.conf.json` = `1.32.2`；`ui/js/app.js` 的 `appVersionLabel` = `v1.32.2`。
 

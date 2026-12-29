@@ -208,15 +208,15 @@ if (data) {
 
     /* The tag records measured build outputs. Only enable public links
        after the publication step validates both sets of remote assets. */
-    const HOSTED = true;
-    const CURRENT = '3.4.0';
+    const HOSTED = false;
+    const CURRENT = '3.5.0';
     const CURRENT_TAG = 'v' + CURRENT;
     const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
     const GITEE_ASSET = 'https://gitee.com/wymvelyaten/tech-writer/releases/download/' + CURRENT_TAG + '/';
-                                                                    const EXPECTED_ASSETS = [
-      { kind: 'installer', fileName: 'DigWriter_3.4.0_x64-setup.exe', sizeBytes: 118644224, sha256: '3454e3c516517494e4c44cad708591588d69d4a70df60d1ee21fe23b650fb49d', uploaded: HOSTED },
-      { kind: 'portable', fileName: 'DigWriter_3.4.0_x64-portable.zip', sizeBytes: 111355092, sha256: '0889b5be8a241438f5e3a8083ee9862a671188f321f7d236e7a666be8ad27e20', uploaded: HOSTED },
-      { kind: 'checksums', fileName: 'SHA256SUMS-v3.4.0.txt', sizeBytes: 315, sha256: '41f85565e2de92017b257c7c72be4b4cfad15ce4e4b4a6087e06d1462617e8c8', uploaded: HOSTED }
+                                                                        const EXPECTED_ASSETS = [
+      { kind: 'installer', fileName: 'DigWriter_3.5.0_x64-setup.exe', sizeBytes: 119928832, sha256: '5159cfee5f14b4051b264bf6a0152de634c814e77a16fab93d606b5a1dbbab82', uploaded: HOSTED },
+      { kind: 'portable', fileName: 'DigWriter_3.5.0_x64-portable.zip', sizeBytes: 113785318, sha256: 'adcf723aadbb77eadd0b3f158ae7df75c3f5917fac70ecea51a7b7802130c146', uploaded: HOSTED },
+      { kind: 'checksums', fileName: 'SHA256SUMS-v3.5.0.txt', sizeBytes: 315, sha256: '873c16d4f52a9d509c821e4472deeb5c0354598e32bb8b62ac50f333c6480751', uploaded: HOSTED }
     ];
 
     if (latest !== String(releases[0].version)) {
