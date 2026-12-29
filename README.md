@@ -24,7 +24,7 @@
 DigWriter 面向 FPGA、数字电路和嵌入式团队。可以先在 PDF 定位网络名，沿实例走到信号定义，在寄存器表里核对偏移，再把仿真波形和命令结果写进评审记录。文档和源码仍放在你的项目文件夹里，可以用 Git 审阅和交付。常用阅读、编辑、图谱、离线识别与 HDL 分析均在本机运行。SSH 和模型服务按需连接。
 
 <!-- digwriter-version -->
-当前版本 **v3.7.0**。 渲染视图可从代码块直接续写正文，Tab 插入四个空格。AI 对话支持公式与工程图表，精灵和对话框可双向跟随。切换 SSH 目录时保留工作台预设。 TechWrite 是仓库名，应用沿用 DigWriter 产品身份。 [发布页](https://github.com/xydd945/TechWrite/releases/tag/v3.7.0) · [变更记录](CHANGELOG.md)
+当前版本 **v3.8.0**。 安装 DigWriter 即可离线使用五个 Live2D 角色和 Lumi。拖动精灵或对话框可一起移动，右键「切换模型」即可更换角色。升级和重装保留个人模型包。 TechWrite 是仓库名，应用沿用 DigWriter 产品身份。 [发布页](https://github.com/xydd945/TechWrite/releases/tag/v3.8.0) · [变更记录](CHANGELOG.md)
 <!-- /digwriter-version -->
 
 ## 安装和启动
@@ -33,8 +33,8 @@ DigWriter 面向 FPGA、数字电路和嵌入式团队。可以先在 PDF 定位
 
 |使用方式|操作|
 |---|---|
-|安装版|运行 `DigWriter_<版本>_x64-setup.exe`。依次选择目录、查看安装进度、完成并启动。升级时向导会识别现有安装|
-|便携版|完整解压 `DigWriter_<版本>_x64-portable.zip`，保留资源目录，双击 `dig-writer.exe`。需要随附 X Server 时选安装版|
+|安装版|运行 `DigWriter_<版本>_x64-setup.exe`。依次选择目录、查看安装进度、完成并启动。升级时向导会识别现有安装。随包安装五个 Live2D 角色、Lumi 和离线运行库|
+|便携版|完整解压 `DigWriter_<版本>_x64-portable.zip`，保留资源目录，双击 `dig-writer.exe`。需要随附 X Server 时选安装版。也可单独添加[离线预载模型包](https://github.com/xydd945/TechWrite/releases/download/v3.7.0/DigWriter-Avatars.dwpack)|
 |从源码构建|按[开发指南](docs/guide/development.md)编译 Windows 桌面程序、运行回归或制作测试包|
 
 **离线查阅**　当前安装版的开始菜单和便携版根目录都提供 `DigWriter-Guide.html`。打开即可按 `Ctrl+K` 搜索，用右上角的下载按钮取出 `Atlas.zip`。解压后用 DigWriter 打开整个 `Atlas` 文件夹。手册、插图和示例可单独复制到内网机器。
@@ -185,7 +185,7 @@ DigWriter 面向 FPGA、数字电路和嵌入式团队。可以先在 PDF 定位
 
 ## AI 助手
 
-单击右下角精灵打开对话，右键可切换外观、管理本地模型或设置桌面常驻。拖动对话框标题栏或精灵，两者一起移动，靠近边缘时自动换侧。拖动任意边或角调整尺寸，点击图钉可固定位置。公开程序内置灵核球。使用兼容的本机精选包时，首次启动默认选择 Izumi，右键「切换模型」即可看到五个角色。模型包独立存放，使用前请确认素材和运行库的授权范围。
+单击右下角精灵打开对话，右键可切换外观、管理本地模型或设置桌面常驻。拖动对话框标题栏或精灵，两者一起移动，靠近边缘时自动换侧。拖动任意边或角调整尺寸，点击图钉可固定位置。Windows 安装版内置五个 Live2D 角色、Lumi 和灵核球，首次启动默认选择 Izumi。右键「切换模型」即可离线切换。升级保留原有选择，程序旁的个人资源包优先使用。参见[安装与模型切换](docs/guide/assistant.md#本机预载模型包)。
 
 ![本机回环问答演示，使用 Review.md 核对固定码采样步骤](docs/images/guide/assistant.webp)
 

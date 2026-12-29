@@ -1,5 +1,16 @@
 # 变更记录
 
+## 2026-12-29 · 3.8.0（版本发布）
+
+安装 DigWriter 即可离线使用五个 Live2D 角色和 Lumi。拖动精灵或对话框可一起移动，右键「切换模型」即可更换角色。升级和重装保留个人模型包。 [发布说明与校验值](docs/reports/2026-12-29-3.8.0-发布说明.md)
+
+### 本版条目
+
+- Windows x64 安装版随附 Izumi、Shizuku、Chitose、Tororo、Cleveland、Lumi (New) 和配套运行库。全新配置默认显示 Izumi，无需另外下载模型或运行库。
+- 内置包安装在 `resources/avatars/DigWriter-Avatars.dwpack`。已有用户放在 `dig-writer.exe` 旁的个人包会优先加载。重装会修复内置包，卸载保留个人包。
+- 安装前检查内置模型目录和文件是否可用。构建时校验精选包的 SHA-256、五个角色、贴图、缩略图、动作和运行库。随附手册补充安装、切换与恢复说明。
+- 便携版保持轻量，可[单独下载同一份离线模型包](https://github.com/xydd945/TechWrite/releases/download/v3.7.0/DigWriter-Avatars.dwpack)。不解压，直接放在 `dig-writer.exe` 旁并重新启动。
+
 ## 2026-12-29 · 3.7.0（版本发布）
 
 渲染视图可从代码块直接续写正文，Tab 插入四个空格。AI 对话支持公式与工程图表，精灵和对话框可双向跟随。切换 SSH 目录时保留工作台预设。 [发布说明与校验值](docs/reports/2026-12-29-3.7.0-发布说明.md)

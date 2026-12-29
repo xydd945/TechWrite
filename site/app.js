@@ -139,6 +139,26 @@
     return a;
   }
 
+  // Render inline filenames and links to independently hosted release
+  // assets. Reuse the verified repository path, including for older packs.
+  function highlightItem(line,release) {
+    const item=el('li'),source=String(line);
+    const base=(release.published?.githubAssets||'').replace(/v\d+\.\d+\.\d+\/$/,'');
+    const syntax=/`([^`\n]+)`|\[([^\]\n]+)\]\(([^()\s]+)\)/g;
+    let at=0;
+    for(const part of source.matchAll(syntax)){
+      item.append(source.slice(at,part.index));
+      if(part[1])item.append(el('code',null,part[1]));
+      else if(base&&part[3].startsWith(base)&&
+              /^v\d+\.\d+\.\d+\/[\w.-]+$/.test(part[3].slice(base.length)))
+        item.append(downloadLink(part[3],part[2]));
+      else item.append(part[2]);
+      at=part.index+part[0].length;
+    }
+    item.append(source.slice(at));
+    return item;
+  }
+
   async function fileHash(file) {
     const bytes=await file.arrayBuffer();
     const digest=await crypto.subtle.digest('SHA-256',bytes);
@@ -337,7 +357,7 @@
       append(card, el('h4', null, '变更摘要'));
       var ul = el('ul', 'highlights');
       release.highlights.forEach(function (line) {
-        ul.appendChild(el('li', null, line));
+        ul.appendChild(highlightItem(line,release));
       });
       append(card, ul);
     }
@@ -420,7 +440,7 @@
       if (release.highlights && release.highlights.length) {
         var ul = el('ul', 'highlights compact');
         release.highlights.forEach(function (line) {
-          ul.appendChild(el('li', null, line));
+          ul.appendChild(highlightItem(line,release));
         });
         append(card, ul);
       }
