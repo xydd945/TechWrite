@@ -34,6 +34,8 @@ module.exports=async({page,ev,wait,shot,root,output})=>{
     const first=performance.now()-t;
     await SF.traceNative.waitComplete(s);clearInterval(every);
     const ready=performance.now()-t,shown=s.visible.size;
+    // Do not charge the explicit "show all" gesture to initial loading.
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     const reveal=performance.now();
     SF.hdl.traceSource.revealAll();
     const revealSync=performance.now()-reveal;

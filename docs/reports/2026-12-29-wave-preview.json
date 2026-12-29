@@ -1,0 +1,1022 @@
+{
+  "schema": "digwriter-wave-browse/1",
+  "baseline": "wavepreview380a",
+  "candidate": "wavepreview380f",
+  "rounds": 3,
+  "packaged": true,
+  "executableSha256": {
+    "wavepreview380f": "657a069ff92e124e22325bcc7e772cf08716ec4f2399db23a3d999ec25f9f62c",
+    "wavepreview380a": "556ef826daae870bdfc8024f2606e7c77219935989e521a943646591d0ccde04"
+  },
+  "vcdSha256": "3b041dfaf750b4ce81d2e66cb9927b0aa30a661bfd2b0aa64132fcb703ac8e18",
+  "results": {
+    "wavepreview380f": [
+      {
+        "round": 1,
+        "load-profile": {
+          "environment": {
+            "width": 1440,
+            "height": 940,
+            "dpr": 1.5,
+            "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+            "threads": 8
+          },
+          "wave": {
+            "firstMs": 1521,
+            "readyMs": 1673,
+            "total": 65536,
+            "shown": 6,
+            "peakLoadTask": 62,
+            "peakRevealTask": 0,
+            "revealSyncMs": 57.3,
+            "showAllMs": 71,
+            "jobs": [
+              "波形索引",
+              "HDL 层级",
+              "信号库"
+            ]
+          },
+          "scroll": {
+            "frames": {
+              "p50": 16.8,
+              "p95": 32,
+              "max": 40.5,
+              "over50": 0
+            },
+            "handler": {
+              "p50": 0.2,
+              "p95": 0.3,
+              "max": 0.5,
+              "over50": 0
+            },
+            "uniquePaintedRows": 89,
+            "queries": 10,
+            "scrollEvents": 89,
+            "renderCalls": 89,
+            "deferred": 0,
+            "visibleRows": 89,
+            "renderP95": 3.5,
+            "firstScrolls": [
+              41.33333206176758,
+              82,
+              123.33333587646484,
+              164,
+              205.3333282470703,
+              246
+            ],
+            "firstRenders": [
+              41.33333206176758,
+              82,
+              123.33333587646484,
+              164,
+              205.3333282470703
+            ]
+          },
+          "spectrum": {
+            "points": 2097152,
+            "bins": 1048577,
+            "peak": 68090,
+            "view": {
+              "frames": {
+                "p50": 16.7,
+                "p95": 30.5,
+                "max": 36.7,
+                "over50": 0
+              },
+              "handler": {
+                "p50": 0.3,
+                "p95": 0.5,
+                "max": 1.5,
+                "over50": 0
+              },
+              "drawsDuringInput": 84,
+              "finalDraws": 86,
+              "queries": 1,
+              "css": [
+                1096.666748046875,
+                126.66667175292969
+              ],
+              "dpr": 1.5
+            },
+            "details": {
+              "freqHz": 3246784.210205078,
+              "bin": 68090,
+              "amp": 0.8543733354018406,
+              "rawAmp": 0.8543733354018406,
+              "markers": 2,
+              "range": [
+                2.468004822731018e-8,
+                49999999.99999997
+              ],
+              "height": 223.0416717529297,
+              "paints": 80,
+              "zoom": {
+                "p50": 16.7,
+                "p95": 29.2,
+                "max": 35.6,
+                "over50": 0
+              }
+            }
+          }
+        },
+        "wave-dense": {
+          "start": {
+            "view": {
+              "a": 0,
+              "b": 2560
+            },
+            "rows": 65536,
+            "total": "2560",
+            "known": {
+              "chip.lane_0.clk": "0"
+            }
+          },
+          "data": {
+            "frames": {
+              "n": 90,
+              "median": 16.7,
+              "p95": 33.3,
+              "max": 42
+            },
+            "draw": {
+              "n": 89,
+              "median": 1.8,
+              "p95": 6.7,
+              "max": 12.2
+            },
+            "unique": 89,
+            "queries": 9,
+            "first": "chip.lane_1.out_36",
+            "transitions": 513,
+            "got": "1",
+            "exact": "1",
+            "retained": 72
+          }
+        },
+        "wave-large": {
+          "report": {
+            "firstMs": 171,
+            "completedMs": 1240,
+            "count": 256,
+            "updates": 7914050,
+            "word": "0",
+            "rendered": 6,
+            "percentages": [
+              0,
+              7,
+              14,
+              27,
+              33,
+              41,
+              50,
+              61,
+              69,
+              80,
+              94
+            ],
+            "maxTask": 0,
+            "frames": 65,
+            "p95": 32.8
+          },
+          "menuDuring": true,
+          "measured": {
+            "file": "board1g.vcd",
+            "percent": "14",
+            "msg": "波形索引 · 可浏览，后台索引中+114%"
+          },
+          "cancelled": {
+            "error": "AbortError",
+            "active": false,
+            "leaked": false
+          }
+        }
+      },
+      {
+        "round": 2,
+        "load-profile": {
+          "environment": {
+            "width": 1440,
+            "height": 940,
+            "dpr": 1.5,
+            "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+            "threads": 8
+          },
+          "wave": {
+            "firstMs": 1340,
+            "readyMs": 1490,
+            "total": 65536,
+            "shown": 6,
+            "peakLoadTask": 69,
+            "peakRevealTask": 0,
+            "revealSyncMs": 66.1,
+            "showAllMs": 78,
+            "jobs": [
+              "波形索引",
+              "HDL 层级",
+              "信号库"
+            ]
+          },
+          "scroll": {
+            "frames": {
+              "p50": 16.7,
+              "p95": 26.8,
+              "max": 29.8,
+              "over50": 0
+            },
+            "handler": {
+              "p50": 0.2,
+              "p95": 0.4,
+              "max": 0.6,
+              "over50": 0
+            },
+            "uniquePaintedRows": 89,
+            "queries": 10,
+            "scrollEvents": 89,
+            "renderCalls": 89,
+            "deferred": 0,
+            "visibleRows": 89,
+            "renderP95": 3.8,
+            "firstScrolls": [
+              41.33333206176758,
+              82,
+              123.33333587646484,
+              164,
+              205.3333282470703,
+              246
+            ],
+            "firstRenders": [
+              41.33333206176758,
+              82,
+              123.33333587646484,
+              164,
+              205.3333282470703
+            ]
+          },
+          "spectrum": {
+            "points": 2097152,
+            "bins": 1048577,
+            "peak": 68090,
+            "view": {
+              "frames": {
+                "p50": 16.7,
+                "p95": 22.5,
+                "max": 24.1,
+                "over50": 0
+              },
+              "handler": {
+                "p50": 0.3,
+                "p95": 0.5,
+                "max": 1.9,
+                "over50": 0
+              },
+              "drawsDuringInput": 84,
+              "finalDraws": 86,
+              "queries": 1,
+              "css": [
+                1096.666748046875,
+                126.66667175292969
+              ],
+              "dpr": 1.5
+            },
+            "details": {
+              "freqHz": 3246784.210205078,
+              "bin": 68090,
+              "amp": 0.8543733354018406,
+              "rawAmp": 0.8543733354018406,
+              "markers": 2,
+              "range": [
+                2.468004822731018e-8,
+                49999999.99999997
+              ],
+              "height": 223.0416717529297,
+              "paints": 80,
+              "zoom": {
+                "p50": 16.7,
+                "p95": 20.4,
+                "max": 41.3,
+                "over50": 0
+              }
+            }
+          }
+        },
+        "wave-dense": {
+          "start": {
+            "view": {
+              "a": 0,
+              "b": 2560
+            },
+            "rows": 65536,
+            "total": "2560",
+            "known": {
+              "chip.lane_0.clk": "0"
+            }
+          },
+          "data": {
+            "frames": {
+              "n": 90,
+              "median": 16.7,
+              "p95": 31.4,
+              "max": 38.5
+            },
+            "draw": {
+              "n": 89,
+              "median": 2.1,
+              "p95": 5.6,
+              "max": 13.9
+            },
+            "unique": 89,
+            "queries": 9,
+            "first": "chip.lane_1.out_36",
+            "transitions": 513,
+            "got": "1",
+            "exact": "1",
+            "retained": 72
+          }
+        },
+        "wave-large": {
+          "report": {
+            "firstMs": 197,
+            "completedMs": 1512,
+            "count": 256,
+            "updates": 7914050,
+            "word": "0",
+            "rendered": 6,
+            "percentages": [
+              0,
+              6,
+              12,
+              18,
+              25,
+              31,
+              36,
+              43,
+              50,
+              56,
+              64,
+              72,
+              82,
+              91
+            ],
+            "maxTask": 0,
+            "frames": 75,
+            "p95": 42.7
+          },
+          "menuDuring": true,
+          "measured": {
+            "file": "board1g.vcd",
+            "percent": "18",
+            "msg": "波形索引 · 可浏览，后台索引中+118%"
+          },
+          "cancelled": {
+            "error": "AbortError",
+            "active": false,
+            "leaked": false
+          }
+        }
+      },
+      {
+        "round": 3,
+        "load-profile": {
+          "environment": {
+            "width": 1440,
+            "height": 940,
+            "dpr": 1.5,
+            "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+            "threads": 8
+          },
+          "wave": {
+            "firstMs": 1031,
+            "readyMs": 1184,
+            "total": 65536,
+            "shown": 6,
+            "peakLoadTask": 69,
+            "peakRevealTask": 0,
+            "revealSyncMs": 65.8,
+            "showAllMs": 76,
+            "jobs": [
+              "波形索引",
+              "HDL 层级",
+              "信号库"
+            ]
+          },
+          "scroll": {
+            "frames": {
+              "p50": 16.7,
+              "p95": 20.3,
+              "max": 24.7,
+              "over50": 0
+            },
+            "handler": {
+              "p50": 0.1,
+              "p95": 0.2,
+              "max": 0.4,
+              "over50": 0
+            },
+            "uniquePaintedRows": 89,
+            "queries": 10,
+            "scrollEvents": 89,
+            "renderCalls": 89,
+            "deferred": 0,
+            "visibleRows": 89,
+            "renderP95": 3.7,
+            "firstScrolls": [
+              41.33333206176758,
+              82,
+              123.33333587646484,
+              164,
+              205.3333282470703,
+              246
+            ],
+            "firstRenders": [
+              41.33333206176758,
+              82,
+              123.33333587646484,
+              164,
+              205.3333282470703
+            ]
+          },
+          "spectrum": {
+            "points": 2097152,
+            "bins": 1048577,
+            "peak": 68090,
+            "view": {
+              "frames": {
+                "p50": 16.6,
+                "p95": 22.4,
+                "max": 24.7,
+                "over50": 0
+              },
+              "handler": {
+                "p50": 0.2,
+                "p95": 0.4,
+                "max": 0.4,
+                "over50": 0
+              },
+              "drawsDuringInput": 84,
+              "finalDraws": 86,
+              "queries": 1,
+              "css": [
+                1096.666748046875,
+                126.66667175292969
+              ],
+              "dpr": 1.5
+            },
+            "details": {
+              "freqHz": 3246784.210205078,
+              "bin": 68090,
+              "amp": 0.8543733354018406,
+              "rawAmp": 0.8543733354018406,
+              "markers": 2,
+              "range": [
+                2.468004822731018e-8,
+                49999999.99999997
+              ],
+              "height": 223.0416717529297,
+              "paints": 80,
+              "zoom": {
+                "p50": 16.5,
+                "p95": 21,
+                "max": 23.5,
+                "over50": 0
+              }
+            }
+          }
+        },
+        "wave-dense": {
+          "start": {
+            "view": {
+              "a": 0,
+              "b": 2560
+            },
+            "rows": 65536,
+            "total": "2560",
+            "known": {
+              "chip.lane_0.clk": "0"
+            }
+          },
+          "data": {
+            "frames": {
+              "n": 90,
+              "median": 16.6,
+              "p95": 21.2,
+              "max": 27
+            },
+            "draw": {
+              "n": 89,
+              "median": 1.4,
+              "p95": 3,
+              "max": 4.1
+            },
+            "unique": 89,
+            "queries": 9,
+            "first": "chip.lane_1.out_36",
+            "transitions": 513,
+            "got": "1",
+            "exact": "1",
+            "retained": 72
+          }
+        },
+        "wave-large": {
+          "report": {
+            "firstMs": 145,
+            "completedMs": 1138,
+            "count": 256,
+            "updates": 7914050,
+            "word": "0",
+            "rendered": 6,
+            "percentages": [
+              0,
+              7,
+              16,
+              24,
+              32,
+              38,
+              47,
+              57,
+              69,
+              80
+            ],
+            "maxTask": 0,
+            "frames": 61,
+            "p95": 32.8
+          },
+          "menuDuring": true,
+          "measured": {
+            "file": "board1g.vcd",
+            "percent": "16",
+            "msg": "波形索引 · 可浏览，后台索引中+116%"
+          },
+          "cancelled": {
+            "error": "AbortError",
+            "active": false,
+            "leaked": false
+          }
+        }
+      }
+    ],
+    "wavepreview380a": [
+      {
+        "round": 1,
+        "load-profile": {
+          "environment": {
+            "width": 1440,
+            "height": 940,
+            "dpr": 1.5,
+            "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+            "threads": 8
+          },
+          "wave": {
+            "firstMs": 1443,
+            "readyMs": 1567,
+            "total": 65536,
+            "shown": 6,
+            "peakLoadTask": 54,
+            "peakRevealTask": 0,
+            "revealSyncMs": 47.9,
+            "showAllMs": 78,
+            "jobs": [
+              "波形索引",
+              "HDL 层级"
+            ]
+          },
+          "scroll": {
+            "frames": {
+              "p50": 16.7,
+              "p95": 39.1,
+              "max": 67.2,
+              "over50": 1
+            },
+            "handler": {
+              "p50": 0.1,
+              "p95": 0.3,
+              "max": 0.4,
+              "over50": 0
+            },
+            "uniquePaintedRows": 40,
+            "queries": 93,
+            "scrollEvents": 89,
+            "renderCalls": 89,
+            "deferred": 49,
+            "visibleRows": 49,
+            "renderP95": 9.4,
+            "firstScrolls": [
+              41.33333206176758,
+              82,
+              123.33333587646484,
+              164,
+              205.3333282470703,
+              246
+            ],
+            "firstRenders": [
+              82,
+              82,
+              164,
+              205.3333282470703,
+              205.3333282470703
+            ]
+          },
+          "spectrum": {
+            "points": 2097152,
+            "bins": 1048577,
+            "peak": 68090,
+            "view": {
+              "frames": {
+                "p50": 16.6,
+                "p95": 141.6,
+                "max": 161.3,
+                "over50": 19
+              },
+              "handler": {
+                "p50": 0.2,
+                "p95": 0.3,
+                "max": 0.5,
+                "over50": 0
+              },
+              "drawsDuringInput": 20,
+              "finalDraws": 20,
+              "queries": 44,
+              "css": [
+                1096.666748046875,
+                126.66667175292969
+              ],
+              "dpr": 1.5
+            },
+            "details": {
+              "freqHz": 3246784.210205078,
+              "bin": 68090,
+              "amp": 0.8543733354018406,
+              "rawAmp": 0.8543733354018406,
+              "markers": 2,
+              "range": [
+                2.468004822731018e-8,
+                49999999.99999997
+              ],
+              "height": 223.0416717529297,
+              "paints": 19,
+              "zoom": {
+                "p50": 16.7,
+                "p95": 318.5,
+                "max": 326.2,
+                "over50": 18
+              }
+            }
+          }
+        },
+        "wave-dense": {
+          "start": {
+            "view": {
+              "a": 0,
+              "b": 2560
+            },
+            "rows": 65536,
+            "total": "2560"
+          },
+          "data": {
+            "frames": {
+              "n": 90,
+              "median": 22.2,
+              "p95": 47.2,
+              "max": 61.9
+            },
+            "draw": {
+              "n": 38,
+              "median": 7.9,
+              "p95": 10,
+              "max": 26.2
+            },
+            "unique": 39,
+            "queries": 82,
+            "first": "chip.lane_1.out_36",
+            "transitions": 513,
+            "exact": "1",
+            "retained": 19
+          }
+        },
+        "wave-large": {
+          "report": {
+            "firstMs": 152,
+            "completedMs": 1368,
+            "count": 256,
+            "updates": 7914050,
+            "word": "0",
+            "rendered": 6,
+            "percentages": [],
+            "maxTask": 0,
+            "frames": 73,
+            "p95": 33.4
+          },
+          "menuDuring": true,
+          "measured": {}
+        }
+      },
+      {
+        "round": 2,
+        "load-profile": {
+          "environment": {
+            "width": 1440,
+            "height": 940,
+            "dpr": 1.5,
+            "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+            "threads": 8
+          },
+          "wave": {
+            "firstMs": 1471,
+            "readyMs": 1597,
+            "total": 65536,
+            "shown": 6,
+            "peakLoadTask": 78,
+            "peakRevealTask": 0,
+            "revealSyncMs": 74.9,
+            "showAllMs": 110,
+            "jobs": [
+              "波形索引",
+              "HDL 层级"
+            ]
+          },
+          "scroll": {
+            "frames": {
+              "p50": 27.9,
+              "p95": 48.4,
+              "max": 73.3,
+              "over50": 4
+            },
+            "handler": {
+              "p50": 0.2,
+              "p95": 0.4,
+              "max": 0.6,
+              "over50": 0
+            },
+            "uniquePaintedRows": 41,
+            "queries": 93,
+            "scrollEvents": 89,
+            "renderCalls": 89,
+            "deferred": 48,
+            "visibleRows": 48,
+            "renderP95": 10.6,
+            "firstScrolls": [
+              41.33333206176758,
+              82,
+              123.33333587646484,
+              164,
+              205.3333282470703,
+              246
+            ],
+            "firstRenders": [
+              82,
+              82,
+              164,
+              164,
+              246
+            ]
+          },
+          "spectrum": {
+            "points": 2097152,
+            "bins": 1048577,
+            "peak": 68090,
+            "view": {
+              "frames": {
+                "p50": 16.7,
+                "p95": 143.7,
+                "max": 147.6,
+                "over50": 22
+              },
+              "handler": {
+                "p50": 0.2,
+                "p95": 0.4,
+                "max": 1.3,
+                "over50": 0
+              },
+              "drawsDuringInput": 22,
+              "finalDraws": 23,
+              "queries": 47,
+              "css": [
+                1096.666748046875,
+                126.66667175292969
+              ],
+              "dpr": 1.5
+            },
+            "details": {
+              "freqHz": 3246784.210205078,
+              "bin": 68090,
+              "amp": 0.8543733354018406,
+              "rawAmp": 0.8543733354018406,
+              "markers": 2,
+              "range": [
+                2.468004822731018e-8,
+                49999999.99999997
+              ],
+              "height": 223.0416717529297,
+              "paints": 18,
+              "zoom": {
+                "p50": 16.6,
+                "p95": 326,
+                "max": 343,
+                "over50": 18
+              }
+            }
+          }
+        },
+        "wave-dense": {
+          "start": {
+            "view": {
+              "a": 0,
+              "b": 2560
+            },
+            "rows": 65536,
+            "total": "2560"
+          },
+          "data": {
+            "frames": {
+              "n": 90,
+              "median": 21.7,
+              "p95": 51,
+              "max": 70
+            },
+            "draw": {
+              "n": 42,
+              "median": 8,
+              "p95": 11.3,
+              "max": 27.1
+            },
+            "unique": 42,
+            "queries": 88,
+            "first": "chip.lane_1.out_36",
+            "transitions": 513,
+            "exact": "1",
+            "retained": 19
+          }
+        },
+        "wave-large": {
+          "report": {
+            "firstMs": 164,
+            "completedMs": 1575,
+            "count": 256,
+            "updates": 7914050,
+            "word": "0",
+            "rendered": 6,
+            "percentages": [],
+            "maxTask": 0,
+            "frames": 86,
+            "p95": 33.4
+          },
+          "menuDuring": true,
+          "measured": {}
+        }
+      },
+      {
+        "round": 3,
+        "load-profile": {
+          "environment": {
+            "width": 1440,
+            "height": 940,
+            "dpr": 1.5,
+            "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+            "threads": 8
+          },
+          "wave": {
+            "firstMs": 1321,
+            "readyMs": 1436,
+            "total": 65536,
+            "shown": 6,
+            "peakLoadTask": 65,
+            "peakRevealTask": 0,
+            "revealSyncMs": 61.4,
+            "showAllMs": 107,
+            "jobs": [
+              "波形索引",
+              "HDL 层级"
+            ]
+          },
+          "scroll": {
+            "frames": {
+              "p50": 16.7,
+              "p95": 41.3,
+              "max": 66.3,
+              "over50": 1
+            },
+            "handler": {
+              "p50": 0.2,
+              "p95": 0.3,
+              "max": 0.5,
+              "over50": 0
+            },
+            "uniquePaintedRows": 40,
+            "queries": 92,
+            "scrollEvents": 89,
+            "renderCalls": 88,
+            "deferred": 49,
+            "visibleRows": 49,
+            "renderP95": 7.8,
+            "firstScrolls": [
+              41.33333206176758,
+              82,
+              123.33333587646484,
+              164,
+              205.3333282470703,
+              246
+            ],
+            "firstRenders": [
+              82,
+              82,
+              164,
+              164,
+              246
+            ]
+          },
+          "spectrum": {
+            "points": 2097152,
+            "bins": 1048577,
+            "peak": 68090,
+            "view": {
+              "frames": {
+                "p50": 16.6,
+                "p95": 21.3,
+                "max": 24.8,
+                "over50": 0
+              },
+              "handler": {
+                "p50": 0.2,
+                "p95": 0.3,
+                "max": 2.5,
+                "over50": 0
+              },
+              "drawsDuringInput": 23,
+              "finalDraws": 28,
+              "queries": 58,
+              "css": [
+                1096.666748046875,
+                126.66667175292969
+              ],
+              "dpr": 1.5
+            },
+            "details": {
+              "freqHz": 3246784.210205078,
+              "bin": 68090,
+              "amp": 0.8543733354018406,
+              "rawAmp": 0.8543733354018406,
+              "markers": 2,
+              "range": [
+                1.1641532182693481e-8,
+                49999999.999999985
+              ],
+              "height": 223.0416717529297,
+              "paints": 4,
+              "zoom": {
+                "p50": 16.7,
+                "p95": 297.1,
+                "max": 360.3,
+                "over50": 4
+              }
+            }
+          }
+        },
+        "wave-dense": {
+          "start": {
+            "view": {
+              "a": 0,
+              "b": 2560
+            },
+            "rows": 65536,
+            "total": "2560"
+          },
+          "data": {
+            "frames": {
+              "n": 90,
+              "median": 16.8,
+              "p95": 36.5,
+              "max": 70.5
+            },
+            "draw": {
+              "n": 43,
+              "median": 6.6,
+              "p95": 9.1,
+              "max": 27.5
+            },
+            "unique": 44,
+            "queries": 87,
+            "first": "chip.lane_1.out_36",
+            "transitions": 513,
+            "exact": "1",
+            "retained": 19
+          }
+        },
+        "wave-large": {
+          "report": {
+            "firstMs": 148,
+            "completedMs": 1198,
+            "count": 256,
+            "updates": 7914050,
+            "word": "0",
+            "rendered": 6,
+            "percentages": [],
+            "maxTask": 0,
+            "frames": 69,
+            "p95": 25.6
+          },
+          "menuDuring": true,
+          "measured": {}
+        }
+      }
+    ]
+  }
+}

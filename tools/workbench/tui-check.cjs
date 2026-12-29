@@ -25,13 +25,17 @@ module.exports=async args=>{
         await require('./child-input.cjs')(port,geometry.url,async mouse=>{
           await mouse.move(x,y);await mouse.down(x,y);await mouse.move(x+dx,y+dy,true);
           await mouse.up(x+dx,y+dy);await mouse.wheel(x+dx,y+dy,-120);
-          await wait(120);
+          await wait(220);
           await mouse.shot(require('node:path').join(output,'tui-window.png'));
         });
       }
       await wait(330);
       const data=await read(),events=Buffer.from(data.mouse.slice(last.mouse.length),'hex').toString('ascii');
       const parts=events.match(/\x1b\[<\d+;\d+;\d+[Mm]/g)||[];
+      await page.waitForFunction(()=>{
+        const t=SF.terminal.activeTerm().term.buffer.active;
+        return ['PRESS','DRAG','RELEASE','WHEEL'].every((s,i)=>t.getLine(3+i)?.translateToString(true).startsWith(s));
+      },null,{timeout:2600});
       console.log(phase,geometry.owner?'owner':'original','CDP',JSON.stringify(parts));
       logs.push(parts);assert.equal(data.sessions,1);assert.equal(data.shells,shells);
     }

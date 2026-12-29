@@ -1,10 +1,11 @@
 """Ephemeral SSH/SFTP fixture for the desktop preset test. Requires Paramiko.
 
-Only an in-memory tree and a byte counter are exposed on a loopback port.
+Only an in-memory tree, byte counter and optional TUI use a loopback port.
 There is no command execution, local file access or forwarding.
 """
 import json
 import logging
+import re
 import secrets
 import socket
 import stat
@@ -21,6 +22,33 @@ stats = {"sessions": 0, "shells": 0, "inputBytes": 0, "readRoots": []}
 tui = "--tui" in sys.argv
 if tui:
     stats["mouse"] = ""
+
+
+class MousePanel:
+    """A minimal interactive terminal app, not a command interpreter."""
+
+    def __init__(self):
+        self.pending = b""
+        self.last = []
+
+    def consume(self, data):
+        self.pending += data
+        used = 0
+        for match in re.finditer(rb"\x1b\[<(\d+);(\d+);(\d+)([Mm])", self.pending):
+            button, x, y = (int(n) for n in match.groups()[:3])
+            kind = ("WHEEL" if button & 64 else "DRAG" if button & 32 else
+                    "RELEASE" if match[4] == b"m" else "PRESS")
+            self.last.append(f"{kind:<8} {x:>3}  {y:>3}")
+            used = match.end()
+        self.pending = self.pending[used:][-48:]
+        if not used:
+            return b""
+        self.last = self.last[-4:]
+        lines = ["\x1b[3;1H\x1b[36mEVENT    COL  ROW\x1b[0m"]
+        for i, event in enumerate(self.last):
+            ink = "92" if i == len(self.last) - 1 else "37"
+            lines.append(f"\x1b[{i+4};1H\x1b[2K\x1b[{ink}m{event}\x1b[0m")
+        return "".join(lines).encode("ascii")
 
 
 class Files(paramiko.SFTPServerInterface):
@@ -67,13 +95,17 @@ class Account(paramiko.ServerInterface):
         def count():
             try:
                 if tui:
-                    channel.sendall(b"\x1b[?1049h\x1b[2J\x1b[?1002h\x1b[?1006h\x1b[H TUI | button-motion + SGR reporting\r\n Click anywhere on the grid")
+                    viewer = MousePanel()
+                    channel.sendall(b"\x1b[?1049h\x1b[2J\x1b[?1002h\x1b[?1006h\x1b[H\x1b[?25l"
+                                    b"\x1b[1;36mATLAS / TUI  \x1b[0m  Mouse events")
                 else:
                     channel.sendall(b"Local SFTP test | no commands\r\natlas:/lab $ ")
                 while data := channel.recv(4096):
                     stats["inputBytes"] += len(data)
                     if tui:
                         stats["mouse"] = (stats["mouse"] + data.hex())[-8192:]
+                        if response := viewer.consume(data):
+                            channel.sendall(response)
             except (EOFError, OSError):
                 pass
 

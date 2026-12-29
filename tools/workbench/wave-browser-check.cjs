@@ -192,6 +192,13 @@ async function nativeCases({page,ev,shot,wait,root}){
   const start=await status();
   assert.equal(start.lanes.length,42);assert(start.first,'comparison rows missing');
   const rect=await canvas.boundingBox(),x=rect.x+rect.width*.8,y=rect.y+81;
+  await page.evaluate(()=>{
+    window.pairCopied='';
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async v=>{pairCopied=v}}});
+  });
+  await page.mouse.click(rect.x+25,rect.y+40,{button:'right'});
+  await page.locator('[data-ctx-id="lane.copy-name"]:visible').click();
+  assert.equal(await ev('pairCopied'),start.first,'comparison must copy its own row');
   await page.mouse.move(x,y);await page.mouse.wheel(0,160);await wait(400);
   const scrolled=await status();
   assert.notEqual(scrolled.first,start.first);
@@ -220,6 +227,19 @@ async function nativeCases({page,ev,shot,wait,root}){
   await shot('wave-vcd-restored');
   await page.evaluate(id=>SF.traceNative.activate(id),b.id);await wait(220);
   assert.deepEqual(await snapshot(),before);
+  const input=await page.evaluate(async n=>(await SF.traceNative.values([n],100))[n],target);
+  await ev('SF.scope.selectMany([]);SF.waveFormula.configure();true');
+  const formula=page.locator('.logic-dialog textarea'),picker=page.locator('.logic-dialog .wave-picker input');
+  await formula.fill('1 + ');await picker.fill('u_91.tdata');
+  await page.waitForFunction(n=>document.querySelector('.wave-pick-row')?.title===n,target);
+  await picker.press('Enter');
+  assert.equal(await formula.inputValue(),'1 + '+JSON.stringify(target));
+  await page.locator('.logic-dialog [aria-label="虚拟信号名"]').fill('probe_sum');
+  await page.locator('.logic-dialog footer .wb-accent').click();
+  await page.waitForFunction(()=>SF.traceNative.active()?.byName.has('probe_sum'));
+  const out=await ev('SF.traceNative.values(["probe_sum"],100).then(values=>values.probe_sum)');
+  assert.equal(parseInt(out,2),parseInt(input,2)+1,'native hidden-lane input value');
+  console.log('PASS comparison copy and expression derived from an unlisted native VCD lane');
   await ev('SF.traceNative.close()');
   console.log('PASS two real 1536-lane VCDs, six native reads, precise bus value, independent scrolling/zoom and retained visible lists');
 }

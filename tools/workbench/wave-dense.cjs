@@ -34,7 +34,11 @@ module.exports=async({page,ev,wait,root,shot,output})=>{
         x.scrollTop=48*i;labels.add(x.querySelector('.hdl-wave-label')?.getAttribute('aria-label'));
         const now=await raf();frames.push(now-last);last=now;
       }
-      await SF.traceNative.settled();
+      // A scroll event can enqueue a read in the NEXT animation frame.
+      // Freeze the input sample first, then wait until the last row and
+      // the data cache agree before validating the raw cursor value.
+      const paint=cost(draw.slice()),queries=SF.traceNative.stats().roundtrips-before;
+      await raf();await raf();await SF.traceNative.settled();await raf();
       const reader=SF.traceNative.active();
       const current=x.querySelector('.hdl-wave-label')?.getAttribute('aria-label');
       const target=reader.byName.get(current);
@@ -42,7 +46,7 @@ module.exports=async({page,ev,wait,root,shot,output})=>{
       const raw=SF.traceNative.readout?.([current],157n);
       const got=(raw?.pending?await raw.pending:raw?.known)?.[current];
       const exact=(await SF.traceNative.values([current],157n))[current];
-      return {frames:cost(frames),draw:cost(draw),unique:labels.size,queries:SF.traceNative.stats().roundtrips-before,
+      return {frames:cost(frames),draw:paint,unique:labels.size,queries,
         first:current,transitions:target.net.at.length,got,exact,retained:reader.visible.size};
     }finally{SF.traceNative.frame=render}
   });
