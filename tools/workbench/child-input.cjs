@@ -40,6 +40,10 @@ module.exports=async function childInput(port,url,action){
       async click(x,y){
         await this.move(x,y);await this.down(x,y);await this.up(x,y);
       },
+      async right(x,y,modifiers=0){
+        await mouse('mousePressed',x,y,{button:'right',buttons:2,clickCount:1,modifiers});
+        await mouse('mouseReleased',x,y,{button:'right',buttons:0,clickCount:1,modifiers});
+      },
       async shot(file){
         const {data}=await send('Page.captureScreenshot',{format:'png'});
         fs.writeFileSync(file,Buffer.from(data,'base64'));

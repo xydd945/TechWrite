@@ -2476,6 +2476,12 @@ window.SF.terminal = (function () {
     toggleSplit: toggleSplit,
     splitPanes: () => state.pair?.slice() || [],
     activeTerm: activeTerm,
+    reportsMouse(node){
+      const pane=node.closest?.('.terminal-instance');
+      if(!pane||!node.closest('.xterm'))return false;
+      const mode=findTerm(pane.dataset.uid)?.term?.modes?.mouseTrackingMode;
+      return !!mode&&mode!=='none';
+    },
     rehome,
     select:activate,
     directoryFollow(uid,on){const t=findTerm(uid);if(t)t.followDirectory=!!on;},

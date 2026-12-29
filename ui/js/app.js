@@ -16058,6 +16058,11 @@
     if (!target || !target.closest) return;
     if (target.closest('.dw-menu')) return;
     if (target.closest('[data-own-context-menu]')) return;
+    // xterm has already sent the mouse event to a TUI. Leave Shift+right
+    // click and the keyboard menu available for local copy/paste commands.
+    if(event.button===2&&!event.shiftKey&&SF.terminal?.reportsMouse?.(target)){
+      event.preventDefault();event.stopPropagation();return;
+    }
     // Dockview owns only the strip and blank group chrome. A mounted panel
     // routes to the actual field, row, or canvas underneath the pointer.
     if (!target.closest('.desk-mirror .tab,[data-desk-file]')&&
