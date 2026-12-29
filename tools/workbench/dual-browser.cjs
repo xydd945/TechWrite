@@ -8,7 +8,7 @@ try{
  page.on('pageerror',e=>{console.log(e.stack.slice(0,400));errors.push(e.message)});
  await page.route('**/*',route=>{const u=new URL(route.request().url()),base=path.resolve('ui'),file=path.resolve(base,'.'+decodeURIComponent(u.pathname));
  if(u.host!=='localhost'||!file.startsWith(base+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.abort();return route.fulfill({path:file})});
- if(process.argv.includes('--avatar-pack'))await require('./pack-check.cjs').mock(page,process.env.DW_AVATAR_PACK);
+ if(process.argv.includes('--avatar-pack')||process.env.DW_AVATAR_PACK)await require('./pack-check.cjs').mock(page,process.env.DW_AVATAR_PACK);
  await page.addInitScript(({files,many,pack})=>{
  // The test bridge belongs to the desktop page only. Playwright also
  // runs init scripts in every child frame unless explicitly scoped.
@@ -23,10 +23,16 @@ try{
  if(c==='list_dir')return names.map(name=>({name,path:root+'/'+name,is_dir:false,mtime:1234,size:471}));
  return ({set_workspace:root,workspace_root:root,choose_workspace:root,open_workspace:root,read_doc:files[args?.path?.split('/').at(-1)]||'# Atlas',read_text_file:'module atlas_top;\nendmodule',app_version:'3.1.0',profile_get:{},ssh_profile_list:[],refs_list:[],refs_libraries:[],git_repo_info:{isRepo:false},write_doc:args?.path})[c]??null;
  }},event:{listen:async()=>()=>{}},convertFileSrc:p=>p,dialog:{open:async()=>null,save:async()=>null},window:{getCurrentWindow:()=>({setTitle:async()=>{},isMaximized:async()=>false})}};
- },{pack:process.argv.includes('--avatar-pack'),many:process.argv.includes('--tabs'),files:Object.fromEntries(['atlas_top.sv','atlas_csr.sv','capture_lane.sv'].map(n=>[n,fs.readFileSync('docs/example/Atlas/rtl/'+n,'utf8')]))});
+ },{pack:process.argv.includes('--avatar-pack')||!!process.env.DW_AVATAR_PACK,many:process.argv.includes('--tabs'),files:Object.fromEntries(['atlas_top.sv','atlas_csr.sv','capture_lane.sv'].map(n=>[n,fs.readFileSync('docs/example/Atlas/rtl/'+n,'utf8')]))});
  const wait=(n=430)=>page.waitForTimeout(n),ev=s=>page.evaluate(s),shot=async n=>{await wait();await page.screenshot({path:'.tmp-workbench/results/dual-ui/'+n+'.png'})};
  await page.goto('http://localhost/index.html');await page.waitForFunction('!!window.SF?.dock?.isActive()',{},{timeout:10000});await wait(700);
 
+if(process.argv.includes('--overview-bench')){
+ await require('./overview-bench.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
+}
+if(process.argv.includes('--overview')){
+ await require('./overview-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
+}
 if(process.argv.includes('--avatar-pack')){
  await require('./pack-check.cjs').exercise({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
 }

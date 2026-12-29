@@ -14,6 +14,7 @@ startup-error.log
 dist/
 # Private, user-supplied avatar sidecars are never release inputs.
 *.dwpack
+ui/assets/assistant/lumi.json
 
 # 本地签名证书
 *.pfx

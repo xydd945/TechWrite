@@ -76,17 +76,18 @@ module.exports=async function({page,ev,shot,wait}){
     assert(await ev('SF.dock.isPanelOpen("lab-schematic")'));
     const ball=page.locator('#assistant-ball');
     const box=await ball.boundingBox();
-    assert.equal(await ball.getAttribute('data-style'),'lumi');
-    assert.equal(box.width,180);assert.equal(box.height,240);
+    const hasLumi=await ev('SF.avatarPack.hasLumi()');
+    assert.equal(await ball.getAttribute('data-style'),hasLumi?'lumi':'character');
+    assert.equal(box.width,hasLumi?180:120);assert.equal(box.height,hasLumi?240:300);
     const hit=(x,y)=>page.evaluate(([x,y])=>!!document.elementFromPoint(x,y)?.closest('#assistant-ball'),[x,y]);
     assert(!await hit(box.x+3,box.y+6));
     assert(!await hit(box.x+6,box.y+200));
-    const x=box.x+90,y=box.y+120;
+    const x=box.x+box.width/2,y=box.y+box.height/2;
     assert(await hit(x,y));
     await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x-95,y-49,{steps:8});await page.mouse.up();await wait(300);
     assert(!await ev('SF.orb.visible()'));
     const after=await ball.boundingBox();assert(Math.abs(after.x-box.x+95)<2);
-    await page.mouse.move(after.x+90,after.y+120);await page.mouse.down();await page.mouse.move(x,y,{steps:6});await page.mouse.up();
+    await page.mouse.move(after.x+box.width/2,after.y+box.height/2);await page.mouse.down();await page.mouse.move(x,y,{steps:6});await page.mouse.up();
     await page.mouse.move(8,12);await wait(350);
     await shot('studio-companion');
     await ball.click();await page.mouse.move(8,12);await wait(350);
@@ -123,7 +124,7 @@ module.exports=async function({page,ev,shot,wait}){
         const transfer=new DataTransfer();
         if(kind==='file')transfer.items.add(new File([text],'Selected.sv',{type:'text/plain'}));
         else transfer.setData(kind,text);
-        ball.querySelector('.lumi-hit path').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+        ball.querySelector(ball.dataset.style==='lumi'?'.lumi-hit path':'.companion-ink path').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
       }
     });
     await wait(230);

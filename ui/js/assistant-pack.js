@@ -24,6 +24,7 @@
         length<=64*1024*1024&&typeof hash==='string'&&/^[a-f0-9]{64}$/.test(hash));
     }
     for(const [i,id] of toc.scripts.entries())check(valid(id)&&toc.parts[id][2]===pins[i],'模型运行库与本机版本不匹配');
+    if(toc.lumi!=null)check(valid(toc.lumi)&&toc.parts[toc.lumi][1]<=1024*1024);
     const byId=new Map();
     for(const row of toc.rows){
       check(isPack(row.id)&&!byId.has(row.id)&&[2,3].includes(row.version));
@@ -103,5 +104,11 @@
     const p=saved();
     return Array.from(new Set([p.selected,...p.favorites||[],...p.recent||[]])).map(lookUp).filter(Boolean).slice(0,6);
   }
-  SF.avatarPack={catalog,prepare,fetchParts,isPack,saved,remember,favorite,quick,lookUp,validate};
+  async function nativeLumi(){
+    const toc=await catalog();
+    if(toc?.lumi==null)return null;
+    const bytes=(await fetchParts([toc.lumi])).get(toc.lumi);
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+  SF.avatarPack={catalog,hasLumi:()=>library?.lumi!=null,nativeLumi,prepare,fetchParts,isPack,saved,remember,favorite,quick,lookUp,validate};
 })(window.SF);

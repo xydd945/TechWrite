@@ -78,7 +78,7 @@ module.exports=async function({page,ev,shot,wait,native=false}){
     await up.setInputFiles(await pack());
     await save.click();
     await error.filter({hasText:'校验失败'}).waitFor();
-    assert.equal(await ball.getAttribute('data-style'),'lumi');
+    assert.equal(await ball.getAttribute('data-style'),await ev("SF.avatarPack.hasLumi()?'lumi':'character'"));
     assert.equal(await ev('SF.assistantModel.readBundle()'),undefined);
     bad=false;await save.click();
     await page.waitForFunction(()=>document.querySelector('#assistant-ball[data-style=live2d]')||document.querySelector('dialog[open] [role=alert]:not([hidden])'),null,{timeout:18500});
@@ -182,7 +182,7 @@ module.exports=async function({page,ev,shot,wait,native=false}){
     assert.equal(await ball.getAttribute('data-style'),'live2d');
     page.once('dialog',d=>d.accept());
     await dlg.getByText('清除本地模型和运行库',{exact:true}).click();
-    await page.waitForFunction(()=>document.querySelector('#assistant-ball[data-style=lumi]'));
+    await page.waitForFunction(()=>document.querySelector('#assistant-ball:is([data-style=lumi],[data-style=character])'));
     assert.equal(await ev('SF.assistantModel.readBundle()'),undefined);
     assert.equal(await page.locator('.dw-live-frame').count(),0);
     await page.keyboard.press('Escape');
@@ -222,7 +222,7 @@ module.exports=async function({page,ev,shot,wait,native=false}){
     await menu();await menuAction('library').click();
     page.once('dialog',d=>d.accept());
     await manager.locator('[aria-label="移除"]').click();
-    await page.locator('#assistant-ball[data-style=lumi]').waitFor();
+    await page.locator('#assistant-ball:is([data-style=lumi],[data-style=character])').waitFor();
     assert.equal(await ev('SF.assistantModel.readBundle()'),undefined);
     console.log('PASS position lock, legacy migration, active removal and fallback');
     console.log('PASS pinned widget initialization, archive validation, opaque rendering, pointer masks, drag, chat and offline restart. Model decoding substituted with a WebGL fixture.');

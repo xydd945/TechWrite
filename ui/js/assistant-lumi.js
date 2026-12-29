@@ -87,9 +87,8 @@
   const depths=[-.5,0,0,.55,.62,.55,.58,.5,.5,.35];
   let assets;
   function readLayers(){
-    return assets??=fetch('assets/assistant/lumi.json',{credentials:'omit'}).then(async response=>{
-      if(!response.ok)throw Error('Lumi 数据不可用');
-      const model=await response.json();
+    return assets??=SF.avatarPack.nativeLumi().then(async model=>{
+      if(!model)return null;
       if(model.schema!=='evolink-live2d/v1'||!roles.every(r=>model.parts.some(p=>p.role===r)))throw Error('Lumi 图层不完整');
       const images=await Promise.all(model.parts.sort((a,b)=>a.z-b.z).map(async part=>{
         if(!part.src.startsWith('data:image/webp;base64,'))throw Error('无效的内置贴图');
@@ -310,6 +309,7 @@
       pending=true;
       try{
         model=await readLayers();
+        if(!model){failed=true;return}
         if(!enabled)return;
         canvas=document.createElement('canvas');
         canvas.className='lumi-model';canvas.setAttribute('aria-hidden','true');

@@ -105,7 +105,7 @@
       if(ball.hidden||!ball.isConnected)return;
       if(!installed)try{installed=await pack.catalog()}catch(error){SF.toast(String(error?.message||error))}
       const active=activeId(),currentPack=pack.lookUp(active);
-      const builtin=skins.filter(([id])=>id!=='custom'||prefs.image);
+      const builtin=skins.filter(([id])=>(id!=='custom'||prefs.image)&&(id!=='lumi'||installed?.lumi!=null));
       const item=(id,label,glyph,action,extra={})=>({id:'assistant.'+id,label,glyph,action:handle(action),...extra});
       const importModel=item('live2d','导入 Live2D 模型…','down',()=>settings('live2d'));
       const gallery=item('catalog','预载模型库…','figures',openPack,{count:installed?.rows.length});
@@ -124,7 +124,7 @@
           {id:'assistant.switch',label:'切换模型',glyph:'figures',childrenGroups:choices,count:records.length},
           ...(installed?[gallery]:[]),
           importModel,item('library','管理模型…','files',()=>manage()),
-          ...(!installed?[item('catalog','imuncle/live2d 目录…','outline',()=>manage(true))]:[])
+          ...(!installed?[item('catalog','模型目录…','outline',()=>manage(true))]:[])
         ]},
         {items:[
           ...(currentPack?[{id:'assistant.packActions',label:'模型动作',glyph:'run',

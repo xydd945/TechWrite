@@ -142,7 +142,8 @@
  }
  function settings(choice){
    const packed=SF.avatarPack.lookUp(live?.current());
-   const style=field('外观',choice==='live2d'?'live2d':prefs.style,[['live2d',packed?'预载 · '+packed.name:'Live2D · 本地模型'],...SF.assistantMenu.skins]);
+   const selected=prefs.style==='lumi'&&!SF.avatarPack.hasLumi()?'character':prefs.style;
+   const style=field('外观',choice==='live2d'?'live2d':selected,[['live2d',packed?'预载 · '+packed.name:'Live2D · 本地模型'],...SF.assistantMenu.skins.filter(([id])=>id!=='lumi'||lumi?.ready()||SF.avatarPack.hasLumi())]);
    const diameter=field('尺寸基准（46 为原始大小）',prefs.diameter,null,{type:'number',min:30,max:92});
    const opacity=field('透明度（%）',prefs.opacity,null,{type:'number',min:25,max:100});
    const delay=field('闲置吸附（秒，0 关闭）',prefs.snap,null,{type:'number',min:0,max:1800});
@@ -161,7 +162,7 @@
      erase.hidden=true;
      if(prefs.style==='live2d'&&!SF.avatarPack.isPack(live?.current())){prefs.style='lumi';remember();place()}
      current.textContent='模型缓存已清除';
-     style.value='lumi';style.onchange();
+     style.value=SF.avatarPack.hasLumi()?'lumi':'character';style.onchange();
    }));
    erase.hidden=true;
    imports.append(current,label(archive),label(folder),privacy,erase);

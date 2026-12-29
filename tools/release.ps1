@@ -67,6 +67,17 @@ try {
   if ($Prebuilt -and $Resume) { throw 'Choose either -Prebuilt or -Resume' }
   if ($Prebuilt) { $Resume = $true }
   Step '0/9 解析版本与发布说明'
+  # Tauri embeds all frontend assets, including ignored files on disk.
+  foreach ($assetRoot in 'ui','src-tauri/resources') {
+    if (Get-ChildItem -LiteralPath $assetRoot -File -Recurse -Force | Where-Object { $_.Name -in 'lumi.json','DigWriter-Lumi.json' -or $_.Extension -in '.dwpack','.moc','.moc3' }) {
+      throw '发布资源中存在本机精灵素材，请先移出嵌入目录。'
+    }
+  }
+  if (-not $SkipPublish) {
+    $privatePaths = git rev-list --objects HEAD -- ui/assets/assistant/lumi.json '*.dwpack'
+    Check-Last 'verify private asset history'
+    if ($privatePaths) { throw '发布历史中存在私有角色资源。请从干净的发布分支发布。' }
+  }
   $cargoPath = Join-Path $Root 'src-tauri\Cargo.toml'
   $cargoText = [System.IO.File]::ReadAllText($cargoPath)
   if ($cargoText -notmatch '(?m)^version\s*=\s*"(\d+)\.(\d+)\.(\d+)"') { throw '无法从 src-tauri\Cargo.toml 读取版本号' }

@@ -27,6 +27,10 @@ function verify(root){
       if(types.has(i))assert.equal(types.get(i),type);
       types.set(i,type);
     };
+    if(data.profile==='office-v1'){
+      require('./curate-avatars.cjs').validateOffice(data);
+      record(data.lumi,'lumi');
+    }
     for(const script of data.scripts)record(script,'runtime');
     const folders=new Set(),models=new Set();
     for(const row of data.rows){
@@ -57,6 +61,19 @@ function verify(root){
           assert.equal(part.readUInt32BE(16),144);assert.equal(part.readUInt32BE(20),192);
           assert.equal(part.toString('hex',0,8),'89504e470d0a1a0a');break;
         case 'texture':assert(part.toString('hex',0,8)==='89504e470d0a1a0a'||part.readUInt16BE(0)===0xffd8);break;
+        case 'lumi': {
+          const model=JSON.parse(part.toString('utf8'));
+          assert.equal(model.schema,'evolink-live2d/v1');
+          assert.equal(model.parts.length,10);
+          for(const layer of model.parts){
+            assert(layer.src.startsWith('data:image/webp;base64,'));
+            const bytes=Buffer.from(layer.src.split(',')[1],'base64');
+            assert.equal(bytes.toString('ascii',8,12),'WEBP');
+            assert.equal(bytes.readUIntLE(24,3)+1,layer.crop.w);
+            assert.equal(bytes.readUIntLE(27,3)+1,layer.crop.h);
+          }
+          break;
+        }
         case 'json':JSON.parse(part.toString().replace(/^\uFEFF/,''));break;
         case 'motion':
           // Some exported .mtn files terminate the text with a NUL.

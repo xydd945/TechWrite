@@ -45,14 +45,15 @@ async function exercise({page,ev,shot,wait,native=false}){
     await stage.waitFor();
   }
   try{
-    await page.locator('#assistant-ball[data-style=lumi]').waitFor();
+    const office=process.env.DW_OFFICE_PACK==='1',size=office?5:252;
+    await page.locator(office?'#assistant-ball[data-style=lumi]':'#assistant-ball[data-style=character]').waitFor();
     const info=await ev('SF.avatarPack.catalog().then(p=>[p.rows.length,p.rows.filter(t=>t.version===3).length,p.rows.filter(t=>t.thumb!=null).length])');
-    assert.deepEqual(info,[252,41,252]);
+    assert.deepEqual(info,[size,office?1:41,size]);
     await ev('SF.agent.open()');
     await page.locator('#agent-input').fill('Atlas · private draft');
     await ev('SF.orb.close()');
-    await open();assert.equal(await gallery.locator('.av-card').count(),252);
-    await page.waitForFunction(()=>Array.from(document.querySelectorAll('.av-card img')).filter(i=>i.naturalWidth>0).length>=8);
+    await open();assert.equal(await gallery.locator('.av-card').count(),size);
+    await page.waitForFunction(n=>Array.from(document.querySelectorAll('.av-card img')).filter(i=>i.naturalWidth>0).length>=n,Math.min(8,size));
     assert(await ev('document.querySelector(".av-stage iframe").contentDocument===null'));
     await shot('pack-library');
     if(!native){
@@ -84,13 +85,13 @@ async function exercise({page,ev,shot,wait,native=false}){
     assert.equal(await gallery.locator('.av-card').count(),1);
     await gallery.getByText('全部',{exact:true}).click();
     await gallery.getByLabel('渲染版本').selectOption('3');await stage.waitFor();
-    assert.equal(await gallery.locator('.av-card').count(),41);
+    assert.equal(await gallery.locator('.av-card').count(),office?1:41);
     assert.equal(await ev('SF.avatarPack.lookUp(SF.avatarPack.saved().selected).folder'),'tororo');
-    await select('bismarck');
+    await select(office?'cleveland':'bismarck');
     await gallery.getByLabel('试播动作').selectOption({index:1});
     await wait(390);
     await shot('pack-cubism3');
-    await gallery.locator('[aria-label="模型配置"]').selectOption({index:1});
+    if(!office)await gallery.locator('[aria-label="模型配置"]').selectOption({index:1});
     await stage.waitFor();
     await gallery.getByText('使用此模型',{exact:true}).click();
     await gallery.waitFor({state:'hidden'});await live.waitFor();await wait(400);
@@ -111,11 +112,11 @@ async function exercise({page,ev,shot,wait,native=false}){
     assert.equal(await ev('SF.avatarPack.saved().favorites.length'),1);
     assert.equal(await ev('SF.avatarPack.saved().recent.length'),2);
     await right();await item('switch').click();
-    await item('style.lumi').click();
-    await page.locator('#assistant-ball[data-style=lumi]').waitFor();
+    await item(office?'style.lumi':'style.character').click();
+    await page.locator(office?'#assistant-ball[data-style=lumi]':'#assistant-ball[data-style=character]').waitFor();
     assert.equal(await page.locator('.dw-live-frame').count(),0);
     assert.deepEqual(net,[]);
-    console.log('PASS 252 offline model entries, thumbnail lazy load, opaque renderer, favorites, C2/C3, preview, switching, restart, privacy and draft'+(native?', WebView2 detached dialogue':''));
+    console.log('PASS '+size+' offline model entries, thumbnail lazy load, opaque renderer, favorites, C2/C3, preview, switching, restart, privacy and draft'+(native?', WebView2 detached dialogue':''));
   }catch(e){
     console.error(warn.slice(-5));
     await shot('pack-failure');throw e;

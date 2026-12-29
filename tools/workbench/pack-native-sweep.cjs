@@ -48,7 +48,8 @@ module.exports=async function({page,output,wait}){
     };
     return status;
   });
-  assert.equal(checks.total,252);assert.equal(checks.thumbs,252);
+  const expected=process.env.DW_OFFICE_PACK==='1'?5:252;
+  assert.equal(checks.total,expected);assert.equal(checks.thumbs,expected);
   for(const [index,row] of checks.ids.entries()){
     try{Object.assign(row,await page.evaluate(id=>window.__avatarSweep(id),row.id))}
     catch(e){checks.failed.push({id:row.id,error:e.message.slice(0,125)});console.log('FAIL',row.id,e.message.slice(0,145))}
@@ -62,5 +63,5 @@ module.exports=async function({page,output,wait}){
   assert.deepEqual(requests,[]);
   assert.deepEqual(checks.failed,[]);
   const times=checks.ids.map(row=>row.firstMs).sort((a,b)=>a-b);
-  console.log('PASS native assets and frame cleanup · first ms',times[125],times[126],times[239],times[251]);
+  console.log('PASS native assets and frame cleanup · first ms',times[Math.floor(times.length/2)],times[Math.ceil(.95*times.length)-1],times.at(-1));
 };
