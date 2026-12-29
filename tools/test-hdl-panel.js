@@ -1203,7 +1203,7 @@ function test(name, fn) {
     assert.deepStrictEqual([v.a, v.b], [10, 20], '平移不对：' + JSON.stringify(v));
   });
 
-  await test('波形：滚轮横向缩放、拖框放大，采样一条不丢', async function () {
+  await test('波形：普通滚轮上下浏览，Ctrl 滚轮和框选缩放不丢采样', async function () {
     const host = $('hdl-wave');
     assert.ok(host, '没有波形宿主');
     /* jsdom 的 rect 恒为 0：给个假尺子，绘图区 400-78-10=312px */
@@ -1235,8 +1235,15 @@ function test(name, fn) {
     assert.deepStrictEqual([v.a, v.b], [0, N], '一开始不是全览：' + JSON.stringify(v));
     assert.strictEqual(hdl.waveZoomed(), false, '全览时不该报「已缩放」');
 
-    /* 滚轮向上 = 放大，锚在鼠标下的那一拍 */
-    host.dispatchEvent(new w.WheelEvent('wheel', { deltaY: -100, clientX: 234, bubbles: true, cancelable: true }));
+    const beforeScroll=hdl.waveView();
+    for(const x of [8,234]){
+      const scroll=new w.WheelEvent('wheel',{deltaY:-100,clientX:x,bubbles:true,cancelable:true});
+      host.dispatchEvent(scroll);
+      assert(!scroll.defaultPrevented,'leave vertical scroll to the viewport');
+      assert.deepEqual(hdl.waveView(),beforeScroll,'plain wheel cannot zoom even when all rows fit');
+    }
+    /* Ctrl 滚轮向上 = 放大，锚在鼠标下的那一拍 */
+    host.dispatchEvent(new w.WheelEvent('wheel', { ctrlKey:true,deltaY: -100, clientX: 234, bubbles: true, cancelable: true }));
     v = hdl.waveView();
     assert.ok(v.b - v.a < N, '滚轮没放大：' + JSON.stringify(v));
     assert.strictEqual(hdl.waveZoomed(), true, '放大后没标记为已缩放');
@@ -1244,7 +1251,7 @@ function test(name, fn) {
     assert.ok($('hdl-wave-hint').textContent.indexOf('视窗') >= 0, '提示里没报当前视窗：' + $('hdl-wave-hint').textContent);
 
     /* 滚轮向下 = 缩小，回到全览就复位 */
-    for (let i = 0; i < 6; i += 1) host.dispatchEvent(new w.WheelEvent('wheel', { deltaY: 100, clientX: 234, bubbles: true, cancelable: true }));
+    for (let i = 0; i < 6; i += 1) host.dispatchEvent(new w.WheelEvent('wheel', { ctrlKey:true,deltaY: 100, clientX: 234, bubbles: true, cancelable: true }));
     v = hdl.waveView();
     assert.deepStrictEqual([v.a, v.b], [0, N], '缩小没回到全览：' + JSON.stringify(v));
 

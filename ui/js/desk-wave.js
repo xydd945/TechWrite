@@ -33,7 +33,8 @@
     }
     rows.push({t:4096,adc_clk:1});
     const data=td.series(rows,widths,{scope:'atlas_top',seconds:1e-9,unit:'ns',name:'Atlas · 模拟采样'});
-    Object.assign(data,{initial:{a:0,b:400},origin:dataKey,from:0,to:4096});
+    Object.assign(data,{initial:{a:0,b:400},origin:dataKey,from:0,to:4096,
+      initialSignals:['adc_clk','rst_n','adc_valid','csr_wdata','enable','adc_data'].map(k=>'atlas_top.'+k)});
     SF.workbench.open('hdl');SF.hdl.show('wave',{transient:true});w.source.open(data);
     Object.assign(SF.hdl.laneOpts('atlas_top.adc_data'),{analog:true,radix:'dec'});
     for(const id of ['source','count'])SF.hdl.laneOpts('atlas_top.'+id).radix='dec';
@@ -169,7 +170,7 @@
   }
   function complete(f){
     frame=f;
-    host.title='左键拖框放大，Esc 取消，双击全览。Shift 拖动平移。选中信号后 Shift 滚轮调高。单击放置 A，Shift 单击放置 B。';
+    host.title='滚轮上下浏览信号，Ctrl + 滚轮缩放时间。左键拖框放大，Esc 取消，双击全览。Shift 拖动或滚轮平移，选中信号后 Shift + 滚轮调行高。单击放置 A，Shift 单击放置 B。';
     overview();
   }
   function dragOn(node,e,move,end){
@@ -210,7 +211,7 @@
     SF.measures.place(key,t);
   }
   const wrap=el('div','desk-overview'),range=el('span'),canvas=el('canvas');
-  wrap.append(range,canvas);get('wave-foot').before(wrap);
+  wrap.append(range,canvas);host.after(wrap);
   canvas.title='拖动时间窗 · 双击全览';canvas.setAttribute('aria-label','波形时间概览');
   function overview(){
     if(!desk()||!frame||!host.isConnected||!info().active)return;
@@ -281,5 +282,6 @@
     const b=btn(title,icon,handle(run));b.id='desk-wave-'+id;b.append(el('span','',title));extras.append(b);
   }
   get('wave-deck').append(extras);
-  SF.deskWave={size,prepare,lane,color,analog,readouts,complete,pan,place,rtl,atlas};
+  function empty(){frame=null;range.textContent='';canvas.getContext('2d')?.clearRect(0,0,canvas.width,canvas.height)}
+  SF.deskWave={size,prepare,lane,color,analog,readouts,complete,pan,place,rtl,atlas,empty};
 })(window.SF);

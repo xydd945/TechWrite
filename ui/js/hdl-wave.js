@@ -64,11 +64,13 @@
 
   // A group holds the position of the entire port, even for an expanded
   // thousand-bit bus. Only rows in the requested window are materialized.
-  function layout(signals,opts,withInputs,filter) {
+  function layout(signals,opts,withInputs,filter,indices) {
     const groups=[];
     let y=TOP, rows=0;
     const needle=(filter||'').trim().toLowerCase();
-    for(let i=0;i<signals.length;i++) {
+    const length=indices?indices.length:signals.length;
+    for(let p=0;p<length;p++) {
+      const i=indices?indices[p]:p;
       const s=signals[i], o=opts[s.name]||{};
       if(o.hidden || (s.dir==='in'&&!withInputs) ||
           (needle && !s.name.toLowerCase().includes(needle))) continue;
@@ -171,7 +173,17 @@
     win.addEventListener('blur',cancel);
     return cancel;
   }
-  const api={boxZoom,TOP,BOTTOM,HEIGHT,busHalf,resizeHeight,oneBit,select,activeLow,busText,analogNorm,parseDrive,layout,rows,hit};
+  // Decide by gesture, never by hit column, panel density or overflow.
+  function wheel(event){
+    const x=event.deltaX||0,y=event.deltaY||0;
+    const delta=Math.abs(x)>Math.abs(y)?x:y;
+    if(!delta)return {kind:'none',delta:0};
+    if(event.ctrlKey)return {kind:'zoom',delta:y||x};
+    if(event.shiftKey&&!event.altKey)return {kind:'shift',delta};
+    if(event.altKey||Math.abs(x)>Math.abs(y))return {kind:'pan',delta};
+    return {kind:'scroll',delta:y};
+  }
+  const api={wheel,boxZoom,TOP,BOTTOM,HEIGHT,busHalf,resizeHeight,oneBit,select,activeLow,busText,analogNorm,parseDrive,layout,rows,hit};
   if(typeof module==='object' && module.exports) module.exports=api;
   else (root.SF=root.SF||{}).hdlWave=api;
 })(globalThis);

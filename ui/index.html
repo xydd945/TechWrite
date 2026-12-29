@@ -60,6 +60,7 @@
   <link rel="stylesheet" href="css/scope.css">
   <link rel="stylesheet" href="css/wave-analytics.css">
   <link rel="stylesheet" href="css/wave-deck.css">
+  <link rel="stylesheet" href="css/wave-browser.css">
   <link rel="stylesheet" href="css/project-deck.css">
   <link rel="stylesheet" href="css/verification.css">
   <link rel="stylesheet" href="css/remote-workspace.css">
@@ -765,7 +766,11 @@
               <div class="wave-quick" role="toolbar" aria-label="波形快捷工具"></div>
               <label class="wave-filter"><input type="search" id="hdl-wave-filter" aria-label="筛选可见信号" placeholder="筛选信号" autocomplete="off" spellcheck="false"></label>
             </div>
-            <div id="hdl-wave" class="hdl-wave" tabindex="0" aria-label="波形图" title="左键拖框放大，Esc 取消，双击全览。滚轮浏览信号，Ctrl 加滚轮缩放时间，Shift 拖动或滚轮平移，选中后 Shift 滚轮调整信号高度，Esc 清除选择，Alt 滚轮平移。右键可更改进制或驱动输入。" data-own-context-menu="1"></div>
+            <div class="wave-area" id="wave-area">
+              <div class="wave-stage">
+                <div id="hdl-wave" class="hdl-wave" tabindex="0" aria-label="波形图" title="左键拖框放大，Esc 取消，双击全览。滚轮浏览信号，Ctrl 加滚轮缩放时间，Shift 拖动或滚轮平移，选中后 Shift 滚轮调整信号高度，Esc 清除选择，Alt 滚轮平移。右键可更改进制或驱动输入。" data-own-context-menu="1"></div>
+              </div>
+            </div>
             <div id="wave-foot">
               <span class="wave-mode"></span><span id="trace-state" role="status"></span>
               <span id="hdl-wave-hint" class="hdl-hint"></span><span id="scope-status" role="status"></span>
@@ -2895,6 +2900,7 @@
 <script src="js/hdl-design.js"></script>
 <script src="js/hdl-picker.js"></script>
 <script src="js/hdl-wave.js"></script>
+<script src="js/wave-roster.js"></script>
 <script src="js/trace-wire.js"></script>
 <script src="js/hdl-vcd.js"></script>
 <script src="js/wave-signal.js"></script>
@@ -2991,6 +2997,7 @@
   <script src="js/remote-runs.js"></script>
   <script src="js/desk-nav.js"></script>
   <script src="js/desk-wave.js"></script>
+  <script src="js/wave-browser.js"></script>
   <script src="js/desk-pair.js"></script>
   <script src="js/terminal-rail.js"></script>
   <script src="js/desk-tabs.js"></script>

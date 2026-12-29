@@ -45,6 +45,8 @@
     return [
       control('filter','筛选可见信号…','scopeFilter',find,true),
       control('showAll','显示全部信号','expand',src.revealAll,s.signals.length>0),
+      control('recommended','恢复推荐信号','restore',src.resetLanes,s.signals.length>0),
+      control('empty','清空浏览列表','minus',()=>{src.changeLanes([],'replace');SF.waveBrowser.open()},!!src.roster?.()?.size,'浏览列表已空'),
       control('out','缩小波形','scopeOut',()=>src.zoom(2)),
       control('copy','复制波形为 PNG','copy',()=>get('hdl-wave-copy').click(),valid&&!get('hdl-wave-copy').disabled),
       control('edit','编辑采样记录…','edit',()=>edit('edit'),valid&&!readOnly,reason),
@@ -79,7 +81,8 @@
         group([...map.values()].filter(c=>c.id.startsWith('trace.switch.'))),
         group(set('wave.copy wave.sim.export'),remotes,set('trace.cache trace.inventory')),
         group(cmd(viewId),cmd('wave.clear'))],
-      signals:[group(set('wave.signals wave.filter wave.showAll')),
+      signals:[group(set('wave.signals wave.filter wave.selectAnalysis')),
+        group(set('wave.showAll wave.recommended wave.empty')),
         group(set('wave.group wave.expandCollections wave.collapseCollections')),
         group(set('wave.expression wave.arrange wave.edit wave.undo wave.redo'))],
       view:[group(set('wave.zoom wave.out wave.overview trace.goto')),
@@ -233,8 +236,9 @@
       }))));
       style.unshift({id:'lane.analog',label:opts.analog?'改回数字波形':'转模拟波形',glyph:'hdl',action:()=>patch({analog:!opts.analog,bus:true})});
     }
-    if(sig)first.push(sub('style','信号显示','tune',style),{id:'lane.hide',label:'隐藏此信号',glyph:'fold',action:()=>patch({hidden:true})});
-    else first.push(byId('wave.signals'),byId('wave.showAll'));
+    if(sig)first.push(sub('style','信号显示','tune',style),{id:'lane.hide',label:count>1?'移出所选 '+count+' 路':'隐藏此信号',glyph:'minus',title:'移出浏览列表，采样仍然保留',
+      action:count>1?()=>src.changeLanes(w.names(),'remove'):()=>patch({hidden:true})});
+    else first.push(byId('wave.signals'),byId('wave.showAll'),byId('wave.recommended'));
     const caption=sig?(count>1?'已选择 '+count+' 条信号':name||sig.name):'波形';
     const tools=parts.analysis||[];
     if(sig&&!SF.traceAdapter?.readonly())tools.unshift({id:'lane.edit',label:'编辑采样记录…',glyph:'edit',action:()=>src.selectSignal(sig.name)});

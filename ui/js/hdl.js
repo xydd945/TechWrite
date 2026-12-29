@@ -596,6 +596,43 @@ window.SF.hdl = (function () {
     }
     return {...record,signals};
   }
+  // A recording owns the browser list; the sampling array always contains
+  // every signal. Old display snapshots used only the per-signal hidden flag.
+  function roster(start,order){
+    const api=SF.waveRoster;
+    if(!api)return null;
+    const prior=wave.roster;
+    if(!prior||start||order||prior.signals!==wave.signals||prior.opts!==wave.opts||prior.length!==wave.signals.length){
+      if(!start&&!order&&prior?.signals===wave.signals&&prior.opts===wave.opts){
+        order=prior.indices.map(i=>wave.signals[i]?.name).filter(Boolean);
+      }
+      wave.roster=new api.Roster(wave.signals,wave.opts,{start,order});
+    }
+    return wave.roster;
+  }
+  function changeLanes(names,action='add',focus=true){
+    const list=roster();
+    if(list)list.change(names,action);
+    else{
+      if(action==='replace')for(const s of wave.signals)laneOpts(s.name).hidden=true;
+      for(const name of names)laneOpts(name).hidden=action==='remove';
+    }
+    if(action!=='remove'){
+      SF.collections?.reveal(names);
+      if(el.waveFilter)el.waveFilter.value='';
+      if(!settings.withInputs&&list&&names.some(n=>wave.signals[list.index(n)]?.dir==='in')){
+        settings.withInputs=true;if(el.setInputs)el.setInputs.checked=true;
+      }
+    }
+    if(action!=='add'&&list){
+      const selected=SF.scope?.names()||[];
+      const retained=selected.filter(name=>list.has(list.index(name)));
+      if(retained.length!==selected.length)SF.scope.selectMany(retained);
+    }
+    wave.restoreTop=null;wave.reveal=focus&&action!=='remove'?names[0]:null;
+    if(action==='replace'&&el.wave)el.wave.scrollTop=0;
+    renderWave();setWaveHint();SF.workbench?.refresh();
+  }
   function setRecording(data){
     const td=SF.traceData;
     if(!data?.signals?.length)throw Error('没有可用的波形信号');
@@ -622,6 +659,8 @@ window.SF.hdl = (function () {
     }
     Object.assign(wave,{signals:data.stream?data.signals.slice():data.signals,trace:data,opts,view:data.initial??(data.from>0?{a:data.from,b:data.to}:null),full:false,order:[],
       samples:new SF.vcd.Timeline(data.times)});
+    wave.reveal=null;wave.restoreTop=null;
+    roster(data.initialSignals||SF.waveRoster?.initial(wave.signals));
     lab?.reset();
     if(el.waveFilter)el.waveFilter.value='';
     if(el.wave)el.wave.scrollTop=0;
@@ -642,7 +681,8 @@ window.SF.hdl = (function () {
       if(!wave.trace||wave.trace!==data)return;
       for(const s of data.signals)if(!wave.opts[s.name]){
         if(!wave.signals.includes(s))wave.signals.push(s);
-        wave.opts[s.name]={bus:s.bits>1,radix:s.signed?'signed':'hex'};
+        wave.opts[s.name]={bus:s.bits>1,radix:s.signed?'signed':'hex',
+          hidden:!!wave.roster&&wave.signals.length>SF.waveRoster.DEFAULT_COUNT};
       }
       if(follow&&wave.view){
         const span=wave.view.b-wave.view.a;
@@ -678,26 +718,30 @@ window.SF.hdl = (function () {
     resetHistory:()=>lab?.reset(),
     derive:(...args)=>lab.derive(...args),history:op=>lab.history(op),
     info:traceInfo,snapshot:traceSnapshot,open:setRecording,live:liveWave,render:renderWave,hint:setWaveHint,
+    roster:()=>roster(),changeLanes,
+    displayed:()=>wave.model?.groups.map(g=>g.signal.name)||[],
     captureDisplay(){
       const top=el.wave?.scrollTop||0;
       const line=wavePorts.rows(wave.model||measureLanes(),top,top+wavePorts.TOP+1)[0];
       const base=traceInfo().base, v=waveWindow();
       return {a:String(base+BigInt(Math.floor(v.a))),b:String(base+BigInt(Math.ceil(v.b))),
+        lanes:roster()?.names(),
         groups:SF.collections?.get().map(g=>({title:g.title,closed:g.closed})),full:!wave.view,opts:JSON.parse(JSON.stringify(wave.opts)),filter:el.waveFilter?.value||'',
         anchor:line&&{name:line.lane.name,bit:line.lane.bit,offset:top-line.top},top};
     },
     restoreDisplay(data){
       const base=traceInfo().base;
       wave.view=data.full?null:waveMath.clamp(waveSpanN(),Number(BigInt(data.a)-base),Number(BigInt(data.b)-base));
-      wave.opts=JSON.parse(JSON.stringify(data.opts));
+      wave.opts=Object.assign(Object.create(null),JSON.parse(JSON.stringify(data.opts)));
+      roster(undefined,data.lanes);
       if(el.waveFilter)el.waveFilter.value=data.filter;
       const groups=new Map((data.groups||[]).map(g=>[g.title,g.closed]));
       for(const g of SF.collections?.get()||[])if(groups.has(g.title))g.closed=groups.get(g.title);
       const line=data.anchor;
       const group=line&&measureLanes().groups.find(g=>line.name===g.signal.name||
         (line.bit>=0&&line.name===g.signal.name+'['+line.bit+']'));
+      wave.restoreTop=group?group.top+Math.max(0,line.bit||0)*group.step+line.offset:data.top;
       renderWave();
-      if(el.wave)el.wave.scrollTop=group?group.top+Math.max(0,line.bit||0)*group.step+line.offset:data.top;
       setWaveHint();
     },
     checkpoint(){
@@ -708,7 +752,7 @@ window.SF.hdl = (function () {
       Object.assign(wave,checkpoint.record);
       lab?.reset();lab?.restoreState(checkpoint.editor);
       if(el.waveFilter)el.waveFilter.value=checkpoint.filter;
-      if(el.wave)el.wave.scrollTop=checkpoint.scroll;
+      wave.restoreTop=checkpoint.scroll;wave.reveal=null;
       $('trace-live').hidden=false;
       $('trace-state').textContent=wave.trace.name;
       newRecording();SF.measures?.restore(checkpoint.measures);updateSimButtons();renderWave();setWaveHint();
@@ -719,26 +763,15 @@ window.SF.hdl = (function () {
       wave.view=waveMath.clamp(span,time-pad,end+pad);
       renderWave();setWaveHint();
     },
-    showLanes(names){
-      if(!names.length)return;
-      SF.collections?.reveal(names);
-      for(const name of names)laneOpts(name).hidden=false;
-      if(el.waveFilter)el.waveFilter.value='';
-      const model=measureLanes(),g=model.groups.find(g=>names.includes(g.signal.name));
-      if(g&&el.wave)el.wave.scrollTop=Math.max(0,g.top-wavePorts.TOP-36);
-      renderWave();
-    },
+    showLanes(names){if(names.length)changeLanes(names);},
     driveSignal(sig){
       const dlg=SF.lab.modal('驱动输入 · '+sig.name,{text:sig.bits+' 位输入，可用 0x、0b 或整数。只改变后续仿真。'});
       const row=inputRow(sig,dlg.close);dlg.body.append(row);
       dlg.show(row.querySelector('input'));
     },
     canChange:op=>!!lab?.can(op),
-    revealAll(){
-      for(const o of Object.values(wave.opts))o.hidden=false;
-      if(el.waveFilter)el.waveFilter.value='';
-      renderWave();setWaveHint();
-    },
+    revealAll(){changeLanes(wave.signals.map(s=>s.name),'add',false);},
+    resetLanes(){changeLanes(wave.trace?.initialSignals||SF.waveRoster.initial(wave.signals),'replace',false);},
     selectSignal(name,mode){
       const i=wave.signals.findIndex(s=>s.name===name);
       if(wave.signals.length)lab?.select(i,mode);
@@ -808,6 +841,8 @@ window.SF.hdl = (function () {
     wave.netlist = netlist || wave.netlist;
     /* 采样还没采，这里只按记下的名字排信号（applyStoredOrder 不碰 samples）。 */
     applyStoredOrder();
+    wave.reveal=null;
+    roster(SF.waveRoster?.initial(wave.signals));
     wave.devices=Object.keys(wave.netlist?.devices||{}).length;
     driver = buildDriverIndex(wave.netlist);
     syncPortControls();
@@ -839,7 +874,7 @@ window.SF.hdl = (function () {
     if (settings.clock && clk.reason==='ambiguous') text+=' · 请在设置中选择时钟';
     if (settings.clock && settings.clockPort && clk.index<0) text+=' · 指定的时钟不在当前顶层';
     if (wavePorts.select(wave.signals,'reset',settings.resetPort).reason==='ambiguous') text+=' · 请在设置中选择复位';
-    if(wave.trace)text=wave.signals.length+' 个数字信号 · '+(wave.trace.status||wave.samples.length+' 个时间点')+' · '+wave.trace.unit;
+    if(wave.trace)text=(wave.roster?.size??wave.signals.length)+' / '+wave.signals.length+' 路 · '+(wave.trace.status||wave.samples.length+' 个时间点')+' · '+wave.trace.unit;
     el.waveHint.textContent=text;
     el.waveHint.title=text;
     SF.waveDeck?.state();
@@ -1271,7 +1306,9 @@ window.SF.hdl = (function () {
 
   var busText=wavePorts.busText, analogNorm=wavePorts.analogNorm;
   function measureLanes() {
-    const model=wavePorts.layout(wave.signals,wave.opts,settings.withInputs,el.waveFilter?.value);
+    const list=roster();
+    SF.waveBrowser?.sync(list);
+    const model=wavePorts.layout(wave.signals,wave.opts,settings.withInputs,el.waveFilter?.value,list?.indices);
     model.filtering=!!el.waveFilter?.value.trim();
     model.top=wavePorts.TOP;
     if(!compactWave&&SF.dock?.contentMode?.())SF.deskWave?.size(model,wave.opts,el.wave.clientHeight);
@@ -1368,6 +1405,9 @@ window.SF.hdl = (function () {
     if (k > at) k -= 1;                       /* 被拖的那组原本在上面，边界要左移一格 */
     seq.splice(Math.max(0, Math.min(k, seq.length)), 0, from);
     if(SF.collections?.get().length&&SF.collections.move(wave.signals[from].name,seq.map(i=>wave.signals[i].name),k))return true;
+    if(wave.trace&&roster()){
+      wave.roster.move(seq);renderWave();setWaveHint();return true;
+    }
     var perm = wave.signals.map(function (_, i) { return i; });
     for (var j = 0; j < vis.length; j += 1) perm[vis[j]] = seq[j];
     return applySignalPerm(perm, true);
@@ -1397,14 +1437,26 @@ window.SF.hdl = (function () {
     var dragging = !!(opts && opts.dragging);
     if(!wave.trace?.native)waveSvgEl=null;
     lab?.update();
-    var model=wave.model=measureLanes();
+    const reuse=opts?.scroll&&wave.model&&wave.viewportWidth===host.clientWidth&&wave.viewportHeight===host.clientHeight;
+    var model=wave.model=reuse?wave.model:measureLanes();
+    wave.viewportWidth=host.clientWidth;wave.viewportHeight=host.clientHeight;
     wave.rows=[];
     if ((!model.rows&&!model.protocolHeight&&!model.headers?.length) || !wave.samples.length) {
       var empty=document.createElement('div');
       empty.className='hdl-wave-empty';
       empty.textContent=!wave.signals.length?'还没有电路：先点「综合并仿真」':
         !wave.samples.length?'尚无采样，点击「运行」或「单步」开始记录':
-        el.waveFilter?.value?'没有匹配的端口':'信号都藏起来了：在波形上右键 →「显示全部信号」';
+        el.waveFilter?.value?'没有匹配的信号':'浏览列表为空';
+      if(wave.samples.length&&wave.signals.length&&SF.waveBrowser){
+        const filtered=!!el.waveFilter?.value;
+        const title=document.createElement('strong'),hint=document.createElement('span'),pick=document.createElement('button');
+        title.textContent=empty.textContent;empty.classList.add('wl-empty');
+        hint.textContent=filtered?'请修改筛选条件，或恢复当前浏览列表。':'双击信号加入，也可以将信号拖到这里。';
+        pick.className='wl-empty-action';pick.type='button';pick.textContent=filtered?'清除筛选':'打开信号库';
+        pick.onclick=()=>{if(filtered){el.waveFilter.value='';renderWave()}else SF.waveBrowser.open()};
+        empty.replaceChildren(SF.glyph.icon('scopeAdd'),title,hint,pick);
+        SF.deskWave?.empty?.();
+      }
       host.replaceChildren(empty);
       host.scrollTop=0;
       if (el.waveCopy) el.waveCopy.disabled=true;
@@ -1418,10 +1470,16 @@ window.SF.hdl = (function () {
     var H=Math.min(model.height,Math.max(64,host.clientHeight || 640));
     var virtual=model.height>H;
     var previousTop=host.scrollTop||0;
-    var offset=Math.min(Math.max(0,previousTop),model.height-H);
+    var offset=Math.min(Math.max(0,wave.restoreTop??previousTop),model.height-H);
+    if(wave.reveal){
+      const g=model.groups.find(g=>g.signal.name===wave.reveal);
+      if(g&&(g.top<offset+padTop||g.bottom>offset+H)){
+        offset=Math.max(0,Math.min(model.height-H,g.top-padTop-24));
+      }
+    }
     wave.rows=wavePorts.rows(model,offset+padTop,offset+H);
     if(wave.trace?.native&&SF.traceNative?.frame(wave,wave.rows,waveWindow(),plotW))return;
-    wave.offset=offset;
+    wave.offset=offset;wave.reveal=null;wave.restoreTop=null;
     var labelContext=dragging?null:waveLabelFont(host);
     var ns = 'http://www.w3.org/2000/svg';
     var svg = document.createElementNS(ns, 'svg');
@@ -1484,7 +1542,7 @@ window.SF.hdl = (function () {
     unitTag.setAttribute('x', '4');
     unitTag.setAttribute('y', String(padTop - 6));
     const desk=!compactWave&&SF.dock?.contentMode?.()&&SF.deskWave;
-    unitTag.textContent = desk?'信号名称':wave.trace?.unit || WAVE_UNITS[unit] || WAVE_UNITS.cycle;
+    unitTag.textContent = desk?(wave.roster&&labelW>=153?'浏览中 · '+wave.roster.size:'信号名称'):wave.trace?.unit || WAVE_UNITS[unit] || WAVE_UNITS.cycle;
     if(desk){unitTag.setAttribute('x','13');unitTag.setAttribute('y','24');}
     svg.appendChild(unitTag);
 
@@ -1749,7 +1807,16 @@ window.SF.hdl = (function () {
     if (!ctx || ctx.measureText(name).width<=maxWidth) return;
     var suffix=name.match(/\[\d+\]$/)?.[0]||'';
     if(wave.trace && name.includes('.')){
-      const leaf=name.slice(name.lastIndexOf('.')+1);
+      // Keep the instance nearest the leaf legible when repeated modules
+      // have identical ports (lane[0].valid vs lane[1].valid).
+      const dot=name.lastIndexOf('.');
+      const leaf=name.slice(dot+1);
+      const qualified=name.slice(name.lastIndexOf('.',dot-1)+1);
+      if(qualified!==name&&ctx.measureText(qualified).width<=maxWidth){
+        node.textContent=ctx.measureText('…'+qualified).width<=maxWidth?'…'+qualified:qualified;
+        const title=document.createElementNS(node.namespaceURI,'title');title.textContent=name;node.appendChild(title);
+        return;
+      }
       if(ctx.measureText('…'+leaf).width<=maxWidth)suffix=leaf;
     }
     if (ctx.measureText('…'+suffix).width>maxWidth) suffix='';
@@ -1820,6 +1887,7 @@ window.SF.hdl = (function () {
       const signal=lane&&wave.signals[lane.sig];
       return SF.waveDeck.context(e,signal,lane?.name,signal&&laneOpts(signal.name),RADIX_LABELS,patch=>{
         if(!signal||!wave.signals.includes(signal))return;
+        if(patch.hidden){changeLanes([signal.name],'remove');return;}
         Object.assign(laneOpts(signal.name),patch);
         renderWave();setWaveHint();
       });
@@ -1832,7 +1900,7 @@ window.SF.hdl = (function () {
     openWaveMenu(e);
   }
 
-  /* ---------- 波形交互：滚轮横向缩放、拖框选、双击回全览 ---------- */
+  /* ---------- 波形交互：滚轮浏览，Ctrl 缩放时间、拖框选、双击全览 ---------- */
   var cancelWaveZoom = null;
   var splitDrag = null;         /* 拖「信号名 / 波形」分隔线时的起点 */
 
@@ -1842,12 +1910,15 @@ window.SF.hdl = (function () {
 
   function onWaveWheel(e) {
     if(cancelWaveZoom){e.preventDefault();return;}
-    if (!wave.samples.length) return;
+    const {kind,delta}=wavePorts.wheel(e);
+    if(kind==='none')return;
     clearReadout();
-    const delta=Math.abs(e.deltaX||0)>Math.abs(e.deltaY||0)?e.deltaX:e.deltaY;
-    if(!delta)return;
-    const sideways=Math.abs(e.deltaX||0)>Math.abs(e.deltaY||0);
-    if(e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    // The native scroll surface owns vertical scrolling on both sides of
+    // the ruler, even at either edge or when every row already fits.
+    if(kind==='scroll')return;
+    e.preventDefault();
+    if(!wave.samples.length)return;
+    if(kind==='shift'){
       const lane=laneAt(e.clientY),names=SF.scope?.names()||[];
       if(lane&&names.length&&wave.model){
         const selected=new Set(names);
@@ -1865,15 +1936,11 @@ window.SF.hdl = (function () {
         }
       }
     }
-    const desk=!compactWave&&SF.dock?.contentMode?.();
-    if (!sideways && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey &&
-        (desk ? e.clientX<plotRect().left : el.wave.scrollHeight>el.wave.clientHeight+1)) return;
-    e.preventDefault();
     var n = waveSpanN();
     var v = waveWindow();
-    if (e.shiftKey||e.altKey||sideways) wave.view = waveMath.pan(n,wave.view,
+    if (kind!=='zoom') wave.view = waveMath.pan(n,wave.view,
       Math.sign(delta)*(v.b-v.a)*(e.deltaMode?0.15:Math.min(.18,Math.abs(delta)*.0015)));
-    else wave.view = waveMath.zoom(n, wave.view, fracAt(e.clientX), e.deltaY < 0 ? 0.8 : 1.25);
+    else wave.view = waveMath.zoom(n, wave.view, fracAt(e.clientX), delta < 0 ? 0.8 : 1.25);
     renderWave();
     setWaveHint();
   }
@@ -2048,7 +2115,7 @@ window.SF.hdl = (function () {
       if (frame || cur!=='wave'&&!SF.hdlPanels?.ready()) return;
       frame=requestAnimationFrame(function(){
         frame=0;
-        if ((cur==='wave'||SF.hdlPanels?.ready()&&SF.dock.isPanelVisible('hdl')) && !host.closest('[inert]')) renderWave();
+        if ((cur==='wave'||SF.hdlPanels?.ready()&&SF.dock.isPanelVisible('hdl')) && !host.closest('[inert]')) renderWave({scroll:true});
       });
     }
     host.addEventListener('scroll',function(){

@@ -210,7 +210,7 @@
     if(!item)return null;
     const {native:s,view}=item,record=view.record,valid=()=>!s.closed&&parked.get(id)===item;
     return {
-      name:s.name,signals:record.signals,opts:record.opts,book:view.measures,
+      name:s.name,signals:record.signals,opts:record.opts,roster:record.roster,book:view.measures,
       base:s.base,seconds:s.seconds,extent:record.trace.to,
       get view(){return record.view||{a:0,b:record.trace.to};},
       set view(value){if(valid())record.view=value;},
@@ -258,12 +258,13 @@
     if(!alive(s))return;
     s.first=BigInt(progress.first);s.base=s.first;
     const end=BigInt(progress.last),last=end>s.base+8192n?s.base+8192n:end;
-    const lanes=s.signals.slice(0,s.initial).map(x=>x.id);
+    const initialSignals=SF.waveRoster?.initial(s.signals,Math.min(s.initial,SF.waveRoster.DEFAULT_COUNT));
+    const lanes=initialSignals?initialSignals.map(name=>s.byName.get(name).id):s.signals.slice(0,s.initial).map(x=>x.id);
     const draw=await query(s,lanes,s.base,last,3072,'view',++s.seq);
     if(opening!==s||!alive(s))return;
     install(s,draw,3072);
     const total=Number(BigInt(s.progress.last)-s.base),extent=Number(last-s.base);
-    const data=s.record={signals:s.signals.slice(),times:Float64Array.of(0,Math.max(0,extent)),from:0,to:total,
+    const data=s.record={signals:s.signals.slice(),initialSignals,times:Float64Array.of(0,Math.max(0,extent)),from:0,to:total,
       initial:{a:0,b:Math.max(1,extent)},unit:s.unit,seconds:s.seconds,name:s.name,native:s.id,origin:s.type,base:s.base,
       available:s.progress.ticks,indexing:!s.indexed};
     const old=active;

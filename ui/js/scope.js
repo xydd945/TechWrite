@@ -45,7 +45,8 @@
   function pick(name,mode='single',inspect=true){
     if(!name)return;
     if(mode==='range'&&anchor){
-      const list=info().signals.map(s=>s.name),a=list.indexOf(anchor),b=list.indexOf(name);
+      const visible=source.displayed?.();
+      const list=visible?.includes(name)?visible:info().signals.map(s=>s.name),a=list.indexOf(anchor),b=list.indexOf(name);
       if(a<0||b<0)return;
       for(const item of list.slice(Math.min(a,b),Math.max(a,b)+1))selected.add(item);
     }else{
@@ -149,14 +150,17 @@
     dlg.show(filter);filter.oninput();
   }
   document.getElementById('scope-example').onclick=demo;
-  document.getElementById('scope-signals').onclick=viaMenu;
+  const browse=()=>SF.waveBrowser?SF.waveBrowser.toggle():viaMenu();
+  document.getElementById('scope-signals').onclick=browse;
   document.getElementById('scope-file').onclick=()=>document.getElementById('trace-input').click();
   wb.provide('hdl',()=>{
     const s=info(),wave=s.active,valid=s.count>0;
     return [
       {id:'wave.file',label:'打开波形记录…',glyph:'files',action:()=>{SF.hdl.show('wave');document.getElementById('scope-file').click();},core:wave&&!valid?1:0},
       {id:'wave.example',label:'载入模拟波形…',glyph:'hdl',action:demo,core:wave&&!valid?2:0},
-      {id:'wave.signals',label:'查找和选择信号…',glyph:'scopeAdd',action:viaMenu,core:wave&&valid?2:0},
+      {id:'wave.signals',label:'信号库',glyph:'scopeAdd',action:browse,checked:!!SF.waveBrowser?.visible(),
+        disabled:!s.signals.length,reason:'请先打开或采集波形',core:wave&&valid?2:0},
+      {id:'wave.selectAnalysis',label:'选择分析信号…',glyph:'scopeMeasure',action:viaMenu,disabled:!valid,reason:'请先打开或采集波形'},
       {id:'wave.overview',label:'波形全览',glyph:'zoom',action:()=>SF.hdl.resetWaveView(),disabled:!valid,reason:'请先采集或打开波形',core:wave?4:0},
       {id:'wave.zoom',label:'放大波形',glyph:'scopeIn',action:()=>source.zoom(.5),disabled:!valid,reason:'请先采集或打开波形'},
       {id:'wave.sim',label:s.running?'暂停仿真':'继续仿真',glyph:s.running?'pause':'run',action:s.stream?handle(()=>SF.simSession.act(s.running?'pause':'resume')):s.running?source.stop:source.run,

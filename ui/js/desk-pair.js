@@ -126,15 +126,41 @@
   }
   function connectWave(entry,recording,currentView){
     const canvas=el('canvas','pair-canvas'),status=entry.surface.querySelector('small');
-    entry.surface.append(canvas);
-    canvas.title='左键拖框放大，Esc 取消，双击全览。Shift 拖动平移，Shift 滚轮平移或调高选中信号。单击放置 A，Shift 单击放置 B。';
+    const area=el('div','wave-area'),stage=el('div','wave-stage');
+    stage.append(canvas);area.append(stage);entry.surface.append(area);
+    canvas.title='滚轮上下浏览信号，Ctrl + 滚轮缩放时间。左键拖框放大，Esc 取消，双击全览。Shift 拖动平移，Shift 滚轮平移或调高选中信号。单击放置 A，Shift 单击放置 B。';
     canvas.tabIndex=0;
     const {signals,opts,extent,seconds,base,book}=recording;
-    const lines=signals.filter(s=>!opts[s.name]?.hidden&&Number.isInteger(s.id));
+    const board=recording.roster||new SF.waveRoster.Roster(signals,opts);
+    let lines=[],starts=[],disposed=false;
     const format=t=>SF.traceData.scaled(t,seconds);
-    const alive=()=>currentView()&&recording.valid();
+    const alive=()=>!disposed&&currentView()&&recording.valid();
     let scroll=0,scheduled=0,reading=false,queued=false,cache,geometry,selected=null;
     const rowHeight=s=>opts[s.name]?.height||32;
+    function indexRows(){
+      lines=board.indices.map(i=>signals[i]).filter(s=>Number.isInteger(s.id));
+      starts=new Float64Array(lines.length+1);
+      for(let i=0;i<lines.length;i++)starts[i+1]=starts[i]+rowHeight(lines[i]);
+      if(selected&&!lines.includes(selected))selected=null;
+    }
+    function locate(name){
+      const i=lines.findIndex(s=>s.name===name);if(i<0)return;
+      selected=lines[i];scroll=starts[i];schedule();
+    }
+    function change(names,action){
+      if(!alive())return;
+      board.change(names,action);
+      if(action==='add'&&names.length)locate(names[0]);
+      if(action==='replace')scroll=0;
+    }
+    const browser=SF.waveBrowser?.mount(area,{comparison:true,change,locate,valid:alive,
+      restore:()=>change(SF.waveRoster.initial(signals),'replace')});
+    const open=btn('对比波形信号库','scopeAdd',()=>browser?.toggle(),'wl-open-toggle');
+    status.after(open);
+    const unsubscribe=board.listen(()=>{
+      cache=null;indexRows();browser?.sync(board);schedule();
+    });
+    indexRows();browser?.sync(board);
     canvas.onkeydown=e=>{if(e.key==='Escape'){selected=null;schedule();}};
     const local=t=>Number(t-base);
     function schedule(){
@@ -146,28 +172,34 @@
       if(width<3||height<3)return;
       const {a,b}=recording.view,span=b-a;if(!(span>0))return;
       const label=Math.min(203,width*.39),dx=(width-label)/span;
-      scroll=clamp(scroll,0,Math.max(0,lines.length-1));
+      const maxScroll=Math.max(0,starts[lines.length]-Math.max(1,height-33));
+      scroll=clamp(scroll,0,maxScroll);
       const rows=[],bounds=[];
-      let top=33;
-      for(let i=scroll;i<lines.length&&top<height;i++){
+      let lo=0,hi=lines.length;
+      while(lo<hi){const m=(lo+hi)>>>1;if(starts[m+1]<=scroll)lo=m+1;else hi=m}
+      for(let i=lo;i<lines.length;i++){
+        const top=33+starts[i]-scroll;if(top>=height)break;
         const sig=lines[i],h=rowHeight(sig);
-        rows.push(sig);bounds.push({sig,top,h});top+=h;
+        rows.push(sig);bounds.push({sig,top,h});
       }
       const ids=rows.map(r=>r.id),ratio=canvas.ownerDocument.defaultView.devicePixelRatio||1;
-      const signature=[scroll,rows.length,width,ratio,a,b].join(':');
+      const version=board.version;
+      const signature=[version,ids.join(','),width,ratio,a,b].join(':');
+      if(!ids.length)cache={columns:new Map(),signature};
       if(!cache||cache.signature!==signature){
         if(reading){queued=true;return;}
         reading=true;
         try{
           const columns=await recording.read(ids,a,b,Math.min(65536,Math.ceil(width*ratio)));
-          if(!alive())return;
+          if(!alive()||queued||version!==board.version||scheduled)return;
           cache={columns,signature};
         }catch(e){
           if(alive())status.textContent=SF.lab.reason(e);
           return;
         }finally{reading=false;if(queued){queued=false;schedule();}}
       }
-      geometry={a,b,label,dx,bounds};
+      geometry={a,b,label,dx,bounds,maxScroll};
+      canvas.dataset.firstSignal=rows[0]?.name||'';
       const c=canvas.getContext('2d');if(!c)return;
       canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);
       c.setTransform(ratio,0,0,ratio,0,0);
@@ -175,7 +207,8 @@
       const x=t=>label+(t-a)*dx;
       c.font='12px Consolas, monospace';c.textBaseline='middle';
       c.fillStyle=ink('desk-head');c.fillRect(0,0,label,height);
-      c.fillStyle=ink('ink-soft');c.fillText('信号名称',12,17);
+      c.fillStyle=ink('ink-soft');c.fillText('浏览中 · '+lines.length,12,17);
+      if(!lines.length)c.fillText('从上方信号库加入波形',12,63);
       const step=Math.max(1,Math.round(span/Math.max(1,Math.floor((width-label)/90))));
       for(let i=0;i<(width-label)/60+2;i++){
         const t=Math.ceil(a/step)*step+i*step;if(t>b)break;
@@ -183,10 +216,14 @@
         c.fillStyle=ink('ink-soft');c.fillText(format(t),x(t)+3,17);
       }
       c.fillStyle=ink('line');c.fillRect(label-1,0,1,height);
+      c.save();c.beginPath();c.rect(0,33,width,Math.max(0,height-33));c.clip();
       for(let i=0;i<rows.length;i++){
         const {sig,top,h}=bounds[i],net=cache.columns.get(sig.id),y=top+h/2,half=SF.hdlWave.busHalf(h);
         if(sig===selected){c.fillStyle=ink('accent-bg');c.fillRect(0,top,width,h);}
-        c.fillStyle=ink('ink');c.save();c.beginPath();c.rect(0,top,label-5,h);c.clip();c.fillText(sig.name,10,y);c.restore();
+        c.fillStyle=ink('ink');c.save();c.beginPath();c.rect(0,top,label-5,h);c.clip();
+        if(c.measureText(sig.name).width>label-16){c.textAlign='right';c.fillText(sig.name,label-9,y)}
+        else c.fillText(sig.name,10,y);
+        c.restore();
         if(!net?.at?.length)continue;
         const trace={...sig,net};c.strokeStyle=ink(sig.bits===1?'desk-mint':'desk-violet');
         c.lineWidth=1.4;c.fillStyle=c.strokeStyle;
@@ -200,6 +237,11 @@
             if(c.measureText(text).width<v-u-14)c.fillText(text,u+8,y);
           }
         });
+      }
+      c.restore();
+      if(maxScroll){
+        const trackH=height-33,thumb=Math.min(trackH,Math.max(20,trackH*trackH/starts[lines.length]));
+        c.fillStyle=ink('ink-soft');c.globalAlpha=.5;c.fillRect(width-5,33+(trackH-thumb)*scroll/maxScroll,3,thumb);c.globalAlpha=1;
       }
       const cursors=book?.order()||[];
       for(const point of cursors){
@@ -217,17 +259,22 @@
     canvas.onwheel=e=>{
       e.preventDefault();if(!geometry||cancelZoom)return;
       const {a,b,label,dx}=geometry;
-      const delta=e.deltaY||e.deltaX;
-      if(!delta)return;
-      if(e.shiftKey||e.altKey||!e.deltaY){
-        if(selected&&e.shiftKey&&!e.altKey&&e.offsetY>=33){
-          (opts[selected.name]??={}).height=SF.hdlWave.resizeHeight(rowHeight(selected),delta);schedule();
+      const {kind,delta}=SF.hdlWave.wheel(e);
+      if(kind==='none')return;
+      if(kind==='scroll'){
+        const pixels=delta*(e.deltaMode===1?32:e.deltaMode===2?canvas.clientHeight-33:1);
+        const next=clamp(scroll+pixels,0,geometry.maxScroll);
+        if(next!==scroll){scroll=next;schedule()}
+        return;
+      }
+      if(kind!=='zoom'){
+        if(selected&&kind==='shift'&&e.offsetY>=33){
+          (opts[selected.name]??={}).height=SF.hdlWave.resizeHeight(rowHeight(selected),delta);indexRows();schedule();
         }else range(a+Math.sign(delta)*(b-a)*.15,b-a);
         return;
       }
-      if(e.offsetX<label){scroll+=Math.sign(delta)*3;schedule();return;}
-      const scale=e.deltaY>0?1.25:.8;
-      range(a+(e.offsetX-label)/dx*(1-scale),(b-a)*scale);
+      const scale=delta>0?1.25:.8;
+      range(a+Math.max(0,e.offsetX-label)/dx*(1-scale),(b-a)*scale);
     };
     canvas.onpointerdown=e=>{
       if(!geometry||e.button!==0||cancelZoom)return;
@@ -240,8 +287,8 @@
       if(!e.shiftKey){
         const r=canvas.getBoundingClientRect();
         cancelZoom=SF.hdlWave.boxZoom(e,{
-          host:canvas,container:entry.surface,left:r.left+label,width:r.width-label,
-          top:r.top-entry.surface.getBoundingClientRect().top+33,height:Math.max(0,r.height-33),
+          host:canvas,container:stage,left:r.left+label,width:r.width-label,
+          top:r.top-stage.getBoundingClientRect().top+33,height:Math.max(0,r.height-33),
           view:{a,b},format,done:()=>{cancelZoom=null;},
           commit:(first,last)=>{
             if(!alive())return;
@@ -269,9 +316,9 @@
       };
       canvas.onlostpointercapture=()=>{canvas.onpointerup=canvas.onpointermove=null;};
     };
-    canvas.ondblclick=()=>range(0,extent);
+    canvas.ondblclick=()=>{if(!lines.length)browser?.open();else range(0,extent)};
     const ro=new ResizeObserver(schedule);ro.observe(canvas);
-    entry.dispose=()=>{cancelZoom?.();ro.disconnect();cancelAnimationFrame(scheduled);};schedule();
+    entry.dispose=()=>{disposed=true;unsubscribe();browser?.dispose();cancelZoom?.();ro.disconnect();cancelAnimationFrame(scheduled);};schedule();
   }
   function sync(){
     for(const [id,item] of independent)if(!SF.traceNative.compare(id)){

@@ -1,0 +1,71 @@
+/* The library shares the wave panel's height. The timeline, viewport and
+   overview in .wave-stage retain a single origin when the library resizes. */
+.wave-area{position:relative;display:flex;flex:1 1 0;min-height:0;min-width:0;overflow:hidden;isolation:isolate}
+.wave-stage{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;flex:1 1 0}
+.wave-stage.wl-drop::after{content:'加入波形';display:grid;place-items:center;position:absolute;inset:4px;border:2px dashed var(--accent);background:color-mix(in srgb,var(--paper) 88%,transparent);z-index:10;color:var(--accent);font:600 14px var(--interface);pointer-events:none}
+.wave-area [hidden]{display:none!important}
+.wave-area .wave-library{position:relative;display:flex;flex-direction:column;flex:0 0 var(--wl-width,252px);box-sizing:border-box;
+  min-height:0;min-width:0;overflow:hidden;background:var(--desk-surface,var(--paper));color:var(--ink);font:12px/1.45 var(--interface,system-ui);user-select:none}
+.wave-library svg,.wl-open-toggle svg{flex:none;width:15px;height:15px;pointer-events:none}
+.wave-library button,.wl-open-toggle{display:inline-flex;align-items:center;justify-content:center;flex:none;gap:5px;height:25px;min-width:24px;
+  box-sizing:border-box;border:0;border-radius:5px;padding:0;background:transparent;color:var(--ink-soft);font:inherit;cursor:pointer}
+.wave-library button:disabled{opacity:.45;cursor:default}
+.wave-library button:focus-visible,.wl-open-toggle:focus-visible{outline:1px solid var(--accent);outline-offset:-1px}
+.wave-library button:enabled:hover,.wl-open-toggle:hover{background:var(--accent-bg);color:var(--accent)}
+.wl-head,.wl-tabs,.wl-search,.wl-foot,.wl-row{display:flex;align-items:center;box-sizing:border-box;min-width:0}
+.wl-head,.wl-tabs,.wl-search,.wl-foot{flex:none}
+.wl-head{height:40px;gap:5px;padding:0 7px 0 12px;border-bottom:1px solid var(--line-soft)}
+.wl-head>svg{color:var(--accent);margin-right:2px}
+.wl-head>strong{font-size:12px;flex:1;font-weight:600}
+.wl-tabs{gap:13px;padding:0 11px;height:34px}
+.wl-tabs button{height:100%;min-width:0;gap:4px;border-radius:0;position:relative;white-space:nowrap}
+.wl-tabs button[aria-pressed=true]{font-weight:600;color:var(--accent)}
+.wl-tabs button[aria-pressed=true]::after{content:"";position:absolute;bottom:0;left:0;right:0;height:2px;background:currentColor}
+.wl-tabs button:enabled:hover{background:none}
+.wl-quantity{font:11px var(--font-mono);font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+.wl-search{height:29px;gap:6px;margin:8px 9px 7px;padding:0 7px;color:var(--ink-soft);background:var(--paper-2);border:1px solid var(--line);border-radius:5px}
+.wl-search:focus-within{border-color:var(--accent)}
+.wl-search svg{width:13px}
+.wl-search input.lab-control:focus,.wl-search input.lab-control:focus-visible{box-shadow:none;outline:0!important;border-color:transparent}
+.wl-search input.lab-control{font:inherit;min-width:0;width:100%;height:26px;background:none;color:var(--ink);border:none;outline:0;box-shadow:none;padding:0}
+.wl-list{outline:none;overflow-x:hidden;padding:0 3px 2px}
+.wl-row{height:28px;gap:6px;cursor:default;padding:0 4px 0 calc(5px + var(--level)*12px);border-radius:4px;white-space:nowrap}
+.wl-symbol{min-width:0;overflow:hidden;text-overflow:ellipsis;flex:1;font:12px var(--font-mono)}
+.wl-row small{font:11px var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink-soft);flex:none}
+.wl-row>svg{color:var(--desk-sky,var(--accent-link));width:14px}
+.wl-row.wl-bus>svg{color:var(--desk-violet,var(--accent-link))}
+.wl-module{cursor:pointer;gap:4px}
+.wl-module .wl-symbol{font-weight:600}
+.wl-module>svg:first-child{width:11px;color:var(--ink-soft)}
+.wl-module>svg:nth-child(2){color:var(--accent);margin-right:2px}
+.wl-row[draggable=true]{cursor:grab}
+.wl-row .wl-row-action{width:22px;min-width:22px;height:22px;color:var(--ink-soft)}
+.wl-row .wl-row-action svg{width:13px;height:13px}
+.wl-list .wl-row:hover{background:var(--paper-2)}
+.wl-list .wl-row[aria-selected=true]{color:var(--accent);background:var(--accent-bg)}
+.wl-list .wl-row.is-active{box-shadow:none}
+.wl-list:focus .wl-row.is-active{outline:1px solid color-mix(in srgb,var(--accent) 60%,transparent);outline-offset:-1px}
+.wl-row:hover .wl-row-action{color:var(--accent);background:var(--accent-bg)}
+.wl-message{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:10px;text-align:center;color:var(--ink-soft);min-height:0}
+.wl-message button.wl-jump{padding:0 10px;color:var(--accent);background:var(--accent-bg)}
+.wl-list[aria-busy=true]{pointer-events:none}
+.wl-foot{border-top:1px solid var(--line-soft);padding:5px 8px;gap:4px;min-height:37px}
+.wl-foot .wl-apply{flex:1;min-width:0;background:var(--accent-bg);color:var(--accent);font-weight:600;white-space:nowrap}
+.wl-foot .wl-apply:hover:enabled{background:color-mix(in srgb,var(--accent) 20%,transparent)}
+.wl-foot .wl-reset{width:26px}
+.wl-foot button.wl-suggestion:disabled{background:none;color:var(--ink-soft);opacity:1;justify-content:flex-start;padding-inline:4px;font-weight:400;font-size:11px}
+.wl-row .wl-symbol{letter-spacing:0}
+.wl-open-toggle{color:var(--accent)}
+.wl-grip{width:5px;flex:none;position:relative;cursor:col-resize;outline:0;touch-action:none;background:var(--paper)}
+.wl-grip::before{content:"";position:absolute;inset:0 2px;background:var(--line)}
+.wl-grip:is(:hover,:focus-visible,:active)::before{inset:0 1px;background:var(--accent)}
+.wl-overlay .wave-library{position:absolute;z-index:6;inset:0 auto 0 0;width:min(302px,calc(100% - 20px));box-shadow:var(--float-shadow);border-right:1px solid var(--line)}
+.wl-curtain{position:absolute;z-index:5;inset:0;background:#07111c45}
+.wl-empty-action{margin:8px auto;padding:5px 12px;color:var(--accent);border:1px solid var(--line);border-radius:5px;background:var(--accent-bg);cursor:pointer}
+.hdl-wave .hdl-wave-empty.wl-empty{height:100%;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:13px}
+.wl-empty>strong{font-weight:600;color:var(--ink);font-size:15px}
+.wl-empty>svg{width:32px;height:32px;color:var(--accent)}
+.wl-empty>span{font-size:12px;color:var(--ink-soft)}
+.wave-area .pair-canvas{flex:1 1 0;min-height:0}
+.wave-area .wave-stage>.hdl-wave{min-height:0;min-width:0;overflow-y:auto;overscroll-behavior:contain}
+@media (forced-colors:active){.wl-tabs button[aria-pressed=true],.wl-row[aria-selected=true]{outline:1px solid Highlight}}
