@@ -1495,8 +1495,32 @@ window.SF.markdown = (function () {
     } else {
       return '';
     }
-    /* 渲染视图里手写的 $...$ 还没变成 span 时，先归一化：
-       否则下面的 Markdown 转义会把 \int_0^1 写成 \int\_0^1，公式就废了。 */
+    // Unused navigation targets must not create blank lines on save.
+    for(const p of holder.querySelectorAll('p[data-dw-landing]')){
+      if(!p.textContent&&!p.querySelector(':not(br)'))p.remove();
+      else p.removeAttribute('data-dw-landing');
+    }
+    // WebView editing, especially IME and paste, may represent literal
+    // line breaks as BR. Convert only the detached serialization copy.
+    for(const pre of holder.querySelectorAll('pre')){
+      const code=pre.querySelector(':scope > code');
+      if(!code&&!pre.hasAttribute('data-dw-fence'))continue;
+      for(const br of pre.querySelectorAll('br'))br.replaceWith('\n');
+      // An empty inline CODE is not always a caret host in WebView2.
+      // Input may have become its sibling. Keep every character, the
+      // original block language and the user's native undo history.
+      const body=code||holder.ownerDocument.createElement('code');
+      const lang=pre.getAttribute('data-dw-fence');
+      if(lang&&/^[\w+#.-]+$/.test(lang))body.className='language-'+lang;
+      if(pre.childNodes.length!==1||pre.firstChild!==body){
+        body.textContent=pre.textContent;
+        pre.replaceChildren(body);
+      }
+      // A void child makes Turndown keep an otherwise blank fenced block.
+      // Its textContent remains unchanged and only the clone is touched.
+      if(!body.textContent.trim())body.append(holder.ownerDocument.createElement('br'));
+    }
+    // Resolve live math before Markdown escaping can change literal TeX.
     if (SF.math && SF.math.normalizeIn) SF.math.normalizeIn(holder);
     var footnoteDefs = collectExtensions(holder);
     /* 层级折叠是渲染层装饰：切换按钮和 section/body 包裹不能写回 Markdown。 */

@@ -10,6 +10,7 @@
 
   var doc = document.getElementById('doc');
   var preview = document.getElementById('preview');
+  const codeBlockInput=SF.codeBlockInput?.create(doc,()=>isEditable()&&view==='wysiwyg'&&!doc.inert&&!composing);
   var source = document.getElementById('source');
   if (SF.sourceEditor) source = SF.sourceEditor.create(source);
   var lineNumbers = document.getElementById('line-numbers');
@@ -1691,6 +1692,7 @@
 
   /* ---------- views ---------- */
   function applyViewChrome(mode) {
+    codeBlockInput?.reset();
     document.body.classList.remove('view-wysiwyg', 'view-source', 'view-split');
     document.body.classList.add('view-' + mode);
     var ws = document.getElementById('workspace');
@@ -2757,6 +2759,7 @@
     var usePreviewCache = configMatches && restoreView === 'split' && !!tab.previewCache && tab.previewCacheMd === tab.md;
     SF.regmap?.releaseViewport?.(doc);
     SF.regmap?.releaseViewport?.(preview);
+    codeBlockInput?.reset();
     doc.replaceChildren();
     preview.replaceChildren();
     if (useDocCache) doc.appendChild(tab.domCache);
@@ -16819,9 +16822,10 @@
   }
 
   function insertCodeBlockHtml() {
-    document.execCommand('insertHTML', false, '<pre><code></code></pre><p><br></p>');
-    var code = doc.querySelector('pre code');
-    if (code) selectElementContents(code);
+    const marker='dw-fence-'+Date.now();
+    doc.ownerDocument.execCommand('insertHTML',false,'<pre id="'+marker+'"><code><br></code></pre><p><br></p>');
+    const pre=doc.querySelector('#'+marker);
+    if(pre){pre.removeAttribute('id');pre.setAttribute('data-dw-fence','');focusStartOf(pre.querySelector('code')||pre)}
   }
 
   async function insertTimingTemplate() {
@@ -17026,6 +17030,7 @@
   }
 
   doc.addEventListener('paste', function (event) {
+    if(codeBlockInput?.paste(event))return;
     var files = imageFiles(event.clipboardData);
     if (files.length) {
       event.preventDefault();
@@ -17350,10 +17355,10 @@
       else SF.toast('节点需要选择同一段落内的文字');
       return;
     } else if (id === 'codeblock') {
-      var codeHtml = '<pre><code></code></pre><p><br></p>';
+      var codeHtml = '<pre data-dw-fence=""><code><br></code></pre><p><br></p>';
       var codePre = block.textContent.trim() ? insertHtmlAfter(block, codeHtml) : replaceBlock(block, codeHtml);
       var code = codePre && codePre.querySelector('code');
-      if (code) selectElementContents(code);
+      if (code) focusStartOf(code);
     } else if (id === 'table') {
       openTableEditor(block, 'slash');
       return;
@@ -17544,6 +17549,8 @@
   }
   /* ---------- table / code keyboard ---------- */
   doc.addEventListener('keydown', function (event) {
+    if(composing||event.isComposing||event.keyCode===229)return;
+    if(codeBlockInput?.key(event))return;
     if (automd && automd.handleKeyDown(event)) return;
     if (event.key === 'Tab') {
       /* 某些 WebView2/contenteditable 组合下 keydown 的 target 是正文根节点而不是 li，
@@ -17575,13 +17582,6 @@
           indentListItem(bsItem, true, true);
           return;
         }
-      }
-    }
-    if (event.key === 'Enter') {
-      var pre = event.target.closest ? event.target.closest('pre') : null;
-      if (pre && !event.shiftKey) {
-        event.preventDefault();
-        document.execCommand('insertText', false, '\n');
       }
     }
   });

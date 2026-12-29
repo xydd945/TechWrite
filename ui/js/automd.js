@@ -300,6 +300,8 @@ window.SF.createAutoMarkdown = function (options) {
     var pre = document.createElement('pre');
     var code = document.createElement('code');
     if (fence[2]) code.className = 'language-' + fence[2];
+    pre.setAttribute('data-dw-fence',fence[2]);
+    code.appendChild(document.createElement('br'));
     pre.appendChild(code);
     var after = document.createElement('p');
     after.innerHTML = '<br>';
@@ -307,7 +309,7 @@ window.SF.createAutoMarkdown = function (options) {
     parent.insertBefore(pre, block);
     parent.insertBefore(after, block);
     parent.removeChild(block);
-    selectElement(code);
+    placeCaret(code,0);
     onChange('fence');
     event.preventDefault();
     return true;
