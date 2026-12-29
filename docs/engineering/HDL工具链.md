@@ -34,4 +34,26 @@ Verilator 和 Icarus 在这台测试机的 PATH 中都不可用。表中对两�
 
 ## 电路图与仿真
 
-通过 [ELK 的 Worker 接口](https://github.com/kieler/elkjs#api) 注入经典 Worker，复用 [DigitalJS 内置的 ELK](../../ui/vendor/hdl/README.md)。缓存只存最近一次布局，以相同顺序的元件、端口、连接、布局设置与几何信息校验。边的临时 ID 在复用时重新绑定，结果不完整则回到原生 DigitalJS 布局。空闲 60 秒卸载布局 Worker。绘制过程中可以取消，清理专属 SVG 画布、监听器和任务。交互仿真、波形采样和 SVG 视图构造仍在 WebView 中执行。原语适配和综合图上的交互仿真不能代替 FPGA 厂商的时序分析和完整事件仿真。
+### 运行入口与工具链
+
+默认模板在 [sdk/hdl/Makefile](../../sdk/hdl/Makefile)。用户在流程中选择 `schematic` 后，运行记录、确认、停止和 Log 由 `hdl-workflow.js` 管理。只对随包的可信模板使用内置适配器。通用设计读取模板中的 `YOSYS_STEPS`，先校验命令，再用应用内的 YoWASP Yosys 执行。输入为工程文件清单及编辑缓冲的快照，输出在虚拟文件系统。Xilinx 7 系列沿用独立映射配方。用户加载的本地或 SSH Makefile 始终交给原有执行器，目标名相同也不会替换其行为。
+
+### 大图数据流
+
+```text
+流程 → 工程快照 → 综合 Worker（YoWASP Yosys）
+                    ├─ RTL JSON → 逻辑图预览
+                    ├─ RTLIL → 门级映射与转换
+                    └─ MessagePort → 原理图 Worker → ImageBitmap → 工作台
+                                      └─ DigitalJS → 端口采样 → 波形
+```
+
+- **分阶段输出**　通用流程在门级映射前保存 RTL JSON 与 RTLIL，后续映射读取同一份 RTLIL。大型且可转换的 RTL 图先提供浏览。完整门级布局就绪后启用层级选择器，不替换用户已调整的 RTL 视口。
+- **主线程开销**　完整的图通过 Worker 间的 MessageChannel 直接传递。主窗口只拿进度、统计、顶层端口、日志、选中对象和视口位图。Yosys 与转换器均在 Web Worker 中，因此没有通过 Tauri 再复制完整 JSON。Rust 继续负责磁盘读取、工具发现和外部 Make 进程。
+- **布局与渲染**　`hdl-net-geometry.js` 对信号依赖进行稳定分层，反馈边只在排序时断开。按列定位元件，裁剪视口外图元，批量绘制连线。工作台先用合成变换平移缩放上一帧，同时最多等待一张新位图。各层级和各实例分别保留视口。复制图片时由工作线程另绘透明 PNG。
+- **仿真**　首次运行时才在独立绘图线程中载入同版本 DigitalJS 的门模型、四态向量和事件队列。大图不建立 JointJS 的完整 DOM 或同步电路对象。驱动命令、稳定点和顶层采样通过消息交互。原语适配和逻辑仿真不能替代厂商的时序分析或完整事件仿真。
+- **取消与回收**　每个任务关联请求编号。终止时取消合成线程和待提交画布，丢弃过期结果。成功后才替换上一份已完成的图。取消和失败不会退回主线程执行 ELK。保留旧 API 使用的小图 SVG 路径，内置流程走 Worker。
+
+### 验证
+
+运行 `node tools/test-hdl-scene.js` 检查大图命中、反馈、嵌套子模块与真实 DigitalJS 门级逻辑。浏览器检查入口为 `node tools/workbench/dual-browser.cjs --hdl-schematic`，设置 `DW_HDL_FLOW=1` 走真实流程按钮。可用 `DW_HDL_SAMPLE` 指向已授权的单个源文件，`DW_HDL_TOP` 覆盖顶层。不指定文件时使用 Atlas 教学样例。桌面运行时在私有测试目录使用副本，结束后清理。
