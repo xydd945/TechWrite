@@ -24,7 +24,7 @@
 DigWriter 面向 FPGA、数字电路和嵌入式团队。可以先在 PDF 定位网络名，沿实例走到信号定义，在寄存器表里核对偏移，再把仿真波形和命令结果写进评审记录。文档和源码仍放在你的项目文件夹里，可以用 Git 审阅和交付。常用阅读、编辑、图谱、离线识别与 HDL 分析均在本机运行。SSH 和模型服务按需连接。
 
 <!-- digwriter-version -->
-当前版本 **v3.5.0**。 文件树与大纲合在一处。代码、Markdown 和 Log 右侧新增全局缩略图与概览标尺，可以预览上下文、追踪信号和定位报错。AI 精灵支持本地模型管理。 TechWrite 是仓库名，应用沿用 DigWriter 产品身份。 [发布页](https://github.com/xydd945/TechWrite/releases/tag/v3.5.0) · [变更记录](CHANGELOG.md)
+当前版本 **v3.6.0**。 打开远端 FSDB 时可检测并指定转换工具。查找栏跟随当前分栏，AI 对话框跟随精灵并支持八向拉伸。使用兼容的本机精选模型包时，新配置默认选择 Izumi。 TechWrite 是仓库名，应用沿用 DigWriter 产品身份。 [发布页](https://github.com/xydd945/TechWrite/releases/tag/v3.6.0) · [变更记录](CHANGELOG.md)
 <!-- /digwriter-version -->
 
 ## 安装和启动

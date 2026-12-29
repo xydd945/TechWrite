@@ -65,11 +65,11 @@
     "product": "DigWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-29",
-    "latest": "3.5.0",
+    "latest": "3.6.0",
     "dataSources": [
       {
-        "name": "docs/reports/2026-12-29-3.5.0-发布说明.md",
-        "use": "v3.5.0 版本发布：文件树与大纲合在一处。代码、Markdown 和 Log 右侧新增全局缩略图与概览标尺，可以预览上下文、追踪信号和定位报错。AI 精灵支持本地模型管理。"
+        "name": "docs/reports/2026-12-29-3.6.0-发布说明.md",
+        "use": "v3.6.0 版本发布：打开远端 FSDB 时可检测并指定转换工具。查找栏跟随当前分栏，AI 对话框跟随精灵并支持八向拉伸。使用兼容的本机精选模型包时，新配置默认选择 Izumi。"
       }
     ],
     "conventions": {
@@ -81,6 +81,108 @@
     }
   },
   "releases": [
+    {
+      "version": "3.6.0",
+      "date": "2026-12-29",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已构建",
+      "gitTag": "v3.6.0",
+      "summary": "打开远端 FSDB 时可检测并指定转换工具。查找栏跟随当前分栏，AI 对话框跟随精灵并支持八向拉伸。使用兼容的本机精选模型包时，新配置默认选择 Izumi。",
+      "highlights": [
+        "远端 FSDB 导入支持登录 Bash 与交互式 Bash，检查 PATH、Verdi 安装目录和 verdi 所在目录。可指定 fsdb2vcd 绝对路径，按主机、端口、账号和主机指纹记忆。工具缺失、执行权限、源文件、授权和临时空间问题分别提示。",
+        "全局查找与面板查找靠近当前区域的右上角，窄面板将选项移到下一行。支持分屏终端、只读对照、Log 和独立编辑器窗口。扩大 HTML 报告查找框，修正加载后锚点定位时机。",
+        "窗口内的 AI 对话框随精灵移动，靠边自动换侧。四条边与四个角均可拖动，重开保留尺寸和输入草稿，图钉可暂停跟随。",
+        "Live2D 目光跟随应用窗口内的指针，眼睛先动，头部随后转向。保留灵核球、本地导入、模型切换与可选 Lumi。公开包不带个人模型或其运行库。",
+        "更新远端转换、查找替换和悬浮助手的图文手册。保留上一版安装标识与配置目录。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（三卡片向导）",
+          "fileName": "DigWriter_3.6.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "f9b34e134034342f467b3baa73a61be37b4c2790f1c82f994fe248b6408f2689",
+          "sizeBytes": 120392704,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/DigWriter_3.6.0_x64-setup.exe",
+          "note": "Rust/WebView2 向导内嵌 Inno Setup 7 引擎，包含离线手册和许可证。程序版本 3.6.0。",
+          "giteeNote": "待发布回填"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "DigWriter_3.6.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "32028bde5efcd810b9db1f87305617158af40dc3d4d32ee6106d068e09b359f1",
+          "sizeBytes": 114689672,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/DigWriter_3.6.0_x64-portable.zip",
+          "note": "内含桌面程序、图标、离线图文手册、Atlas 工程、许可及三个运行资源目录。已逐项校验压缩包内容。需要随附 X Server 时请使用安装版。",
+          "giteeNote": "待发布回填"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v3.6.0.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "cefab2974ceec16aaf924230e16a10b8c6fe5d202ea49e734879b26f80ccea80",
+          "sizeBytes": 315,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/SHA256SUMS-v3.6.0.txt",
+          "note": "3 行（安装版 / 便携版 / 独立可执行文件），格式 `sha256  name  size`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF），逐项与发布说明 §5 一致。",
+          "giteeNote": "待发布回填"
+        }
+      ],
+      "assetNote": "本地安装版、便携包和校验清单已生成。独立主程序 dig-writer.exe 随便携包分发。发布校验完成后提供下载链接。",
+      "published": null,
+      "verification": [
+        {
+          "label": "发布与校验",
+          "value": "使用同一批本机构建的文件生成校验清单。"
+        },
+        {
+          "label": "前端检查与回归",
+          "value": "133 个 Node 回归脚本、核心 JS 语法检查和安装向导默认 Rust 测试均通过。"
+        },
+        {
+          "label": "站点数据",
+          "value": "`node site/check-data.js` 全部检查通过（内嵌快照一致、离线检查、产物文件名 / 体积 / SHA256 与实测一致）"
+        },
+        {
+          "label": "构建与打包",
+          "value": "Tauri Release 主程序 dig-writer.exe（105,614,336 B）。Rust/WebView2 向导内嵌 Inno Setup 7（lzma2）安装引擎（120,392,704 B）。便携包包含图文手册，逐文件验证完成（114,689,672 B）。"
+        },
+        {
+          "label": "真机验证",
+          "value": "在 Windows 10、WebView2 159 隔离环境验证对话框跟随、八向拉伸、独立窗口、PDF、日志与分屏查找。精选包另行测试了真实 Live2D 眼球参数。通过已核对主机身份的 SSH 会话在一个临时 Linux 目录生成 FSDB 并分别经登录和交互式 Bash 读取 /tb/data，5、10、20 ns 的值为 00000101、00000111 和 10xz0101，验证后清理目录。模拟环境另测工具缺失、路径切换和跨主机隔离。"
+        }
+      ],
+      "knownIssues": [
+        "远端提取需要该主机可用的授权 fsdb2vcd 及足够的临时磁盘空间。工具检测只验证路径和执行权限。不同主机或不同版本工具仍需分别验证。",
+        "公开版首次启动时没有兼容模型包则显示灵核球。可选模型及运行库需有使用授权。工作台不会跟踪其他应用内的鼠标。",
+        "Windows x64 安装版和主程序未附可信发布者签名，请按校验清单核对下载内容。"
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-29-3.6.0-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "3.5.0",
       "date": "2026-12-29",
