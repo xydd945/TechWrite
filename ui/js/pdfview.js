@@ -308,6 +308,7 @@ window.SF.pdf = (function () {
       },
       getDocument: function () { return state.doc; },
       search: search,
+      begin:function(){findOrigin=searchOrigin();},finish:function(){findOrigin=null;},
       next: next,
       prev: prev,
       clear: clear,
@@ -2622,7 +2623,7 @@ window.SF.pdf = (function () {
       var previous = root.querySelectorAll('.pdf-hit.current');
       for (var i = 0; i < previous.length; i += 1) previous[i].classList.remove('current');
       if (!s || s.index < 0) return;
-      var hits = root.querySelectorAll('.pdf-hit[data-pdf-hit="' + s.index + '"]');
+      var hits = root.querySelectorAll('.pdf-hit[data-pdf-hit="' + (s.index-(s.prefix||0)) + '"]');
       for (var j = 0; j < hits.length; j += 1) hits[j].classList.add('current');
     }
 
@@ -2673,26 +2674,51 @@ window.SF.pdf = (function () {
       return left + frac * width;
     }
 
+    var findOrigin=null;
+    function searchOrigin(){
+      return {page:state.numPages?pageAtScroll():0,
+        y:logicalScrollTop()+scroller.clientHeight*.5,x:scroller.scrollLeft+scroller.clientWidth*.5};
+    }
+    function distanceToMatch(origin,hit){
+      const page=hit.page,st=state.pageStates[page];
+      if(!st?.textContent)return 0;
+      const dy=pageTop(page)+matchOffsetTop(st,hit)*state.scale-origin.y;
+      const dx=pageLeft(page)+matchOffsetLeft(st,hit)*state.scale-origin.x;
+      return dx*dx+dy*dy;
+    }
+    function nearestMatch(origin,matches){
+      let best=-1,pages=Infinity,dist=Infinity;
+      for(let i=0;i<matches.length;i++){
+        const hit=matches[i],delta=Math.abs(hit.page-origin.page);
+        if(delta>pages)continue;
+        const d=distanceToMatch(origin,hit);
+        if(delta<pages||d<dist||d===dist&&best>=0&&matches[best].page<origin.page&&hit.page>=origin.page){
+          best=i;pages=delta;dist=d;
+        }
+      }
+      return best;
+    }
     function focusMatch(index) {
       dismissJumpFocus();
       var s = state.search;
       if (!s || index<0 || index>=s.count) return;
-      var match=s.matches[index];
+      var match=s.matches[index],logical=index-(s.prefix||0);
       if (s.blocks) {
-        var l=0,r=s.blocks.length;
+        const earlier=logical<0,blocks=earlier?s.earlier:s.blocks;
+        var l=0,r=blocks.length;
         while(l<r) {
           var mid=(l+r)>>>1;
-          if (s.blocks[mid].base<=index) l=mid+1;
+          if(earlier?blocks[mid].base>logical:blocks[mid].base<=logical)l=mid+1;
           else r=mid;
         }
-        var block=s.blocks[l-1], off=(index-block.base)*2;
-        match={page:block.page,start:block.offsets[off],end:block.offsets[off+1],index:index};
+        var block=blocks[earlier?l:l-1], off=(logical-block.base)*2;
+        match={page:block.page,start:block.offsets[off],end:block.offsets[off+1],index:logical};
       }
       if (!match) return;
       var st = state.pageStates[match.page];
       if (st && !st.textContent && !st.textError) {
         getPageText(st).catch(function (err) {st.textError=err;}).then(function () {
-          if (!state.destroyed && state.search===s && s.index===index) focusMatch(index);
+          if (!state.destroyed && state.search===s && s.index-(s.prefix||0)===logical) focusMatch(s.index);
         });
         return;
       }
@@ -2714,7 +2740,7 @@ window.SF.pdf = (function () {
         renderNearby();
       }
       ensurePageRendered(match.page).then(function () {
-        if (state.destroyed || state.search !== s || s.index !== index) return;
+        if (state.destroyed || state.search !== s || s.index-(s.prefix||0) !== logical) return;
         applyCurrentClass();
       });
     }
@@ -2762,7 +2788,7 @@ window.SF.pdf = (function () {
       s.matches = matches;
       s.byPage = byPage;
       s.count = matches.length;
-      s.index = matches.length ? 0 : -1;
+      s.index = nearestMatch(s.origin,matches);
       paintAllHighlights();
       if (s.index >= 0) focusMatch(s.index);
       return { count: s.count, index: s.index };
@@ -2785,7 +2811,11 @@ window.SF.pdf = (function () {
       if (state.destroyed || state.search!==s) return;
       s.pending=true;
       s.scanned=0;
-      s.blocks=[];
+      // Search the current page first, then alternate around it. Stable
+      // signed IDs keep existing highlights valid when earlier pages arrive.
+      s.blocks=[];s.earlier=[];s.prefix=0;
+      const seed=clamp(s.origin.page,0,Math.max(0,state.numPages-1));
+      let left=seed-1,right=seed,batch=[];
       state.pendingSeq=0;
       var regex;
       function stale() {return state.destroyed || state.search!==s || !s.pending;}
@@ -2799,9 +2829,12 @@ window.SF.pdf = (function () {
       async function nextBatch() {
         if (stale()) return;
         var input=[];
-        var end = Math.min(state.numPages,s.scanned+16);
+        var end = Math.min(state.numPages,s.scanned+(s.scanned?16:1));
+        batch=[];
         try {
-          for (var i=s.scanned;i<end;i++) {
+          while(s.scanned+batch.length<end) {
+            const i=left<0||right<state.numPages&&right-seed<=seed-left?right++:left--;
+            batch.push(i);
             if (stale()) return;
             if (state.paused) await new Promise(function (resolve) { state.resumeJobs.push(resolve); });
             if (stale()) return;
@@ -2827,18 +2860,35 @@ window.SF.pdf = (function () {
           if (stale()) return;
           clearTimeout(s.timer);
           if (event.data.error) {finish(event.data.error);return;}
-          var before=s.count;
-          event.data.results.forEach(function (offsets) {
-            var page=s.scanned++;
-            if (!offsets.length) return;
-            var block={page:page,base:s.count,offsets:offsets};
-            s.blocks.push(block);
+          let first=null;
+          event.data.results.forEach(function (offsets,i) {
+            const page=batch[i],length=offsets.length/2;
+            s.scanned++;
+            if (!length) return;
+            const earlier=page<seed;
+            const block={page,base:earlier?-(s.prefix+length):s.count-s.prefix,offsets};
+            (earlier?s.earlier:s.blocks).push(block);
+            if(earlier){
+              s.prefix+=length;
+              if(s.index>=0)s.index+=length;
+            }
+            if(!s.count)first=block;
             s.byPage[page]=block;
-            s.count+=offsets.length/2;
+            s.count+=length;
             if (state.pageStates[page].active) paintPageHighlights(page);
           });
           state.readyPages=Math.max(s.scanned,state.readyPages);
-          if (!before && s.count) {s.index=0;focusMatch(0);}
+          if (first){
+            let offset=0,best=Infinity;
+            if(first.page===seed){
+              for(let k=0;k<first.offsets.length;k+=2){
+                const d=distanceToMatch(s.origin,{page:seed,start:first.offsets[k]});
+                if(d<best){offset=k/2;best=d;}
+              }
+            }
+            s.index=first.base+s.prefix+offset;
+            focusMatch(s.index);
+          }
           if (s.scanned>=state.numPages) { finish(); return; }
           notifySearch(s);
           nextBatch();
@@ -2853,6 +2903,7 @@ window.SF.pdf = (function () {
       var q = query == null ? '' : String(query);
       var s = {
         seq: ++state.searchSeq,
+        origin:findOrigin||searchOrigin(),
         query: q,
         opts: {
           caseSensitive: !!searchOpts.caseSensitive,

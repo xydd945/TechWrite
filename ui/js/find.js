@@ -28,6 +28,7 @@ window.SF.find = (function () {
     replaceInput: null,
     replaceRow: null,
     replaceButtons: [],
+    selectionButton:null,
     error: null,        // 当前查询的正则错误（字符串）；null = 没问题
     surfaces: []      // [{ el, factory }]，PDF 预览这类外部查看器注册进来
   };
@@ -68,6 +69,72 @@ window.SF.find = (function () {
     var listener, worker, remote, busy=false, revision=0;
     var watching=false, committing=false, refresh=0, queuedSteps=0;
 
+    let origin=null,selection=null,locked=false,invalid=false;
+    function anchor() {
+      if(readonly)return readonly.anchor?.()??0;
+      if(el.editor?.searchAnchor)return el.editor.searchAnchor();
+      const caret=el.selectionStart||0;
+      const node=el.querySelector?.('textarea')||el;
+      if(!node.clientHeight||node.tagName!=='TEXTAREA')return caret;
+      const lineHeight=parseFloat(node.ownerDocument.defaultView.getComputedStyle(node).lineHeight)||18;
+      const top=node.scrollTop/lineHeight,bottom=top+node.clientHeight/lineHeight;
+      // Textarea fallback, e.g. in the plain editor. Scan only as far as
+      // the viewport, without splitting an entire large document into rows.
+      let start=0,center=0;
+      const middle=Math.floor((top+bottom)/2),text=content();
+      for(let i=0;i<=bottom;i++){
+        if(i===middle)center=start;
+        const end=text.indexOf('\n',start);
+        if(i+1>top&&caret>=start&&(end<0||caret<=end))return caret;
+        if(end<0)return start;
+        start=end+1;
+      }
+      return center;
+    }
+    function capture() {
+      if(readonly)return null;
+      const ranges=el.editor?.ranges?.map(r=>[r.from,r.to])||[[el.selectionStart,el.selectionEnd]];
+      const picked=ranges.filter(([a,b])=>Number.isInteger(a)&&b>a);
+      return picked.length?{ranges:picked,binding:el.editor?.binding,text:content()}:null;
+    }
+    function begin(){
+      origin=anchor();
+      selection=capture();locked=invalid=false;
+    }
+    function validScope(){
+      return !!selection&&selection.binding===el.editor?.binding&&selection.text===content();
+    }
+    function scopeState(){
+      return {locked,invalid,available:locked||!!selection,count:selection?.ranges.length||0};
+    }
+    function toggleScope(){
+      if(locked){
+        locked=invalid=false;
+        el.editor?.setSearchScope?.(null);
+        if(!validScope())selection=null;
+      }else{
+        if(!validScope())return false;
+        locked=true;origin=selection.ranges[0][0];
+        el.editor?.setSearchScope?.(selection.ranges);
+      }
+      return true;
+    }
+    function staleScope(){
+      invalid=true;terminate();
+      el.editor?.setSearchScope?.(null);
+      hits=null;
+      return {count:0,index:-1,error:'选区已更改，请重新选择或关闭选区模式'};
+    }
+    function mark(result){
+      if(readonly?.mark)readonly.mark(result,core);
+      else window.SF.overview?.search(el,result,core.range);
+    }
+    function finish(){
+      if(locked)el.editor?.setSearchScope?.(null);
+      locked=invalid=false;selection=null;origin=null;
+      readonly?.finish?.();
+    }
+
     function stateOfHits() {
       if (busy) return {count:0,index:-1,pending:true};
       return {count:hits?.count || 0,index:hits?.index ?? -1};
@@ -82,6 +149,8 @@ window.SF.find = (function () {
       // CodeMirror emits the update from a transaction. Reveal only after
       // that transaction finishes, and supersede any earlier result first.
       if (busy) terminate();
+      if(locked&&!validScope()){listener?.(staleScope());return;}
+      selection=null;
       clearTimeout(refresh);
       refresh=setTimeout(function () {
         if (pattern && listener) listener(execute(null,true));
@@ -93,7 +162,7 @@ window.SF.find = (function () {
       if (watching) el.removeEventListener('input',inputChanged);
       watching=false;
       snapshot=hits=pattern=null;
-      window.SF.overview?.search(el,null);
+      mark(null);
       queuedSteps=0;
       el.editor?.clearMatch?.();
     }
@@ -110,7 +179,7 @@ window.SF.find = (function () {
       const match=hits && core.range(hits,index);
       if (!match || content()!==snapshot) return;
       const [start,end]=match;
-      if(readonly){readonly.reveal(start,end);return}
+      if(readonly){readonly.reveal(start,end,index);return}
       const inWidget=state.widget?.contains(document.activeElement);
       if (el.editor) {
         if (inWidget && el.editor.showMatch) el.editor.showMatch(start,end);
@@ -130,6 +199,7 @@ window.SF.find = (function () {
         terminate();
         return {count:0,index:-1,error:'编辑区已切换'};
       }
+      if(locked&&(!validScope()||invalid))return staleScope();
       if (content()!==snapshot) {
         if (edit) remote=undefined;
         if (edit) toast('文档已更改，已取消本次替换');
@@ -138,11 +208,17 @@ window.SF.find = (function () {
       if (edit) {
         commit(result.value,result.caret);
         snapshot=content();
+        if(locked){
+          if(result.value!==snapshot||!result.ranges)return staleScope();
+          selection={ranges:result.ranges,binding,text:snapshot};
+          el.editor?.setSearchScope?.(selection.ranges);
+          origin=selection.ranges[0][0];
+        }else selection=null;
         if (worker) remote=result.value;
         if (snapshot!==result.value && pattern) return execute();
       }
       hits={count:result.count,index:result.index,pages:result.pages};
-      window.SF.overview?.search(el,hits,core.range);
+      mark(hits);
       if (hits.count) {
         hits.index=((hits.index+queuedSteps)%hits.count+hits.count)%hits.count;
         // Source edits refresh the count only. A delayed query must never
@@ -156,15 +232,20 @@ window.SF.find = (function () {
     function execute(edit,passive=false) {
       clearTimeout(refresh);
       if (busy) terminate();
+      if(locked&&(invalid||!validScope()))return staleScope();
       snapshot=content() || '';
       binding=el.editor?.binding;
       const inBar=state.widget?.contains(document.activeElement);
       el.editor?.clearMatch?.();
       queuedSteps=0;
       hits=null;
-      window.SF.overview?.search(el,null);
+      mark(null);
       const job={source:pattern.re.source,flags:pattern.re.flags,edit};
-      if (passive) job.startAt=el.selectionStart||0;
+      if(locked)job.ranges=selection.ranges;
+      if(passive||origin!=null){
+        job.startAt=passive?anchor():origin;
+        job.nearest=true;
+      }
       if (listener && window.Worker && (pattern.regex || snapshot.length>=128*1024)) {
         const ticket=++revision;
         function fail() {
@@ -194,7 +275,8 @@ window.SF.find = (function () {
           if (pattern.regex) return {count:0,index:-1,error:'正则检索不可用'};
         }
       }
-      return accept(core.execute(snapshot,job),edit,passive);
+      try{return accept(core.execute(snapshot,job),edit,passive);}
+      catch(err){return {count:0,index:-1,error:err.message||String(err)};}
     }
     function stepMatch(delta) {
       if (busy) queuedSteps+=delta;
@@ -207,6 +289,7 @@ window.SF.find = (function () {
     }
     function replace(text,all) {
       if(readonly)return {...stateOfHits(),replaced:0};
+      if(locked&&(invalid||!validScope()))return staleScope();
       if (busy) return stateOfHits();
       if (!hits?.count) return {...stateOfHits(),replaced:0};
       if (snapshot!==content() || binding!==el.editor?.binding) {
@@ -219,8 +302,10 @@ window.SF.find = (function () {
     }
     return {
       kind:readonly?.kind||'textarea',el:el,canReplace:!readonly,
+      begin,finish,scopeState,toggleScope,
       onResults(fn){listener=fn;},
       search(query,opts={}) {
+        readonly?.prepare?.();
         const re=buildRegExp(query,opts);
         if (!re) {clear();return stateOfHits();}
         pattern={re,regex:opts.regex};
@@ -244,8 +329,7 @@ window.SF.find = (function () {
 
   function domTarget(el) {
     const document=el.ownerDocument,win=document.defaultView,CSS=win.CSS,Highlight=win.Highlight,NodeFilter=win.NodeFilter;
-    var ranges = [];
-    var index = -1;
+
 
     /* 块级元素之间补 \n：文本节点直接拼接会把 <p>foo</p><p>bar</p> 变成 "foobar"，
        于是 foo\nbar 搜不到、oob 反而误命中。 */
@@ -280,6 +364,7 @@ window.SF.find = (function () {
       var lastBlock = null;
       var node;
       while ((node = walker.nextNode())) {
+        if(node.parentElement?.closest('.sf-collapse-toggle,.code-block-toolbar'))continue;
         var value = node.nodeType===1?SF.regmap.slotText(node):node.nodeValue||'';
         if (!value) continue;
         var block = node.nodeType===1?node:blockOf(node);
@@ -302,95 +387,136 @@ window.SF.find = (function () {
       return last ? { node: last.node, offset: last.end - last.start } : null;
     }
 
-    function paint() {
-      if (!CSS?.highlights || typeof Highlight !== 'function') return;
-      var all = [];
-      var current;
-      ranges.forEach(function (range,i) {
-        var start = offsetToPoint(range.map, range.start);
-        var end = offsetToPoint(range.map, range.end);
-        if (!start || !end || start.node.nodeType===1 || end.node.nodeType===1) return;
-        try {
-          var domRange = document.createRange();
-          domRange.setStart(start.node, start.offset);
-          domRange.setEnd(end.node, end.offset);
-          if(i===index) current=domRange;
-          all.push(domRange);
-        } catch (err) { /* ignore */ }
-      });
-      CSS.highlights.set('sf-find', new Highlight(...all));
-      if (current) CSS.highlights.set('sf-find-current', new Highlight(current));
-      else CSS.highlights.delete('sf-find-current');
+    let snapshot=null,dirty=true,marks=null,active=-1,first=0,last=0;
+    const mutations=win.MutationObserver&&new win.MutationObserver(()=>{dirty=true;});
+    function current(){
+      if(!snapshot||dirty||mutations?.takeRecords().length){
+        snapshot=collect();dirty=false;
+      }
+      return snapshot;
     }
-
-    var target = {
-      kind: 'dom',
-      el: el,
-      search: function (query, opts) {
-        ranges = [];
-        index = -1;
-        var re = buildRegExp(query, opts);
-        var capped = false;
-        if (re) {
-          var snapshot = collect();
-          var match;
-          var budget = Date.now() + 200;
-          while ((match = re.exec(snapshot.text)) !== null) {
-            if (match[0] === '') re.lastIndex += 1;
-            ranges.push({ start: match.index, end: match.index + match[0].length, map: snapshot.map });
-            if (ranges.length > 5000) { capped = true; break; }
-            if ((ranges.length & 63) === 0 && Date.now() > budget) { capped = true; break; }
+    function viewport(){
+      const pane=anchorFor({el}),r=pane.getBoundingClientRect();
+      const bottom=Math.min(win.innerHeight,r.bottom),top=Math.max(0,r.top);
+      return {left:Math.max(0,r.left),right:Math.min(win.innerWidth,r.right),top,bottom};
+    }
+    function anchor(){
+      mutations?.observe(el,{subtree:true,childList:true,characterData:true});
+      const {map}=current();
+      if(!map.length)return 0;
+      const v=viewport(),y=(v.top+v.bottom)*.5,x=v.left+(v.right-v.left)*.32;
+      function pos(node,offset){
+        if(!node||!el.contains(node))return null;
+        const rec=map.find(r=>r.node===node);
+        return rec?Math.min(rec.end,rec.start+offset):null;
+      }
+      const selection=win.getSelection?.();
+      if(selection?.rangeCount&&!selection.isCollapsed){
+        const r=selection.getRangeAt(0),rect=r.getBoundingClientRect?.();
+        if(rect&&rect.bottom>v.top&&rect.top<v.bottom){
+          const at=pos(r.startContainer,r.startOffset);
+          if(at!=null)return at;
+        }
+      }
+      const caret=document.caretPositionFromPoint?.(x,y)||document.caretRangeFromPoint?.(x,y);
+      const hit=pos(caret?.offsetNode||caret?.startContainer,caret?.offset??caret?.startOffset);
+      if(hit!=null)return hit;
+      // Reading-mode figures and virtual register placeholders have no
+      // native caret. Locate the nearest block without measuring every node.
+      let lo=0,hi=map.length;
+      while(lo<hi){
+        const mid=(lo+hi)>>>1,node=map[mid].node;
+        const r=(node.nodeType===1?node:node.parentElement)?.getBoundingClientRect();
+        if(r&&r.bottom<y)lo=mid+1;else hi=mid;
+      }
+      return map[Math.min(lo,map.length-1)].start;
+    }
+    function domRange(offsets){
+      if(!offsets)return;
+      const start=offsetToPoint(snapshot.map,offsets[0]),end=offsetToPoint(snapshot.map,offsets[1]);
+      if(!start||!end||start.node.nodeType===1||end.node.nodeType===1)return;
+      const range=document.createRange();
+      try{
+        range.setStart(start.node,start.offset);range.setEnd(end.node,end.offset);
+        return range;
+      }catch{return null;}
+    }
+    function paint(i){
+      if(!CSS?.highlights||typeof Highlight!=='function')return;
+      if(!marks?.count){
+        CSS.highlights.delete('sf-find');CSS.highlights.delete('sf-find-current');return;
+      }
+      // Limit DOM Range objects, never the matching or navigation domain.
+      if(active<0||i<first||i>=last){
+        first=Math.max(0,i-1000);last=Math.min(marks.count,first+2048);
+        const all=[];
+        for(let j=first;j<last;j++){
+          const r=domRange(SF.textQuery.range(marks,j));
+          if(r)all.push(r);
+        }
+        CSS.highlights.set('sf-find',new Highlight(...all));
+      }
+      active=i;
+      const match=domRange(SF.textQuery.range(marks,i));
+      if(match)CSS.highlights.set('sf-find-current',new Highlight(match));
+      else CSS.highlights.delete('sf-find-current');
+      return match;
+    }
+    function mark(hits,core){
+      marks=hits;active=-1;
+      if(!hits?.count){
+        paint(-1);
+        window.SF.overview?.search(el,null);
+        el.querySelector('.regmap-find-active')?.classList.remove('regmap-find-active');
+        return;
+      }
+      // One overview marker per text node, skip repeated hits in long lines.
+      const nodes=new Set();
+      let i=0;
+      function batch(){
+        if(hits!==marks)return;
+        const end=Math.min(i+2048,hits.count);
+        for(;i<end;i++){
+          const point=offsetToPoint(snapshot.map,core.range(hits,i)[0]);
+          if(point)nodes.add(point.node);
+        }
+        if(i<hits.count)setTimeout(batch,0);
+        else window.SF.overview?.search(el,[...nodes]);
+      }
+      batch();
+      paint(hits.index);
+    }
+    function reveal(start,end,index){
+      const match=paint(index),point=offsetToPoint(snapshot.map,start);
+      if(!point)return;
+      let box=point.node.nodeType===1?point.node:point.node.parentElement;
+      const slot=box?.closest('.regmap-slot');
+      el.querySelector('.regmap-find-active')?.classList.remove('regmap-find-active');
+      if(slot){
+        SF.regmap?.revealSlot?.(slot);
+        slot.classList.add('regmap-find-active');box=slot;
+      }
+      const rect=match?.getBoundingClientRect?.(),v=viewport();
+      if(rect?.height&&rect.top>=v.top+50&&rect.bottom<=v.bottom)return;
+      if(rect?.height){
+        // A single code block may be thousands of lines long. Reveal
+        // the matched line, not the center of the enclosing <pre>.
+        for(let parent=box;parent;parent=parent.parentElement){
+          if(parent.scrollHeight>parent.clientHeight+1&&/(auto|scroll|overlay)/.test(win.getComputedStyle(parent).overflowY)){
+            const bounds=parent.getBoundingClientRect();
+            parent.scrollTop+=rect.top-bounds.top-parent.clientHeight*.45;
+            if(parent.contains(el)||parent===el)return;
+            break;
           }
         }
-        window.SF.overview?.search(el,ranges.map(r=>offsetToPoint(r.map,r.start)?.node).filter(Boolean));
-        if (ranges.length) index = 0;
-        paint();
-        target.reveal(index);
-        return { count: ranges.length, index: index, capped: capped };
-      },
-      next: function () {
-        if (!ranges.length) return { count: 0, index: -1 };
-        index = (index + 1) % ranges.length;
-        paint();
-        target.reveal(index);
-        return { count: ranges.length, index: index };
-      },
-      prev: function () {
-        if (!ranges.length) return { count: 0, index: -1 };
-        index = (index - 1 + ranges.length) % ranges.length;
-        paint();
-        target.reveal(index);
-        return { count: ranges.length, index: index };
-      },
-      reveal: function (i) {
-        var range = ranges[i];
-        if (!range) return;
-        var point = offsetToPoint(range.map, range.start);
-        if (!point) return;
-        var box = point.node.nodeType===1?point.node:point.node.parentElement;
-        var slot=box?.closest('.regmap-slot');
-        el.querySelector('.regmap-find-active')?.classList.remove('regmap-find-active');
-        if(slot) {
-          SF.regmap?.revealSlot?.(slot);
-          slot.classList.add('regmap-find-active');
-          box=slot;
-        }
-        if (box && box.scrollIntoView) box.scrollIntoView({ block:'center',behavior:slot?'instant':SF.motion?.behavior?.()||'auto' });
-      },
-      clear: function () {
-        window.SF.overview?.search(el,null);
-        ranges = [];
-        index = -1;
-        el.querySelector('.regmap-find-active')?.classList.remove('regmap-find-active');
-        if (window.CSS && CSS.highlights) {
-          CSS.highlights.delete('sf-find');
-          CSS.highlights.delete('sf-find-current');
-        }
-      },
-      focus: function () { try { el.focus(); } catch (err) {} },
-      inSelection: function () { return false; }
-    };
-    return target;
+      }
+      box?.scrollIntoView?.({block:'center',behavior:slot?'instant':'auto'});
+    }
+    return textareaTarget(el,{
+      kind:'dom',anchor,reveal,mark,text:()=>current().text,
+      prepare(){if(!mutations)dirty=true;},
+      finish(){mutations?.disconnect();snapshot=marks=null;dirty=true;}
+    });
   }
 
   /* ---------------- 面板 ---------------- */
@@ -415,9 +541,10 @@ window.SF.find = (function () {
     if (target && typeof target.selection === 'function') {
       try { raw = target.selection() || ''; } catch (err) { raw = ''; }
     }
-    if (!raw && window.getSelection) {
+    const owner=target?.el?.ownerDocument?.defaultView||window;
+    if (!raw && owner.getSelection) {
       try {
-        var sel = window.getSelection();
+        var sel = owner.getSelection();
         if (sel && sel.rangeCount && !sel.isCollapsed) {
           var node = sel.anchorNode;
           if (!target || !target.el || !node || target.el.contains(node)) raw = sel.toString();
@@ -458,7 +585,8 @@ window.SF.find = (function () {
       '<div class="find-modes" role="group" aria-label="匹配方式">',
       '<button type="button" class="find-toggle" data-opt="caseSensitive" aria-label="区分大小写" title="区分大小写（Alt+C）">Aa</button>',
       '<button type="button" class="find-toggle" data-opt="wholeWord" aria-label="全字匹配" title="全字匹配（Alt+W）">ab</button>',
-      '<button type="button" class="find-toggle" data-opt="regex" aria-label="使用正则" title="使用正则（Alt+R）">.*</button></div>',
+      '<button type="button" class="find-toggle" data-opt="regex" aria-label="使用正则" title="使用正则（Alt+R）">.*</button>',
+      '<button type="button" class="find-selection" aria-label="在选区中查找和替换" aria-pressed="false" aria-keyshortcuts="Alt+L"><svg viewBox="0 0 20 20"><path d="M5 3H2v14h3M15 3h3v14h-3M6 7h8M6 10h6M6 13h8"/></svg></button></div>',
       '<div class="find-steps" role="group" aria-label="前后匹配">',
       '<button type="button" class="find-step" data-step="-1" aria-label="上一个匹配" title="上一个匹配（Shift+Enter）"><svg viewBox="0 0 20 20"><path d="M10 17V3m-6 6 6-6 6 6"/></svg></button>',
       '<button type="button" class="find-step" data-step="1" aria-label="下一个匹配" title="下一个匹配（Enter）"><svg viewBox="0 0 20 20"><path d="M10 3v14m-6-6 6 6 6-6"/></svg></button></div>',
@@ -480,6 +608,7 @@ window.SF.find = (function () {
       event.preventDefault();
       if (button.classList.contains('find-close')) { close(); return; }
       if (button.classList.contains('find-expand')) { setReplaceMode(!state.replaceMode); return; }
+      if (button.classList.contains('find-selection')) { toggleSelection();return; }
       if (button.classList.contains('find-replace-one')) { doReplace(false); return; }
       if (button.classList.contains('find-replace-all')) { doReplace(true); return; }
       if (button.hasAttribute('data-opt')) {
@@ -494,6 +623,15 @@ window.SF.find = (function () {
       step(delta);
       state.input.focus();
     });
+    state.selectionButton=bar.querySelector('.find-selection');
+    bar.addEventListener('keydown',event=>{
+      if(event.isComposing)return;
+      if(event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&event.key.toLowerCase()==='l'){
+        event.preventDefault();event.stopPropagation();toggleSelection();
+      }else if(event.ctrlKey&&event.altKey&&event.key==='Enter'&&state.replaceMode){
+        event.preventDefault();event.stopPropagation();doReplace(true);
+      }
+    },true);
     state.input = bar.querySelector('.find-input');
     state.counter = bar.querySelector('.find-count');
     state.replaceInput = bar.querySelector('.find-replace');
@@ -558,9 +696,29 @@ window.SF.find = (function () {
     place();
   }
 
+  function toggleSelection(){
+    if(!state.target?.canReplace)return;
+    if(!state.target.toggleScope?.()){
+      toast('请先在正文中选中文本，再按 Ctrl+H 或 Ctrl+F');return;
+    }
+    run(true);
+    place();
+  }
+
   function updateReplaceButtons() {
     var usable = !!(state.target && state.target.canReplace);
-    var hasMatch = usable && state.results.count > 0 && !!state.input.value;
+    const scope=state.target?.scopeState?.(),button=state.selectionButton;
+    if(button){
+      button.hidden=!usable||!scope;button.disabled=!scope?.available;
+      button.title=scope?.locked?'关闭选区限制（Alt+L）':scope?.available?'仅在原选区查找和替换（Alt+L）':'请先在编辑器中选中文本';
+      button.classList.toggle('active',!!scope?.locked);
+      button.setAttribute('aria-pressed',String(!!scope?.locked));
+      state.widget.classList.toggle('find-scoped',!!scope?.locked);
+      state.input.placeholder=scope?.locked?'仅在选区内查找':'在此面板查找';
+      const all=state.replaceButtons[1];
+      if(all)all.textContent=scope?.locked?'替换选区内全部':'全部替换';
+    }
+    var hasMatch = usable && !scope?.invalid && state.results.count > 0 && !!state.input.value;
     state.replaceButtons.forEach(function (button) { if (button) button.disabled = !hasMatch; });
   }
 
@@ -611,14 +769,14 @@ window.SF.find = (function () {
       counter.textContent = state.results.error;
       counter.classList.add('empty');
     } else if (state.results.pending && !state.results.count) {
-      counter.textContent = state.results.total ? '检索 '+(state.results.scanned || 0)+'/'+state.results.total+' 页' : '检索中…';
+      counter.textContent = state.results.total ? '检索 '+(state.results.scanned || 0)+'/'+state.results.total+' '+(state.results.unit||'页') : '检索中…';
       counter.classList.remove('empty');
     } else if (!state.results.count) {
       counter.textContent = '无结果';
       counter.classList.add('empty');
     } else {
       counter.textContent = (state.results.index + 1) + '/' + state.results.count +
-        (state.results.capped ? '+' : '') + (state.results.pending ? ' · '+state.results.scanned+'/'+state.results.total+' 页' : '') +
+        (state.results.capped ? '+' : '') + (state.results.pending ? (state.results.total?' · '+state.results.scanned+'/'+state.results.total+' '+(state.results.unit||'页'):' …') : '') +
         (state.results.error ? ' · '+state.results.error : '');
       counter.classList.remove('empty');
     }
@@ -778,10 +936,14 @@ window.SF.find = (function () {
     retarget(next);
   }, true);
 
-  function open(target, seed) {
+  function open(target, seed, limitSelection=false) {
     if (!target) return;
-    if (state.target && state.target !== target) state.target.clear();   // 换面时清掉上一面的高亮
+    if(state.target&&state.target!==target){
+      state.target.clear();state.target.finish?.();
+    }
     state.target = target;
+    target.begin?.();
+    if(limitSelection)target.toggleScope?.();
     var widget = build();
     widget.querySelectorAll('[data-opt]').forEach(function (button) {
       button.classList.toggle('active', !!state.opts[button.getAttribute('data-opt')]);
@@ -809,8 +971,9 @@ window.SF.find = (function () {
   function retarget(target) {
     if (!target || !target.el) return;
     var prev = state.target;
-    if (prev && prev.clear) { try { prev.clear(); } catch (err) { /* ignore */ } }
+    if (prev && prev.clear) { try { prev.clear(); prev.finish?.(); } catch (err) { /* ignore */ } }
     state.target = target;
+    target.begin?.();
     if (target.clear) { try { target.clear(); } catch (err) { /* ignore */ } }
     /* 新目标不可替换就把替换行收起，但记住用户的替换意图（切回可写面再展开） */
     setReplaceMode(!!state.replaceMode && !!target.canReplace);
@@ -827,7 +990,7 @@ window.SF.find = (function () {
     opts = opts || {};
     var target = state.target;
     if (target) {
-      try { target.clear(); } catch (err) { /* ignore */ }
+      try { target.clear();target.finish?.(); } catch (err) { /* ignore */ }
     }
     stopWatching();
     state.target = null;
@@ -955,6 +1118,59 @@ window.SF.find = (function () {
     return null;
   }
 
+  function renderedSelection(el){
+    const sel=el.ownerDocument.getSelection();
+    if(!sel?.rangeCount||sel.isCollapsed)return null;
+    const range=sel.getRangeAt(0);
+    if(!el.contains(range.commonAncestorContainer))return null;
+    function plain(fragment){
+      for(const control of fragment.querySelectorAll('.sf-collapse-toggle,.code-block-toolbar'))control.remove();
+      return fragment.textContent||'';
+    }
+    const text=plain(range.cloneContents());
+    if(!text)return null;
+    const start=range.startContainer;
+    const block=(start.nodeType===1?start:start.parentElement)?.closest('p,li,pre,td,th,h1,h2,h3,h4,h5,h6');
+    if(!block||!block.contains(range.endContainer))return {text};
+    const before=range.cloneRange();
+    before.selectNodeContents(block);before.setEnd(start,range.startOffset);
+    return {text,context:plain(block.cloneNode(true)),offset:plain(before.cloneContents()).length};
+  }
+  function locateSelection(source,selection){
+    const {text,context,offset}=selection;
+    function unique(excerpt){
+      const i=source.indexOf(excerpt);
+      return i>=0&&source.indexOf(excerpt,i+1)===-1?i:-1;
+    }
+    if(context&&context.slice(offset,offset+text.length)===text){
+      const base=unique(context);
+      if(base>=0)return base+offset;
+    }
+    return unique(text);
+  }
+  async function replaceRendered(target){
+    const root=target.el,source=document.getElementById('source');
+    const chosen=renderedSelection(root),path=SF.appActions?.activeDocument?.();
+    const query=chosen?.text||state.input?.value;
+    if(isOpen())close({silent:true});
+    if(!source?.offsetParent)await SF.setView('source');
+    if(!source?.isConnected||!source.offsetParent||source.closest('[inert]')||
+       path!==SF.appActions?.activeDocument?.())return;
+    // A preview and its paired source have distinct focus owners. Never
+    // choose a write target by whatever happened to gain focus on reflow.
+    if(chosen){
+      const from=locateSelection(source.value,chosen);
+      if(from<0){
+        source.focus({preventScroll:true});
+        toast('无法唯一对应源码选区，请在源码中重新框选后替换');return;
+      }
+      source.setSelectionRange(from,from+chosen.text.length);
+    }
+    state.replaceMode=true;
+    open(textareaTarget(source),query||undefined,!!chosen);
+    state.replaceInput?.focus();
+  }
+
   /* 终端里的 Ctrl+F 是 shell 自己的（readline 的 forward-char，光标右移一个字符），
      必须原样透传；本监听挂在 capture 阶段，不短路就会先把文档查找面板顶出来。
      终端自身的查找改用 Ctrl+Shift+F，由 terminal.js 的 key handler 接。 */
@@ -984,22 +1200,13 @@ window.SF.find = (function () {
         if (replaceTarget?.el?.matches?.('#doc,#preview') && window.SF && typeof SF.setView === 'function') {
           event.preventDefault();
           event.stopPropagation();
-          var carried = state.input && state.input.value;
-          Promise.resolve(SF.setView('source')).then(function () {
-            setTimeout(function () {
-              var next = activeTarget();
-              if (!next || !next.canReplace) return;
-              state.replaceMode = true;
-              open(next, carried || undefined);   // 换面时把查询词一起带过去
-              if (state.replaceInput && !state.replaceRow.classList.contains('hidden')) state.replaceInput.focus();
-            }, 60);
-          });
+          replaceRendered(replaceTarget).catch(err=>toast(err.message));
         }
         return;
       }
       event.preventDefault();
       event.stopPropagation();
-      if (isOpen() && state.target && state.target.el === replaceTarget.el) {
+      if (isOpen() && state.target===replaceTarget) {
         setReplaceMode(true);
         state.replaceInput.focus();
         return;
@@ -1028,7 +1235,7 @@ window.SF.find = (function () {
       event.preventDefault();
       event.stopPropagation();
       var seed = selectionSeed(target);
-      if (isOpen() && state.target && state.target.el === target.el) {
+      if (isOpen() && state.target===target) {
         if (seed) applySeed(seed);      // 面板开着也要跟着新划的词走
         state.input.focus();
         state.input.select();
@@ -1049,23 +1256,7 @@ window.SF.find = (function () {
     if (!target) { toast('当前没有可查找的区域'); return false; }
     var seed = selectionSeed(target);
     if (wantReplace && !target.canReplace && target.el?.matches?.('#doc,#preview') && window.SF && typeof SF.setView === 'function') {
-      var carried = seed || (state.input && state.input.value) || '';
-      var source = document.getElementById('source');
-      if (source && source.offsetParent) {   // 已经在源码视图里就没必要切
-        state.replaceMode = true;
-        open(target, carried || undefined);
-        if (state.replaceInput) state.replaceInput.focus();
-        return true;
-      }
-      Promise.resolve(SF.setView('source')).then(function () {
-        setTimeout(function () {
-          var next = activeTarget();
-          if (!next || !next.canReplace) return;
-          state.replaceMode = true;
-          open(next, carried || undefined);
-          if (state.replaceInput) state.replaceInput.focus();
-        }, 60);
-      });
+      replaceRendered(target).catch(err=>toast(err.message));
       return true;
     }
     state.replaceMode = !!wantReplace && !!target.canReplace;
@@ -1085,7 +1276,7 @@ window.SF.find = (function () {
     pinWorkspace:pinWorkspace,
     selectionSeed: selectionSeed,     // 测试用：划词归一
     compilePattern: compilePattern,   // 测试用：正则诊断
-    state: function () { return { error: state.error, opts: state.opts, results: state.results }; },
+    state: function () { return { error: state.error, opts: state.opts, results: state.results, scope:state.target?.scopeState?.() }; },
     registerSurface: registerSurface,
     textareaTarget: textareaTarget,
     readonlyTarget:(el,adapter)=>textareaTarget(el,adapter),

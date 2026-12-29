@@ -81,8 +81,12 @@
     const info=el('small','run-count');
     const area=el('div','run-viewport'),list=el('div','run-stream');
     let index,frame=0,timer=0,follow=true,task,rail,matches=[],scanned=0,active=-1,query='',pending=false;
-    let pattern,notify,selected=-1,selectFirst=false;
-    const meta=()=>({count:matches.length,index:selected,pending:scanned<index.n&&!!query});
+    let pattern,notify,selected=-1,selectFirst=false,origin=0;
+    function capture(){
+      const [a,b]=visible();
+      origin=active>=a&&active<b?active:Math.floor((a+b)/2);
+    }
+    const meta=()=>({count:matches.length,index:selected,pending:scanned<index.n&&!!query,scanned,total:index.n,unit:'行'});
     const virtual=SF.lab.virtual(list,i=>{
       const {event,text,level}=index.get(i),line=el('div','run-chunk');
       line.dataset.event=event.order;line.dataset.source=event.stream;line.dataset.task=event.id;
@@ -129,7 +133,17 @@
         if(scanned%128===0&&performance.now()>end)break;
       }
       if(selectFirst&&matches.length){
-        selected=0;selectFirst=false;go(matches[0].line);
+        let lo=0,hi=matches.length;
+        while(lo<hi){
+          const mid=(lo+hi)>>>1;
+          if(matches[mid].line<origin)lo=mid+1;else hi=mid;
+        }
+        const nearest=lo>0&&(lo===matches.length||origin-matches[lo-1].line<matches[lo].line-origin)?lo-1:lo;
+        // A later batch could still contain a closer hit. Keep the list
+        // stationary until the nearest line is known.
+        if(scanned>=index.n||scanned>origin+Math.abs(matches[nearest].line-origin)){
+          selected=nearest;selectFirst=false;go(matches[nearest].line);
+        }
       }
       status();notify?.(meta());
       if(scanned<index.n)timer=setTimeout(scan,0);
@@ -148,16 +162,17 @@
     }
     const step=n=>{
       if(matches.length){
-        selected=(selected+n+matches.length)%matches.length;go(matches[selected].line);
+        selectFirst=false;selected=(selected+n+matches.length)%matches.length;go(matches[selected].line);
       }
       return meta();
     };
-    search.oninput=()=>runQuery(search.value,{});
+    search.onfocus=capture;
+    search.oninput=()=>runQuery(search.value,{},true);
     list.tabIndex=0;
     // The shared find controller must search the journal, not just the
     // handful of virtual rows currently mounted in the DOM.
     const stopFind=body.isConnected&&SF.find?.registerSurface?.(panel,()=>({
-      el:panel,viewport:panel,kind:'log',canReplace:false,
+      el:panel,viewport:panel,kind:'log',canReplace:false,begin:capture,
       search:(text,opts)=>runQuery(text,opts,true),
       clear(){notify=null;runQuery(search.value,{})},
       next:()=>step(1),prev:()=>step(-1),onResults(fn){notify=fn},
@@ -193,7 +208,7 @@
       const reset=task!==nextTask||index?.events!==events;
       if(reset){
         task=nextTask;index=new Rows(events);follow=initialFollow;active=-1;
-        matches=[];scanned=0;selected=-1;selectFirst=!!notify;
+        matches=[];scanned=0;selected=-1;selectFirst=!!notify;origin=0;
       }
       if(select.options.length!==jobs.size+1)
         SF.lab.options(select,[['','全部任务'],...Array.from(jobs,([id,j])=>[id,j.label])]);

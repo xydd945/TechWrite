@@ -8,14 +8,79 @@
     const page=result.pages[Math.floor(index/pageSize)],offset=(index%pageSize)*2;
     return [page[offset],page[offset+1]];
   }
+  function segments(text,ranges) {
+    if (!ranges) return;
+    let last=0;
+    if(!Array.isArray(ranges)||!ranges.length)throw Error('选区已失效，请重新选择');
+    for(const pair of ranges){
+      if(!Array.isArray(pair)||pair.length!==2||!Number.isInteger(pair[0])||!Number.isInteger(pair[1])||
+        pair[0]<last||pair[1]<pair[0]||pair[1]>text.length)throw Error('选区已更改，请重新选择');
+      last=pair[1];
+    }
+    return ranges.map(([from,to])=>[from,to]);
+  }
+  // Keep the entire input for lookbehind, word/line boundaries and captures.
+  // A match must fit wholly inside a selected half-open interval.
+  function scan(text,re,ranges,visit) {
+    for(let i=0;i<(ranges?.length||1);i++){
+      const from=ranges?.[i][0]??0,to=ranges?.[i][1]??text.length;
+      re.lastIndex=from;
+      let m;
+      while((m=re.exec(text))!==null){
+        if(ranges&&m.index>=to)break;
+        if(!m[0].length)re.lastIndex+=(re.unicode||re.unicodeSets)&&text.codePointAt(re.lastIndex)>0xffff?2:1;
+        if(m.index>=from&&m.index+m[0].length<=to)visit(m,i);
+      }
+    }
+  }
+  // Equivalent to JS replacement-string expansion, with the original
+  // (not sliced) input for prefix/suffix and named group references.
+  function expand(template,m,text) {
+    if(!template.includes('$'))return template;
+    return template.replace(/\$([$&'\x60]|\d{1,2}|<[^>]*>)/g,(literal,token)=>{
+      if(token==='$')return '$';
+      if(token==='&')return m[0];
+      if(token==="'")return text.slice(m.index+m[0].length);
+      if(token==='\x60')return text.slice(0,m.index);
+      if(token[0]==='<')return m.groups?m.groups[token.slice(1,-1)]??'':literal;
+      if(+token&&+token<m.length)return m[+token]??'';
+      if(token.length===2&&+token[0]&&+token[0]<m.length)return (m[+token[0]]??'')+token[1];
+      return literal;
+    });
+  }
   function execute(text,job) {
     const re=new RegExp(job.source,job.flags);
     if (!re.global) throw Error('查找需要全局匹配');
     const result={count:0,index:-1,pages:[]};
-    let requested=job.startAt || 0;
+    const ranges=segments(text,job.ranges);
+    let requested=job.startAt??0;
     if (job.edit) {
       const {all,replacement,from,to,caret,count}=job.edit;
-      if (all) {
+      if(ranges){
+        const changes=ranges.map(()=>0),parts=[];
+        let cursor=0,matched=0;
+        scan(text,re,ranges,(m,i)=>{
+          const stop=m.index+m[0].length;
+          if(!all&&(m.index!==from||stop!==to))return;
+          const next=expand(replacement,m,text);
+          parts.push(text.slice(cursor,m.index),next);
+          cursor=stop;changes[i]+=next.length-m[0].length;matched++;
+          if(!all)result.caret=m.index+next.length;
+        });
+        if(matched!==(all?count:1))throw Error('选区匹配已变化，已取消本次替换');
+        parts.push(text.slice(cursor));
+        text=parts.join('');
+        let shift=0;
+        for(let i=0;i<ranges.length;i++){
+          ranges[i][0]+=shift;
+          shift+=changes[i];
+          ranges[i][1]+=shift;
+        }
+        result.ranges=ranges;
+        result.replaced=matched;
+        if(all)result.caret=ranges[0][0];
+        else requested=result.caret+(from===to?1:0);
+      } else if (all) {
         text=text.replace(re,replacement);
         result.caret=Math.min(caret,text.length);
         result.replaced=count;
@@ -32,10 +97,14 @@
       }
       result.value=text;
     }
-    let m,page;
-    while ((m=re.exec(text))!==null) {
-      if (!m[0].length) re.lastIndex+=(re.unicode || re.unicodeSets) && text.codePointAt(re.lastIndex)>0xffff ? 2 : 1;
-      if (result.index<0 && m.index>=requested) result.index=result.count;
+    let page,distance=Infinity;
+    scan(text,re,ranges,m=>{
+      if(job.nearest&&!job.edit){
+        const d=Math.max(0,m.index-requested,requested-m.index-m[0].length);
+        if(d<distance||d===distance&&m.index>=requested){
+          result.index=result.count;distance=d;
+        }
+      }else if(result.index<0&&m.index>=requested)result.index=result.count;
       const offset=(result.count%pageSize)*2;
       if (!offset) {
         page=new Uint32Array(pageSize*2);
@@ -44,7 +113,7 @@
       page[offset]=m.index;
       page[offset+1]=m.index+m[0].length;
       result.count++;
-    }
+    });
     if (result.count && result.index<0) result.index=0;
     return result;
   }

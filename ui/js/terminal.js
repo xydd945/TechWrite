@@ -953,6 +953,39 @@ window.SF.terminal = (function () {
     }
     var binding = target.findBinding;
     var last = { query: '', opts: null };
+    let origin;
+    function begin(){
+      const t=target.term,buffer=t.buffer?.active;
+      if(!buffer)return;
+      const pos=t.getSelectionPosition?.()?.start;
+      const first=buffer.viewportY;
+      origin=pos&&pos.y>=first&&pos.y<first+t.rows?pos:
+        {x:0,y:Math.min(buffer.length-1,first+Math.floor(t.rows/2))};
+    }
+    function nearest(query,opts){
+      const t=target.term,search=target.search;
+      if(!origin||!t.getSelectionPosition||!t.select)return search.findNext(query,opts);
+      // Use xterm's own wrapped-line and cell-width semantics, including
+      // double-width characters. Probe both directions without scrolling
+      // or publishing intermediate result counts.
+      const probe={...opts,decorations:undefined,noScroll:true};
+      const x=Math.min(t.cols-1,origin.x),y=Math.max(0,Math.min(origin.y,t.buffer.active.length-1));
+      search.clearDecorations();
+      t.select(x,y,1);
+      if(!search.findNext(query,probe))return search.findNext(query,opts);
+      const ahead=t.getSelectionPosition();
+      t.select(x,y,1);
+      const prior=search.findPrevious(query,probe)&&t.getSelectionPosition();
+      function distance(pos){
+        if(!pos)return Infinity;
+        const dy=Math.max(pos.start.y-y,y-pos.end.y,0);
+        return dy*t.cols+Math.abs(x-pos.start.x);
+      }
+      const best=distance(prior)<distance(ahead)?prior:ahead;
+      search.clearDecorations();
+      if(best)t.select(best.start.x,best.start.y,1);
+      return search.findNext(query,opts);
+    }
     var withOpts = function (opts) {
       return {
         caseSensitive: !!(opts && opts.caseSensitive),
@@ -963,14 +996,14 @@ window.SF.terminal = (function () {
       };
     };
     return {
-      kind: 'terminal',
+      kind: 'terminal',begin,
       el: target.el || els.body || els.panel || document.body,
       canReplace: false,      // 终端是输出流，替换按钮应当置灰而不是静默无反应
       search: function (query, opts) {
         last = { query: query || '', opts: opts };
         if (!query) { target.search.clearDecorations(); return { count: 0, index: -1 }; }
         binding.results = { count: 0, index: -1 };
-        try { target.search.findNext(query, withOpts(opts)); } catch (err) { /* ignore */ }
+        try { nearest(query,withOpts(opts)); } catch (err) { /* terminal was closed */ }
         return binding.results;
       },
       next: function () {

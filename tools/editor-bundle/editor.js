@@ -30,8 +30,20 @@ const activeMatch=StateField.define({
   },
   provide:field=>EditorView.decorations.from(field)
 });
+// Search navigation changes the active selection. The original editing
+// ranges stay visible until explicitly released or the document changes.
+const setScope=StateEffect.define();
+const scopeMark=Decoration.mark({class:'dw-search-scope'});
+const searchScope=StateField.define({
+  create:()=>Decoration.none,
+  update(previous,tr) {
+    for (const change of tr.effects) if (change.is(setScope)) return change.value;
+    return tr.docChanged ? Decoration.none : previous;
+  },
+  provide:field=>EditorView.decorations.from(field)
+});
 const common = [
-  activeMatch,
+  searchScope,activeMatch,
   lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), bracketMatching(),
   history(), keymap.of([...historyKeymap,...defaultKeymap])
 ];
@@ -104,6 +116,7 @@ function mount(parent, input, select, {code=false}={}) {
     }
     binding++;
     clearMatch();
+    setSearchScope(null);
     if (owner && owner !== tab) states.set(owner,{value,language,state:view.state});
     const cached = tab && states.get(tab);
     if (tab) states.delete(tab);
@@ -153,6 +166,22 @@ function mount(parent, input, select, {code=false}={}) {
     if (view.state.field(activeMatch).size)
       view.dispatch({effects:setMatch.of(Decoration.none)});
   }
+  function setSearchScope(ranges) {
+    const marks=ranges?.filter(([from,to])=>from<to&&to<=view.state.doc.length)
+      .map(([from,to])=>scopeMark.range(from,to));
+    if (!marks?.length && !view.state.field(searchScope).size)return;
+    view.dispatch({effects:setScope.of(marks?.length?Decoration.set(marks,true):Decoration.none)});
+  }
+  function searchAnchor(){
+    const {from,head,empty}=view.state.selection.main;
+    const pos=empty?head:from;
+    const rect=view.scrollDOM.getBoundingClientRect();
+    const cursor=view.coordsAtPos(pos);
+    if(cursor&&cursor.bottom>rect.top&&cursor.top<rect.bottom&&cursor.right>=rect.left&&cursor.left<rect.right)return pos;
+    const midY=rect.top+rect.height/2;
+    return view.posAtCoords({x:rect.left+Math.max(1,rect.width*.33),y:midY},false)??
+      view.lineBlockAtHeight(view.scrollDOM.scrollTop+rect.height/2).from;
+  }
   function atLine(index) {
     if (index<0 || index>=view.state.doc.lines) return;
     const line=view.state.doc.line(index+1);
@@ -180,7 +209,7 @@ function mount(parent, input, select, {code=false}={}) {
       states.delete(tab);
       return true;
     },
-    bind, range, replace, reveal, showMatch, clearMatch, atLine, offsetAtTop, scrollToOffset, focus:()=>view.focus(),
+    bind, range, replace, reveal, showMatch, clearMatch, setSearchScope, searchAnchor, atLine, offsetAtTop, scrollToOffset, focus:()=>view.focus(),
     configure(style){if(code)view.dispatch({effects:inputPolicy.reconfigure(policy(style))});},
     action(id){if(!code||!Object.hasOwn(codeActions,id))return false;view.focus();return codeActions[id](view);},
     snippet(text){if(code)insertSnippet(view,text);},

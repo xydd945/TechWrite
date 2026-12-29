@@ -2487,6 +2487,8 @@ body.window-resizing *{transition:none!important;animation:none!important}
 .find-widget .find-expand{min-width:23px;font-size:16px}
 .find-widget .find-toggle{font:600 13px/1 var(--font-mono)}
 .find-widget .find-toggle[data-opt=wholeWord]{text-decoration:underline;text-underline-offset:3px}
+.find-widget.find-scoped .find-field{border-color:var(--accent)}
+.source-host .cm-content .dw-search-scope{background:color-mix(in srgb,var(--accent) 15%,transparent)}
 .find-widget .find-steps{gap:1px;border-left:1px solid var(--line);padding-left:5px}
 .find-widget .find-replace-row{padding-left:29px;gap:6px;flex-wrap:wrap}
 .find-widget .find-replace-row button{border-color:var(--line);min-width:54px;padding-inline:10px;color:var(--ink)}

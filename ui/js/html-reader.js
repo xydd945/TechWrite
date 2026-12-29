@@ -181,7 +181,7 @@
     const send=(type,fields={})=>port.postMessage({type,...fields});
     const mark=document.currentScript;
     const listen=(type,fn)=>window.addEventListener(type,fn,true);
-    let ready=false,frame=0,query='',matches=[],index=-1;
+    let ready=false,frame=0,query='',matches=[],index=-1,origin=null;
     const scroll=()=>{
       if(!ready||frame)return;
       frame=requestAnimationFrame(()=>{frame=0;send('position',{left:scrollX,top:scrollY});});
@@ -196,6 +196,8 @@
     function find(text,step){
       if(!step||text!==query){
         query=text;matches=[];index=-1;
+        if(!text)origin=null;
+        else if(origin==null)origin=scrollY+innerHeight/2;
         const selection=getSelection();selection?.removeAllRanges();
         if(text){
           const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
@@ -210,8 +212,19 @@
         }
       }
       if(matches.length){
-        index=(index+(step||1)+matches.length)%matches.length;
-        const [node,offset]=matches[index],range=document.createRange();
+        const range=document.createRange();
+        if(index===-1){
+          let low=0,high=matches.length;
+          function y(i){
+            const [node,offset]=matches[i];
+            range.setStart(node,offset);range.setEnd(node,Math.min(node.length,offset+text.length));
+            const rect=range.getBoundingClientRect();
+            return rect.top+scrollY+rect.height/2;
+          }
+          while(low<high){const mid=(low+high)>>1;if(y(mid)<origin)low=mid+1;else high=mid;}
+          index=low===matches.length||low&&origin-y(low-1)<y(low)-origin?low-1:low;
+        }else index=(index+(step||1)+matches.length)%matches.length;
+        const [node,offset]=matches[index];
         if(!node.isConnected||offset+text.length>node.length){find(text,0);return;}
         range.setStart(node,offset);range.setEnd(node,offset+text.length);
         const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
@@ -369,7 +382,9 @@
       status.hidden=false;status.textContent='正在读取 '+dest.file+'…';alertUser('');
       scriptButton.disabled=true;
       try{
-        const parsed=await prepare(source,dest.file,allow,valid);
+        const reading=prepare(source,dest.file,allow,valid);
+        SF.jobs?.track?.(reading,{title:'HTML 报告',stage:'加载资源',file:dest.file,panel:'editor'});
+        const parsed=await reading;
         if(!valid())return;
         if(allow&&!active){status.hidden=true;scriptButton.disabled=false;return;}
         const ticket=crypto.randomUUID().replaceAll('-','');
