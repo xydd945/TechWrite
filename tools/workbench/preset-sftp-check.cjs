@@ -4,8 +4,8 @@ const {spawn}=require('node:child_process');
 const {once}=require('node:events');
 const {createInterface}=require('node:readline');
 const path=require('node:path');
-module.exports=async({page,ev,shot,wait})=>{
-  const server=spawn('python',['-I','-B',path.join(__dirname,'preset-sftp-lab.py')],{windowsHide:true,stdio:['pipe','pipe','inherit']});
+module.exports=async({page,ev,shot,wait,tui})=>{
+  const server=spawn('python',['-I','-B',path.join(__dirname,'preset-sftp-lab.py'),...(tui?['--tui']:[])],{windowsHide:true,stdio:['pipe','pipe','inherit']});
   const lines=createInterface({input:server.stdout});
   const results=lines[Symbol.asyncIterator]();
   const take=async()=>{
@@ -28,6 +28,11 @@ module.exports=async({page,ev,shot,wait})=>{
     await page.locator('#remote-trust-ok').click();
     await page.waitForFunction(()=>SF.remote.sessionInfo().connected&&SF.remoteWorkspace.primary()?.root==='/lab'&&
       SF.terminal.sessions().some(t=>t.kind==='remote'&&!t.done),null,{timeout:24000});
+    if(tui){
+      const read=async()=>{server.stdin.write('stats\n');return take()};
+      await tui(read);
+      await ev('SF.remote.disconnect()');return;
+    }
     const report=()=>ev('({preset:SF.layoutStudio.current(),session:SF.remote.currentSessionId(),shells:SF.terminal.sessions().filter(t=>t.kind==="remote"),groups:SF.dock.getLayoutSnapshot().groups.map(g=>g.panels),events:trip})');
     await wait(350);
     const mounted=await report();

@@ -18,6 +18,9 @@ secret = secrets.token_urlsafe(20)
 key = paramiko.ECDSAKey.generate()
 roots = {"/lab": ["alpha", "beta"], "/lab/alpha": ["capture.sv"], "/lab/beta": ["csr.sv"]}
 stats = {"sessions": 0, "shells": 0, "inputBytes": 0, "readRoots": []}
+tui = "--tui" in sys.argv
+if tui:
+    stats["mouse"] = ""
 
 
 class Files(paramiko.SFTPServerInterface):
@@ -63,9 +66,14 @@ class Account(paramiko.ServerInterface):
     def check_channel_shell_request(self, channel):
         def count():
             try:
-                channel.sendall(b"Local SFTP test | no commands\r\natlas:/lab $ ")
+                if tui:
+                    channel.sendall(b"\x1b[?1049h\x1b[2J\x1b[?1002h\x1b[?1006h\x1b[H TUI | button-motion + SGR reporting\r\n Click anywhere on the grid")
+                else:
+                    channel.sendall(b"Local SFTP test | no commands\r\natlas:/lab $ ")
                 while data := channel.recv(4096):
                     stats["inputBytes"] += len(data)
+                    if tui:
+                        stats["mouse"] = (stats["mouse"] + data.hex())[-8192:]
             except (EOFError, OSError):
                 pass
 

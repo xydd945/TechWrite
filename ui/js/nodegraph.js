@@ -5999,7 +5999,8 @@ window.SF.nodegraph = (function () {
         if (!n) { hover = null; notifyNodeHover(null); }
         draw();
       });
-      window.addEventListener('mouseup', function (event) {
+      const listenWindow=window.SF.surfaces?.listenWindow||window.addEventListener.bind(window);
+      listenWindow('mouseup', function (event) {
         if (!drag) return;
         stopDragForceLoop();
         var p = localPoint(event);

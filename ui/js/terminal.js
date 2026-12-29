@@ -434,7 +434,7 @@ window.SF.terminal = (function () {
       /* 主路径：只 fit 当前可见标签页；隐藏实例量不到尺寸，FitAddon 会抛错或缩成 2 列。 */
       if (!entry.el || !entry.el.classList.contains('active')) return;
       try {
-        const signature = [entry.el.clientWidth,entry.el.clientHeight,termFont(),window.devicePixelRatio].join('/');
+        const signature = [entry.el.clientWidth,entry.el.clientHeight,termFont(),entry.el.ownerDocument?.defaultView?.devicePixelRatio||window.devicePixelRatio].join('/');
         if (entry.fitSize === signature && entry.el.clientWidth && entry.el.clientHeight) return;
         entry.fit.fit();
         entry.fitSize = signature;
@@ -688,6 +688,8 @@ window.SF.terminal = (function () {
     if (entry.term) {
       try { entry.term.dispose(); } catch (err) {}
     }
+    entry.terminalDoc?.dispose();
+    entry.terminalDoc=null;
     if (entry.el && entry.el.parentNode) entry.el.parentNode.removeChild(entry.el);
     entry.term = null;
     entry.el = null;
@@ -728,7 +730,9 @@ window.SF.terminal = (function () {
       uid: uid, el: el, term: null, fit: null, webgl: null, unicode: null
     };
     try {
+      entry.terminalDoc=window.SF.surfaces?.terminalDocument?.(el);
       entry.term = new window.Terminal({
+        documentOverride: entry.terminalDoc?.view || null,
         cols: 80,
         rows: 24,
         fontFamily: FONT_FAMILY,
@@ -885,11 +889,26 @@ window.SF.terminal = (function () {
     }
   }
 
+  let stopDprWatch;
+  function rehome() {
+    // Re-open on the already mounted element to switch xterm's browser
+    // services. Neither the parser nor the running PTY is recreated.
+    for (const entry of state.terms) {
+      if (!entry.term || !entry.terminalDoc?.sync()) continue;
+      entry.term.open(entry.el);
+      entry.fitSize=null;
+      if(entry.el.classList.contains('active'))entry.term.refresh(0, entry.term.rows-1);
+    }
+    watchDevicePixelRatio();
+    scheduleFit();
+  }
   function watchDevicePixelRatio() {
-    if (!window.matchMedia) return;
-    var query = window.matchMedia('(resolution: ' + (window.devicePixelRatio || 1) + 'dppx)');
+    stopDprWatch?.();
+    const host=els.body?.ownerDocument?.defaultView||window;
+    if (!host.matchMedia) return;
+    var query = host.matchMedia('(resolution: ' + (host.devicePixelRatio || 1) + 'dppx)');
     if (!query || !query.addEventListener) return;
-    query.addEventListener('change', function () {
+    function changed() {
       state.terms.forEach(function (entry) {
         if (entry.parked)return;
         rebuildWebgl(entry);
@@ -899,7 +918,9 @@ window.SF.terminal = (function () {
       });
       scheduleFit();
       watchDevicePixelRatio();
-    }, {once:true});
+    }
+    query.addEventListener('change',changed,{once:true});
+    stopDprWatch=()=>query.removeEventListener('change',changed);
   }
 
   /* ---------------- 官方 addon：查找 / 复制全部输出 ---------------- */
@@ -2422,6 +2443,7 @@ window.SF.terminal = (function () {
     toggleSplit: toggleSplit,
     splitPanes: () => state.pair?.slice() || [],
     activeTerm: activeTerm,
+    rehome,
     select:activate,
     directoryFollow(uid,on){const t=findTerm(uid);if(t)t.followDirectory=!!on;},
     sessions:()=>state.terms.map(t=>({uid:t.uid,label:t.label,kind:t.kind,session:t.sessionId,done:t.exited,follow:!!t.followDirectory})),

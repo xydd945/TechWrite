@@ -3029,10 +3029,11 @@ window.SF.hdl = (function () {
     /* 松手／失焦一律收尾。用捕捉阶段：在器件或连线上松手时 joint 会
      * stopPropagation，冒泡到 document 的那一份收不到 —— 留下一个残废的
      * panDrag，下一次移动就还按**老基准**平移，看着像「视图跳回原处」。 */
-    window.addEventListener('mouseup', endPan, true);
-    window.addEventListener('blur', endPan);
+    const listen=window.SF.surfaces?.listenWindow||window.addEventListener.bind(window);
+    listen('mouseup', endPan, true);
+    listen('blur', endPan);
     /* 新的手势开始前先清干净：按在器件上是数字电路自己的拖拽，不该再平移视图。 */
-    window.addEventListener('mousedown', function (evt) {
+    listen('mousedown', function (evt) {
       if (!evt.button) endPan();
     }, true);
   }

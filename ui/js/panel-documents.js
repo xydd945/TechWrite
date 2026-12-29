@@ -6,6 +6,7 @@
   const roots=new Map(),listeners=new Set(),windowListeners=new Set(),cache=new Map();
   let recent=document;
   const delegated=new Set(['keydown','keyup','contextmenu','pointerdown','pointerup','mousedown','mouseup',
+    'mousemove','mouseover','mouseout','pointermove','pointercancel','dragend',
     'selectionchange','cut','paste','copy','click','dblclick','wheel','scroll','focusin','focusout','dragover','drop']);
   function here(){
     if(!roots.size)return document;
@@ -86,5 +87,46 @@
     windowListeners.add(args);
     for(const doc of roots.values())doc.defaultView.addEventListener(...args);
   }
-  SF.surfaces={id,one,all,add,here,uiDocument,onWindow,root:panel=>roots.get(panel)||document};
+  function listenWindow(...args){
+    window.addEventListener(...args);
+    onWindow(...args);
+  }
+  // xterm accepts a Document at open time. A mouse gesture may only listen
+  // on the terminal's own document, not on every open workbench window.
+  function terminalDocument(el){
+    let owner=el.ownerDocument;
+    const handlers=[];
+    function sync(){
+      if(owner===el.ownerDocument)return false;
+      for(const args of handlers)owner.removeEventListener(...args);
+      owner=el.ownerDocument;
+      for(const args of handlers)owner.addEventListener(...args);
+      return true;
+    }
+    function dispose(){
+      for(const args of handlers)owner.removeEventListener(...args);
+      handlers.length=0;
+    }
+    const capture=o=>o===true||!!o?.capture;
+    function listen(kind,cb,opts){
+      sync();
+      if(handlers.some(([event,f,o])=>event===kind&&f===cb&&capture(o)===capture(opts)))return;
+      handlers.push([kind,cb,opts]);
+      owner.addEventListener(kind,cb,opts);
+    }
+    function remove(kind,cb,opts){
+      const i=handlers.findIndex(([event,f,o])=>event===kind&&f===cb&&capture(o)===capture(opts));
+      if(i!==-1)handlers.splice(i,1);
+      owner.removeEventListener(kind,cb,opts);
+    }
+    // Keep the originating realm for the public documentOverride type check.
+    const view=new Proxy(document,{get(_,key){
+      if(key==='addEventListener')return listen;
+      if(key==='removeEventListener')return remove;
+      const value=owner[key];
+      return typeof value==='function'?value.bind(owner):value;
+    }});
+    return {view,sync,dispose};
+  }
+  SF.surfaces={id,one,all,add,here,uiDocument,onWindow,listenWindow,terminalDocument,root:panel=>roots.get(panel)||document};
 })(window.SF);

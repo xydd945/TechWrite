@@ -10,6 +10,7 @@ window.SF.regmap = (function () {
   'use strict';
 
   var SF = window.SF;
+  const document=SF.surfaces?.uiDocument||globalThis.document;
   var FENCE_LANGUAGE = 'regmap';
   var uidSeq = 0;
 

@@ -126,6 +126,7 @@
       if(id==='agent')SF.orb.rehome();else dock.parkFromWindow(id,nodes,s.placement);
       resume?.();
       if(!remember)saveOne(s,s.rect);
+      if(id==='terminal')SF.terminal?.rehome?.();
       notify(id);
     }catch(e){
       for(const n of nodes)if(n.ownerDocument!==document)rawId('dock-hold')?.append(n);
@@ -206,6 +207,7 @@
       SF.surfaces.add(id,doc,s.stop.signal);
       const resume=SF.extensions?.parkView(id);
       for(const node of s.nodes)body.appendChild(node);
+      if(id==='terminal')SF.terminal?.rehome?.();
       resume?.();
       slot.close();if(assistant)SF.orb.inWindow(s.win,s.stop.signal);
       const restoreCanvas=resumeCanvas;resumeCanvas=null;restoreCanvas?.();

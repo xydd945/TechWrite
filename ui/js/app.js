@@ -13918,15 +13918,15 @@
       startScroll = scrollTop();
       try { editorScrollThumb.setPointerCapture(event.pointerId); } catch (e) {}
     });
-    window.addEventListener('pointermove', function (event) {
+    editorScrollThumb.addEventListener('pointermove', function (event) {
       if (!dragging) return;
       var m = metrics();
       if (m.max <= 0) return;
       scrollWindowTo(startScroll + ((event.clientY - startY) / m.travel) * m.max);
     }, { passive: true });
-    window.addEventListener('pointerup', function () {
-      dragging = false;
-    }, { passive: true });
+    for (const type of ['pointerup','pointercancel','lostpointercapture']) {
+      editorScrollThumb.addEventListener(type,()=>{dragging=false;},{passive:true});
+    }
     editorScrollbarEl.addEventListener('pointerdown', function (event) {
       if (event.target === editorScrollThumb) return;
       var rect = editorScrollbarEl.getBoundingClientRect();
