@@ -77,7 +77,7 @@
   async function prepare(id){
     const toc=await catalog();
     const row=toc?.byId.get(id);
-    check(row,'找不到已选择的预载模型，请检查程序同目录的 DigWriter-Avatars.dwpack');
+    check(row,'找不到已选择的预载模型，请检查个人模型包或重装以恢复安装版内置资源');
     const scripts=row.version===2?toc.scripts.slice(0,1):toc.scripts.slice(1);
     const data=await fetchParts(row.ids.concat(scripts.filter(i=>!runtime.has(i))));
     for(const i of scripts){

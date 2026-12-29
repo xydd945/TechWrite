@@ -112,8 +112,8 @@
       const packed=pack.switchList();
       const available=records.length+(installed?.rows.length||0);
       const missing=item('packHelp','加载预载模型包…','files',()=>{
-        const help=modal('加载预载 Live2D 模型',{text:'离线模型包需要与当前运行的 dig-writer.exe 放在同一目录。'});
-        help.body.append(note('把本机的 DigWriter-Avatars.dwpack 放到程序旁，再次打开精灵的右键菜单即可。资源包与个人导入的模型分开保存。'));
+        const help=modal('加载预载 Live2D 模型',{text:'Windows 安装版已含五个预载角色和 Lumi。缺少内置资源时，可重装修复。'});
+        help.body.append(note('把本机的 DigWriter-Avatars.dwpack 放到 dig-writer.exe 旁，可供便携版直接使用。若安装版已有同名个人包，将优先使用个人包。'));
         help.show();
       });
       const choices=[

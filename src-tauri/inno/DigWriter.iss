@@ -103,6 +103,9 @@ Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 ; 主程序与运行资源（布局与既有 NSIS 安装版保持兼容：资源位于安装根目录下）
 Source: "{#SourceRoot}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 #include OutputDir + "\package-resources.iss"
+; Install and uninstall only our own pack. Leave a user-supplied sidecar
+; next to dig-writer.exe intact on upgrades, repairs and uninstall.
+Source: "{#OutputDir}\DigWriter-Avatars.dwpack"; DestDir: "{app}\resources\avatars"; Flags: ignoreversion
 Source: "..\icons\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\icons\icon.ico"; DestDir: "{app}"; DestName: "digwriter-3.ico"; Flags: ignoreversion
 Source: "{#OutputDir}\DigWriter-Guide.html"; DestDir: "{app}"; Flags: ignoreversion

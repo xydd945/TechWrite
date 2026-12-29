@@ -53,6 +53,10 @@ if (-not $IsccPath) {
 }
 if (-not $IsccPath) { throw 'ISCC.exe (Inno Setup 7) not found. Install Inno Setup 7 or pass -IsccPath.' }
 
+# Stage only the known, verified offline pack outside the binary source tree.
+& node (Join-Path $PSScriptRoot 'installer-avatars.cjs') stage
+if ($LASTEXITCODE -ne 0) { throw 'Failed to stage the approved offline models' }
+
 # Generate the guide from reviewed materials for this build, never from dist.
 & node (Join-Path $PSScriptRoot 'handbook\build.cjs') --installer
 if ($LASTEXITCODE -ne 0) { throw 'Handbook build failed. Run npm.cmd ci --prefix tools --ignore-scripts first.' }
@@ -83,6 +87,10 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "Wizard build failed with exit code $LASTEXITCODE" }
   $built = Join-Path $launcher 'target\release\digwriter-setup.exe'
   & (Join-Path $PSScriptRoot 'check-installer.ps1') -Path $built -Version $cargoVer
+  if (!$Fast) {
+    & node (Join-Path $PSScriptRoot 'installer-avatars.cjs') record $built
+    if ($LASTEXITCODE -ne 0) { throw 'Offline model packaging check failed' }
+  }
   Copy-Item -LiteralPath $built -Destination $out -Force
   Write-Host "Desktop preview: $staging\DigWriter-Preview.exe"
   Write-Host "Browser preview: $staging\preview.html"

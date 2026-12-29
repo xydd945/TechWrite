@@ -10,7 +10,7 @@
     - 标题 / 摘要 / 亮点默认读取 tools\release-notes.json，可用参数覆盖。
     - Gitee 令牌来自 $env:GITEE_TOKEN / $env:GITEE_TOKEN_FILE，或参数 -TokenFile；脚本不打印令牌。
     - GitHub 使用 gh CLI（需已登录 xydd945/TechWrite）。
-    - 发布完成后两个平台仅保留当前版本 Release 与标签（-NoPruneOld 可关闭）。
+    - 默认保留旧版。v3.7.0 附件是安装器固定校验的资源来源。
 #>
 [CmdletBinding()]
 param(
@@ -30,7 +30,7 @@ param(
   [switch]$SkipBuild,
   [switch]$SkipInno,
   [switch]$SkipPublish,
-  [switch]$NoPruneOld
+  [switch]$NoPruneOld = $true
 )
 
 $ErrorActionPreference = 'Stop'
@@ -236,6 +236,8 @@ try {
     & (Join-Path $Root 'tools\build-inno.ps1')
   }
   & (Join-Path $Root 'tools\check-installer.ps1') -Path $setupPath -Version $Version
+  & node (Join-Path $PSScriptRoot 'installer-avatars.cjs') verify $setupPath
+  Check-Last 'installer offline avatar receipt'
 
   if ($PublisherThumbprint) {
     & (Join-Path $PSScriptRoot 'check-publisher.ps1') -Path @($exePath,$setupPath) -PublisherThumbprint $PublisherThumbprint

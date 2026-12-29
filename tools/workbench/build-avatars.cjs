@@ -1,6 +1,6 @@
 'use strict';
-// Convert a local, user-supplied collection into one optional, non-executable
-// sidecar. The public build never embeds a collection or reads a remote URL.
+// Convert the user's local collection into an optional sidecar. This tool
+// does not download files. The installer accepts only the pinned office pack.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {guard}=require('./wave-input.cjs');
 const {posix}=path;

@@ -53,6 +53,13 @@ fn setup_and_reinstall() {
     )
     .unwrap();
     assert!(started.get() && sample.get() > 0);
+    let pack = "DigWriter-Avatars.dwpack";
+    let built_in = dest.join("resources").join("avatars").join(pack);
+    assert_eq!(
+        fs::read(&built_in).unwrap(),
+        fs::read(root.join(pack)).unwrap()
+    );
+    assert_eq!(fs::read(dest.join(pack)).unwrap(), b"user sidecar fixture");
     let file = dest.join("unins000.exe");
     let record = dest.join("unins000.dat");
     let initial = fs::read(&file).unwrap();
@@ -78,8 +85,14 @@ fn setup_and_reinstall() {
     assert!(!log.exists());
     assert!(fs::read(&file).unwrap() == initial);
     fs::write(dest.join("digwriter-3.ico"), b"outdated icon").unwrap();
+    fs::write(&built_in, b"outdated offline bundle").unwrap();
     assert_eq!(engine::command_line(&opts, args).unwrap(), 0);
     assert!(log.is_file());
+    assert_eq!(
+        fs::read(&built_in).unwrap(),
+        fs::read(root.join(pack)).unwrap()
+    );
+    assert_eq!(fs::read(dest.join(pack)).unwrap(), b"user sidecar fixture");
     assert!(record.metadata().unwrap().len() > len);
     println!("Verified card host progress, access denial before engine launch and in-place silent reinstall");
 }

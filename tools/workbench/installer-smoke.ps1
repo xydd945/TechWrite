@@ -26,6 +26,10 @@ try {
   $log=Join-Path $dir 'setup.log'
   $temp=Join-Path $dir 'temp'
   New-Item -ItemType Directory -Path $temp |Out-Null
+  & node (Join-Path $root 'tools\installer-avatars.cjs') stage
+  if($LASTEXITCODE){throw 'Offline avatar verification failed'}
+  $avatarName='DigWriter-Avatars.dwpack'
+  Copy-Item -LiteralPath (Join-Path $staging $avatarName) -Destination $dir
   & node (Join-Path $root 'tools\handbook\build.cjs') --installer
   if($LASTEXITCODE){throw 'Guide generation failed'}
   $extras=@('DigWriter-Guide.html','DigWriter-Licenses.zip')
@@ -56,6 +60,9 @@ try {
   New-Item -ItemType Directory -Path $dest |Out-Null
   $residual=Join-Path $dest 'sf-desk.log'
   [IO.File]::WriteAllText($residual,'test fixture only')
+  $personal=Join-Path $dest $avatarName
+  [IO.File]::WriteAllText($personal,'user sidecar fixture')
+  $personalHash=(Get-FileHash -LiteralPath $personal).Hash
   function Invoke-DigWriterEngineTest([string]$TestName) {
     & cargo test --release --locked --offline --manifest-path (Join-Path $launcher 'Cargo.toml') --target-dir $target ("smoke::"+$TestName) -- --ignored --exact --nocapture
     if($LASTEXITCODE){throw "Smoke integration test failed: $TestName"}
@@ -82,13 +89,14 @@ try {
     'dig-writer.exe'=(Join-Path $release 'dig-writer.exe')
   }
   foreach($name in $extras) {$expect[$name]=Join-Path $dir $name}
+  $expect['resources\avatars\DigWriter-Avatars.dwpack']=Join-Path $dir $avatarName
   $resources=Join-Path $root 'src-tauri\resources'
   $names=Get-Content -LiteralPath (Join-Path $staging 'package-resources.json') -Raw -Encoding UTF8 | ConvertFrom-Json
   foreach ($name in $names) {
     $expect[$name]=Join-Path $resources $name
   }
   if (! (Test-Path -LiteralPath $log -PathType Leaf)) {throw 'Missing installation log'}
-  $actual=@(Get-ChildItem -LiteralPath $dest -Recurse -File -Force | Where-Object { $_.FullName -notin @($residual,$uninstall,$record) })
+  $actual=@(Get-ChildItem -LiteralPath $dest -Recurse -File -Force | Where-Object { $_.FullName -notin @($residual,$personal,$uninstall,$record) })
   if($actual|Where-Object { $_.Extension -eq '.log' }) {throw 'Unexpected log included in payload'}
   if($actual.Count -ne $expect.Count){throw "Unexpected installed file count $($actual.Count) vs $($expect.Count)"}
   foreach ($key in $expect.Keys) {
@@ -98,6 +106,9 @@ try {
   }
   if (Get-ChildItem -LiteralPath $temp -Recurse -Filter engine.exe){throw 'Engine extraction not released'}
   if ([IO.File]::ReadAllText($residual) -cne 'test fixture only') {throw 'Setup touched the old application log'}
+  if ((Get-FileHash -LiteralPath $personal).Hash -ne $personalHash) {throw 'Setup overwrote the user sidecar'}
+  & node (Join-Path $root 'tools\workbench\check-avatar-pack.cjs') (Join-Path $dest 'resources\avatars')
+  if($LASTEXITCODE){throw 'Installed offline model data invalid'}
   if ((Get-Item -LiteralPath $uninstall).FullName -ne (Join-Path $dest 'unins000.exe') -or
       (Get-FileHash -Algorithm SHA256 -LiteralPath $uninstall).Hash -ne $before) {throw 'Unexpected test uninstaller'}
   if ($Standalone) {
@@ -108,9 +119,10 @@ try {
   if (!(Test-Path -LiteralPath (Join-Path $dir 'uninstall.log') -PathType Leaf)) {throw 'Missing uninstall log'}
   for ($attempt=0; $attempt -lt 30 -and (Test-Path -LiteralPath $uninstall); $attempt++) { Start-Sleep -Milliseconds 100 }
   $left=@(Get-ChildItem -LiteralPath $dest -Recurse -File -Force)
-  if($left.Count -ne 1 -or $left[0].FullName -ne $residual -or
+  if($left.Count -ne 2 -or $residual -notin $left.FullName -or $personal -notin $left.FullName -or
+     (Get-FileHash -LiteralPath $personal).Hash -ne $personalHash -or
      [IO.File]::ReadAllText($residual) -cne 'test fixture only') {throw "Unexpected uninstall leftovers $($left.Count)"}
-  Write-Output "Verified first install, read-only rejection, reinstall, $($actual.Count) file hashes, uninstall, previous log preservation and test identity"
+  Write-Output "Verified first install, read-only rejection, reinstall, $($actual.Count) file hashes, uninstall, bundled model repair, personal sidecar and previous log preservation"
 } finally {
   foreach($key in $previous.Keys){[Environment]::SetEnvironmentVariable($key,$previous[$key],'Process')}
   if($proc -and !$proc.HasExited) {Write-Warning "Still running, retained test profile $id"}

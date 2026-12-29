@@ -222,6 +222,29 @@ fn check_file(path: &Path, check_write: bool) -> Result<bool, &'static str> {
     Ok(false)
 }
 
+const AVATAR_PACK: &str = "DigWriter-Avatars.dwpack";
+
+// The installer owns only resources/avatars, never a sidecar at the root.
+// Check both directory levels before allowing writes from the elevated engine.
+fn check_avatars(resources: &Path, check_write: bool) -> Result<(), &'static str> {
+    if !metadata(resources)?.ok_or(DENIED)?.is_dir() {
+        return Err(OCCUPIED);
+    }
+    let avatars = resources.join("avatars");
+    if let Some(meta) = metadata(&avatars)? {
+        if !meta.is_dir() {
+            return Err(OCCUPIED);
+        }
+        if check_write {
+            access(&avatars, FILE_ADD_FILE, true)?;
+        }
+        check_file(&avatars.join(AVATAR_PACK), check_write)?;
+    } else if check_write {
+        access(resources, FILE_ADD_SUBDIRECTORY, true)?;
+    }
+    Ok(())
+}
+
 // An unprivileged caller can check the layout and file attributes under
 // Program Files. The worker repeats ALL checks with its own token after UAC.
 pub fn check(dir: &Path, check_write: bool) -> Result<(), &'static str> {
@@ -248,19 +271,22 @@ pub fn check(dir: &Path, check_write: bool) -> Result<(), &'static str> {
         return Ok(());
     }
     // Existing DigWriter installs may have additional files. Otherwise
-    // allow only an empty folder or the regular log left by older versions.
+    // allow only the regular log or personal pack left by an older version.
     let installed = check_file(&dir.join(APP), check_write)?;
     for entry in dir.read_dir().map_err(|_| DENIED)? {
         let entry = entry.map_err(|_| DENIED)?;
         let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
-        if !installed && name != "sf-desk.log" {
+        let retained = name == "sf-desk.log" || name.eq_ignore_ascii_case(AVATAR_PACK);
+        if !installed && !retained {
             return Err(OCCUPIED);
         }
-        if name == "sf-desk.log" {
+        if retained {
             let meta = metadata(&entry.path())?.ok_or(DENIED)?;
             if !meta.is_file() {
                 return Err(OCCUPIED);
             }
+        } else if name == "resources" {
+            check_avatars(&entry.path(), check_write)?;
         } else if name.starts_with("unins") && (name.ends_with(".exe") || name.ends_with(".dat")) {
             check_file(&entry.path(), check_write)?;
         } else if matches!(
@@ -359,11 +385,44 @@ mod tests {
     impl Drop for Fixture {
         fn drop(&mut self) {
             // Only the explicitly named files created by these tests are ours.
-            for name in ["sf-desk.log", "unins000.exe", "notes.md", APP] {
+            for name in ["sf-desk.log", "unins000.exe", "notes.md", AVATAR_PACK, APP] {
                 let _ = fs::remove_file(self.0.join(name));
             }
             fs::remove_dir(&self.0).unwrap();
         }
+    }
+
+    #[test]
+    fn personal_pack_survives_reinstall_and_blocked_bundled_path_is_rejected() {
+        let temp = Fixture::new();
+        let dir = &temp.0;
+        let personal = dir.join(AVATAR_PACK);
+        fs::write(&personal, b"personal").unwrap();
+        check(dir, true).unwrap();
+        fs::write(dir.join(APP), b"old build").unwrap();
+        let resources = dir.join("resources");
+        let avatars = resources.join("avatars");
+        fs::create_dir(&resources).unwrap();
+        fs::write(&avatars, b"unrelated file").unwrap();
+        let conflict = check(dir, true);
+        fs::remove_file(&avatars).unwrap();
+        fs::create_dir(&avatars).unwrap();
+        let model = avatars.join(AVATAR_PACK);
+        fs::write(&model, b"old pack").unwrap();
+        let ok = check(dir, true);
+        let original = model.metadata().unwrap().permissions();
+        let mut blocked = original.clone();
+        blocked.set_readonly(true);
+        fs::set_permissions(&model, blocked).unwrap();
+        let readonly = check(dir, true);
+        fs::set_permissions(&model, original).unwrap();
+        fs::remove_file(model).unwrap();
+        fs::remove_dir(avatars).unwrap();
+        fs::remove_dir(resources).unwrap();
+        assert_eq!(conflict, Err(OCCUPIED));
+        assert!(ok.is_ok());
+        assert!(readonly.is_err());
+        assert_eq!(fs::read(&personal).unwrap(), b"personal");
     }
 
     #[test]

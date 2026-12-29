@@ -1,5 +1,6 @@
-//! Optional, read-only avatar collection. Neither the workspace nor a path
-//! supplied by the caller is used. Offsets are restricted to the asset region.
+//! Read-only avatar collection. An existing user sidecar takes precedence
+//! over the installer-managed pack. Neither path comes from a workspace or
+//! IPC request. Offsets are restricted to the asset region.
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
@@ -62,6 +63,20 @@ fn read_parts(path: &Path, parts: &[(u32, u32)]) -> io::Result<Vec<u8>> {
     Ok(out)
 }
 
+fn read_for_app(dir: &Path, parts: &[(u32, u32)]) -> io::Result<Vec<u8>> {
+    let custom = dir.join(FILE_NAME);
+    // Only fall back when no sidecar exists. Preserve errors for an invalid
+    // user pack instead of silently mixing indexes and asset ranges.
+    match fs::symlink_metadata(&custom) {
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            let installed = dir.join("resources").join("avatars").join(FILE_NAME);
+            read_parts(&installed, parts)
+        }
+        Err(err) => Err(err),
+        Ok(_) => read_parts(&custom, parts),
+    }
+}
+
 #[tauri::command]
 pub async fn assistant_pack_read(
     window: WebviewWindow,
@@ -71,10 +86,9 @@ pub async fn assistant_pack_read(
         return Err("只能由主工作台读取精灵资源".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let path = std::env::current_exe()
-            .map_err(|e| e.to_string())?
-            .with_file_name(FILE_NAME);
-        read_parts(&path, &parts)
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let dir = exe.parent().ok_or("无法定位程序目录")?;
+        read_for_app(dir, &parts)
             .map(Response::new)
             .map_err(|e| format!("读取精灵资源失败 · {e}"))
     })
@@ -85,6 +99,31 @@ pub async fn assistant_pack_read(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn installed_pack_is_default_and_portable_sidecar_wins() {
+        let root = std::env::temp_dir().join(format!("dw-avatars-{}", uuid::Uuid::new_v4()));
+        let dir = root.join("resources").join("avatars");
+        fs::create_dir_all(&dir).unwrap();
+        let builtin = dir.join(FILE_NAME);
+        let custom = root.join(FILE_NAME);
+        assert!(read_for_app(&root, &[]).unwrap().is_empty());
+        fs::write(&builtin, b"DWAV0001\x16\0\0\0\x03\0\0\0office[1]").unwrap();
+        assert_eq!(read_for_app(&root, &[]).unwrap(), b"[1]");
+        assert_eq!(read_for_app(&root, &[(16, 6)]).unwrap(), b"office");
+        assert!(read_for_app(&root, &[(21, 2)]).is_err());
+        fs::write(&custom, b"DWAV0001\x16\0\0\0\x03\0\0\0custom[2]").unwrap();
+        assert_eq!(read_for_app(&root, &[]).unwrap(), b"[2]");
+        assert_eq!(read_for_app(&root, &[(16, 6)]).unwrap(), b"custom");
+        fs::write(&custom, b"invalid").unwrap();
+        assert!(read_for_app(&root, &[]).is_err());
+        fs::remove_file(&custom).unwrap();
+        assert_eq!(read_for_app(&root, &[(16, 6)]).unwrap(), b"office");
+        fs::remove_file(builtin).unwrap();
+        fs::remove_dir(&dir).unwrap();
+        fs::remove_dir(root.join("resources")).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
 
     #[test]
     fn validates_pack_and_bounds_before_reading() {
