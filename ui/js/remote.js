@@ -1088,6 +1088,7 @@ window.SF.remote = (function () {
     updateProgress();
     if(!opts.automatic)clearError();
     const request=requestOf(profile,opts);
+    const connectionJob=SF.jobs?.start({title:target?'SSH 重连':'SSH 连接',stage:'验证主机与会话',panel:'terminal'});
     let result,mode='agent',reason='';
     try {
       if(profile.sftpOnly || typeof api.remoteConnect!=='function') {
@@ -1111,6 +1112,9 @@ window.SF.remote = (function () {
       }
       if(!result?.sessionId)throw Error('连接没有返回有效的会话编号');
     } catch(err) {
+      // Trust and credential prompts are managed by the connection UI.
+      // Do not retain authentication details in the task history.
+      connectionJob?.invalidate('等待确认或连接未建立');
       if(ticket.cancelled)return;
       const message=errMsg(err);
       const auth=/HOST_KEY_|认证失败|公钥|私钥|凭据|指纹|DPAPI|密码|口令|身份验证/.test(message);
@@ -1127,6 +1131,7 @@ window.SF.remote = (function () {
       SF.toast('连接失败 · '+message);
       return;
     } finally {
+      connectionJob?.done();
       opts.password=opts.passphrase=request.password=request.keyPassphrase='';
       if(attempts.get(key)===ticket)attempts.delete(key);
       updateProgress();

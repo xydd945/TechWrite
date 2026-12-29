@@ -46,3 +46,32 @@ body.dock-mode>.dock-root{bottom:var(--job-height)}
 @media(max-width:600px){.job-main.active .job-label,.job-main .job-percent{display:none}
   .job-main.failed .job-label{display:block}}
 @media print{.studio-foot{display:none!important}}
+/* Lower right progress does not resize the workbench or capture focus. */
+.job-float{position:fixed;z-index:820;right:14px;bottom:36px;box-sizing:border-box;width:min(344px,calc(100vw - 28px));
+  padding:10px 11px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:7px 8px;
+  border:1px solid var(--line);border-radius:10px;box-shadow:0 7px 30px #0002,0 1px 4px #0001;
+  background:var(--paper);color:var(--ink);font:12px/1.45 var(--interface);font-variant-numeric:tabular-nums;
+  user-select:none;animation:job-enter .14s ease-out}
+.job-float[hidden],.job-float [hidden]{display:none!important}
+.job-float button{border:0;background:none;padding:0;color:inherit;font:inherit;cursor:pointer;min-height:0;border-radius:5px}
+.job-float button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.job-float-show{min-width:0;text-align:start}
+.job-float-title,.job-float-detail,.job-float-actions{display:flex;align-items:center;gap:5px}
+.job-float-title{height:22px}
+.job-float-title strong,.job-float-file,.job-float-phase{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.job-float-title strong{font-weight:600}
+.job-float-title .job-percent{margin-left:auto;font-weight:600}
+.job-float-more{flex:none;padding:0 5px;line-height:16px;font-size:10.5px;border-radius:6px;color:var(--accent-link);background:var(--accent-bg)}
+.job-float-detail{margin-top:3px;color:var(--ink-soft);font-size:11px;min-height:16px}
+.job-float-phase{flex-shrink:0;max-width:68%}
+.job-float-file:not(:empty)+.job-float-phase:not(:empty)::before{content:"·";margin-right:5px}
+.job-float-actions{gap:3px}
+.job-float-actions button{padding:0 5px;height:22px;color:var(--ink-soft);font-size:11px}
+.job-float-actions .job-float-fold{width:22px;font-size:16px}
+.job-float-actions button:hover{color:var(--ink);background:var(--accent-bg)}
+.job-float-show:hover strong{color:var(--accent-link)}
+.job-float .job-meter{grid-column:1/-1;width:100%;height:4px;pointer-events:none}
+.job-float .job-meter:not(.unknown) i{background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 66%,#80e9d0));transition:transform .115s linear}
+@keyframes job-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.job-float{animation:none}.job-float .job-meter:not(.unknown) i{transition:none}}
+.job-main.job-summary-only :is(.job-meter,.job-amount,.job-percent,.job-more){display:none}

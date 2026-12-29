@@ -383,6 +383,7 @@ window.SF.createWorkspace = function (options) {
     const epoch=generation;
     if (!root) {resetRows();setHeader();return;}
     if (refresh) treeEl.setAttribute('aria-busy','true');
+    const task=SF.jobs?.start({title:'工作区',stage:refresh?'更新目录':'读取目录',owner:'tree.root',panel:'files'});
     try {
       const entries=Array.isArray(prepared)?prepared:provider?await provider.entries():await api.listDir(root);
       if (epoch!==generation) return;
@@ -407,9 +408,10 @@ window.SF.createWorkspace = function (options) {
       if (refresh) flatten();
       if (activePath && (activePath!==selected || !refresh)) focus(activePath);
     } catch (err) {
-      if (epoch===generation) resetRows('无法读取工作区：'+String(err?.message || err));
+      if (epoch===generation){task?.fail(err);resetRows('无法读取工作区：'+String(err?.message || err));}
     } finally {
-      if (epoch===generation) treeEl.removeAttribute('aria-busy');
+      if (epoch===generation){task?.done();treeEl.removeAttribute('aria-busy');}
+      else task?.invalidate('已切换目录');
     }
   }
 

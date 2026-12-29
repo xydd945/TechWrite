@@ -6405,6 +6405,7 @@ window.SF.nodegraph = (function () {
         workspaceGraphLoading=null;
         workspaceGraphLoadingPath='';
       });
+      SF.jobs?.track?.(workspaceGraphLoading,{title:'知识图谱',stage:'读取节点和关联',owner:'graph.load'});
       return workspaceGraphLoading;
     }
     function writeWorkspaceGraph(graph) {

@@ -46,23 +46,26 @@
     reset();
     const own=job;
     const s=session={...worker(),root,version:files.version,rev:changed,skipped:files.skipped};
+    const task=SF.jobs?.start({title:'RTL 符号',owner:'code.symbols',panel,stage:'读取源码',processed:0,total:files.paths.length,
+      unit:'文件',cancel:()=>{if(session===s)reset();}});
     s.ready=(async()=>{
       const overlays=new Map(Array.from(SF.appActions.searchBuffers(),([k,v])=>[key(k),v]));
-      const docs=new Array(files.paths.length);let next=0;
+      const docs=new Array(files.paths.length);let next=0,read=0;
       async function load(){
         while(next<files.paths.length){
           if(job!==own)throw Error('分析已取消');
           const i=next++,path=files.paths[i].path;
           const text=overlays.get(key(path))??await SF.api.readDoc(path);
-          docs[i]={path,text};
+          docs[i]={path,text};task?.update({processed:++read});
         }
       }
       await Promise.all(Array.from({length:Math.min(6,docs.length)},load));
       if(job!==own||s.rev!==changed||project()!==root)throw Error('分析期间文件有更新，请重试');
+      task?.update({stage:'建立索引',processed:null,total:null});
       s.summary=await s.ask('build',docs);
       if(session!==s)throw Error('分析已切换');
-      return s;
-    })().catch(err=>{if(session===s)reset();throw err;});
+      task?.done();return s;
+    })().catch(err=>{if(session===s){task?.fail(err);reset();}else task?.invalidate();throw err;});
     return s.ready;
   }
   function position(state){

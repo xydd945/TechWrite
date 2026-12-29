@@ -1,4 +1,4 @@
-/* 顶层菜单栏（v1.29.3）：文件 / 编辑 / 视图 / 布局 / 工具 / 帮助。
+/* 顶层菜单与命令面板共享操作入口。
  * 取消控制面板后，所有操作入口收敛到这里；菜单项尽量复用页面里已有的控件
  * （#control-panel 内的按钮/下拉、停靠工具条按钮、dock/app 暴露的 API），
  * 不复制业务逻辑，避免两套实现走偏。 */
@@ -7,21 +7,31 @@ window.SF = window.SF || {};
 (function () {
   'use strict';
 
+  function helpItem(id,label,section){
+    const icons={'help':'search','help-workshop':'home','help-shortcuts':'key','help-changes':'clock',
+      'help-repo':'open','help-support':'heart','help-about':'info'};
+    return {id,label,glyph:icons[id],run(){
+      clickId('btn-help');
+      if(section)SF.help?.go(section);
+    }};
+  }
   var MENUS = [
     {
       label: '文件', accel: 'F',
       items: [
-        { id:'ssh-workspace',label:'打开远端文件夹…',run:()=>SF.lab.handle(()=>SF.remoteWorkspace.primary()?SF.remoteWorkspace.browse():SF.remoteWorkspace.hub())() },
-        { id:'workspace-local',label:'打开本地文件夹…',run:()=>SF.remoteWorkspace.localFolder() },
-        { id: 'open-folder', label: '打开文件夹…', title: '选择工作区文件夹', run: function () { clickId('btn-open-folder'); } },
+        { id: 'new-doc', label: '新建文档', title: '新建 Markdown 文件', run: function () { clickId('btn-new'); } },
         { id: 'quick-open', label: '快速打开…', title: 'Ctrl+P · 已打开的标签、最近文件和工作区', run: function () { SF.sessions?.quick(); } },
         { id: 'reopen-tab', label: '恢复已关闭标签', title: 'Ctrl+Shift+T · 恢复最近关闭的本地文件', run: function () { SF.sessions?.reopen(); } },
-        { id: 'new-doc', label: '新建文档', title: '新建 Markdown 文件', run: function () { clickId('btn-new'); } },
+        { sep: true },
+        { id:'open-folder',label:'打开本地文件夹…',glyph:'files',run:()=>SF.remoteWorkspace?.primary()?SF.remoteWorkspace.localFolder():clickId('btn-open-folder') },
+        { id:'ssh-workspace',label:'打开远端文件夹…',glyph:'remote',run:()=>SF.lab.handle(()=>SF.remoteWorkspace.primary()?SF.remoteWorkspace.browse():SF.remoteWorkspace.hub())() },
         { sep: true },
         { id: 'export-html', label: '导出 HTML…', title: '导出为独立 HTML（同目录生成 .manifest.json）', run: function () { clickId('btn-export-html'); } },
         { id: 'export-circuit', label: '导出电路分析', title: '用当前仿真状态更新同名 .analysis.json',
           enabled: function () { return !!SF.circuitLab?.ready?.(); },
-          run: function () { return SF.circuitLab?.exportAnalysis(); } }
+          run: function () { return SF.circuitLab?.exportAnalysis(); } },
+        {sep:true},
+        {id:'preferences',label:'设置…',glyph:'settings',run:()=>clickId('btn-settings')}
       ]
     },
     {
@@ -40,6 +50,9 @@ window.SF = window.SF || {};
     {
       label: '视图', accel: 'V',
       items: [
+        {id:'op-palette',label:'搜索命令…',title:'Ctrl+Shift+P',glyph:'search',run:()=>SF.cmdPalette.open()},
+        {id:'jobs',label:'后台任务',glyph:'clock',run:()=>SF.jobs.open()},
+        {sep:true},
         { id: 'view-wysiwyg', label: '渲染视图', title: '所见即所得（Ctrl+E 在渲染与源码之间来回切）', enabled: editorOpen, run: function () { setView('wysiwyg'); } },
         { id: 'view-source', label: '源码视图', title: 'Markdown 源码（Ctrl+E 切回渲染）', enabled: editorOpen, run: function () { setView('source'); } },
         { id: 'view-split', label: '并排视图', title: '源码 + 预览', enabled: editorOpen, run: function () { setView('split'); } },
@@ -52,6 +65,7 @@ window.SF = window.SF || {};
         {id:'zoom-more',label:'放大界面',title:'Ctrl++',run:()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'=',ctrlKey:true,bubbles:true}))},
         {id:'zoom-less',label:'缩小界面',title:'Ctrl+-',run:()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'-',ctrlKey:true,bubbles:true}))},
         {id:'fullscreen',label:'全屏专注',run:()=>clickId('desk-focus')},
+        {sep:true},
         {id:'reveal-outline',label:'定位到文件大纲',glyph:'outline',run:()=>SF.fileOutline?.reveal()},
         {id:'show-ai',label:'显示 AI 悬浮球',run:()=>SF.orb?.toggleVisible()},
         {id:'ai-options',label:'助手外观和快捷键…',run:()=>SF.orb?.settings()}
@@ -77,7 +91,21 @@ window.SF = window.SF || {};
     {
       label: '帮助', accel: 'H',
       items: [
-        { id: 'help', label: '帮助与关于', title: '快捷键 / 渲染语法 / 停靠 / 终端 / 导出 / 已知限制', run: function () { clickId('btn-help'); } }
+        helpItem('help','搜索帮助…'),
+        helpItem('help-workshop','工程入门','help-sec-workshop'),
+        helpItem('help-shortcuts','键盘快捷键','help-sec-keys'),
+        {id:'help-topics',label:'使用指南',glyph:'outline',sub:()=>[
+          helpItem('help-edit','Markdown 与渲染语法','help-sec-edit'),
+          helpItem('help-dock','工作台布局','help-sec-dock'),
+          helpItem('help-term','终端与远程','help-sec-term'),
+          helpItem('help-export','导出与交付','help-sec-export'),
+          helpItem('help-limits','已知限制','help-sec-limits')]},
+        {sep:true},
+        helpItem('help-changes','版本记录','help-sec-changes'),
+        helpItem('help-repo','项目主页与反馈','help-sec-more'),
+        helpItem('help-support','支持作者','donate-editor'),
+        {sep:true},
+        helpItem('help-about','关于 DigWriter','help-sec-start')
       ]
     }
   ];
@@ -200,11 +228,18 @@ window.SF = window.SF || {};
       })
     ]);
     const verify=SF.verification?.commands().map(a=>({id:a.id,label:a.label,glyph:a.glyph,run:a.action}))||[];
-    if(run)return [...convert(parts.run),{sep:true},...verify.slice(1),...(SF.hdlWorkflow.taskItems?.()||[])];
-    return [...verify.slice(0,1),{id:'open-project',label:'打开 HDL 工程',run:()=>{SF.workbench.open('hdl');SF.hdl.show('project');}},
-      {id:'source',label:'源码与层级',sub:()=>convert(parts.source)},
-      {id:'flow',label:'Makefile 流程',sub:()=>convert(parts.file)},
-      {id:'project-view',label:'工程视图',sub:()=>convert(parts.view)}];
+    const remote=verify.find(a=>a.id==='verification.remote');
+    if(run)return [...convert(parts.run),{sep:true},...verify.filter(a=>!['verification.remote','verification.desk'].includes(a.id)),
+      ...(SF.hdlWorkflow.taskItems?.()||[])];
+    const file=convert(parts.file);
+    if(remote)file.splice(1,0,remote);
+    return [
+      {id:'source',label:'源码与层级',glyph:'code',sub:()=>convert(parts.source)},
+      {id:'flow',label:'Makefile 流程',glyph:'files',sub:()=>file},
+      {id:'open-project',label:'显示流程面板',glyph:'hdl',run:()=>SF.hdl.show('project')},
+      {sep:true},
+      ...convert(parts.view).filter(a=>a.id==='flow.properties'||a.id==='flow.settings')
+    ];
   }
   const windows=MENUS.splice(3,1)[0];
   MENUS.splice(3,0,{label:'工程',accel:'P',items:[],dynamic:()=>projectItems(false)},
@@ -216,8 +251,6 @@ window.SF = window.SF || {};
     const source=MENUS.slice();
     const get=label=>source.find(m=>m.label===label);
     const workspace=get('工程'),tasks=get('运行');
-    const original=workspace.dynamic;
-    workspace.dynamic=()=>[...original(),{sep:true},...(SF.workbench?.topItems()||[]).filter(x=>!x.id?.startsWith('open-'))];
     MENUS.splice(0,MENUS.length,files,edit,view,
       {label:'面板',accel:'B',items:[],custom:'panels'},
       {label:'预设',accel:'L',items:[],custom:'presets'},workspace,tasks,get('窗口'),get('帮助'));
@@ -345,6 +378,7 @@ window.SF = window.SF || {};
     } catch (e) { return {}; }
   }
   function commandById(id) {
+    if(id==='文件.workspace-local')id='文件.open-folder';
     if (typeof id !== 'string' || !id) return null;
     var all = commandList();
     for (var i = 0; i < all.length; i += 1) { if (all[i].id === id) return all[i]; }
@@ -787,14 +821,19 @@ window.SF = window.SF || {};
     return e.code === 'KeyP';
   }
 
-  function open(i,keyboard=false) {
+  function open(i,keyboard=false,actions=null) {
     const button=root.querySelectorAll('.mb-btn')[i],pop=popups[i];
     if(!pop||!button)return;
     close();
     SF.dock?.closeMenus?.();
-    if(MENUS[i].custom){
+    if(MENUS[i].custom&&!actions){
       button.setAttribute('aria-expanded','true');openIndex=i;
-      studio.popup(MENUS[i].custom,button,()=>{button.setAttribute('aria-expanded','false');openIndex=-1},keyboard);return;
+      const closed=()=>{button.setAttribute('aria-expanded','false');openIndex=-1};
+      studio.popup(MENUS[i].custom,button,closed,keyboard,which=>{
+        const item=SF.workbench.topItems().find(a=>a.id===which);
+        if(item?.sub)open(i,keyboard,item.sub());
+        else item?.run?.();
+      });return;
     }
     const rect=button.getBoundingClientRect();
     document.body.appendChild(pop);
@@ -804,7 +843,7 @@ window.SF = window.SF || {};
     openIndex=i;
     SF.actionMenu.show({
       root:pop,trigger:button,zone:'menubar',keyboard,
-      x:rect.left,y:rect.bottom+3,groups:actionGroups(MENUS[i].tools?(SF.workbench?.topItems()||[]):MENUS[i].dynamic?.()||MENUS[i].items),
+      x:rect.left,y:rect.bottom+3,groups:actionGroups(actions||(MENUS[i].tools?(SF.workbench?.topItems()||[]):MENUS[i].dynamic?.()||MENUS[i].items)),
       onCycle:delta=>open((i+delta+MENUS.length)%MENUS.length,true),
       onClose(){
         pop.classList.remove('open');
@@ -870,7 +909,7 @@ window.SF = window.SF || {};
     document.addEventListener('click', function () { if (openIndex >= 0) close(); });
     document.addEventListener('sf:panels-changed', function () { refreshPanelsMenu(); });
     window.addEventListener('keydown',function(e){
-      if(!e.altKey || e.ctrlKey || e.shiftKey || e.metaKey || e.isComposing || e.defaultPrevented ||
+      if(e.target?.closest?.('.find-widget')||!e.altKey || e.ctrlKey || e.shiftKey || e.metaKey || e.isComposing || e.defaultPrevented ||
           SF.input?.allowGlobal(e)===false || document.querySelector('dialog[open],.reg-modal:not(.hidden):not(#calc-modal)'))return;
       const i=MENUS.findIndex(menu=>menu.accel===e.key.toUpperCase());
       if(i<0)return;

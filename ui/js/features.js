@@ -27,11 +27,18 @@ window.SF.features = (function () {
   }
   function load(name) {
     if (!Object.prototype.hasOwnProperty.call(libraries, name)) return Promise.reject(new Error('未知模块'));
-    return Promise.all(libraries[name].map(function (url, i) {
+    const cold=libraries[name].some(url=>!pending.has(url));
+    const result=Promise.all(libraries[name].map(function (url, i) {
       var task = loadAsset(url);
       // The core terminal can run even if an optional renderer is unavailable.
       return name === 'terminal' && i > 0 ? task.catch(function (err) { console.warn(err.message); }) : task;
     }));
+    if(cold&&window.SF.jobs?.track){
+      const label={source:'源码编辑器',codeLanguages:'语言支持',cite:'参考文献',graph:'知识图谱',
+        wave:'波形工具',mermaid:'流程图',terminal:'终端'}[name]||name;
+      window.SF.jobs.track(result,{title:'加载组件',file:label,independent:true,foreground:false});
+    }
+    return result;
   }
   function diagrams(source) {
     var tasks = [];

@@ -220,6 +220,7 @@
     const owner=workspace(),ticket=++revision;
     const directory=path.slice(0,path.lastIndexOf('/'))||'/',file=path.slice(path.lastIndexOf('/')+1);
     const task=pending=readPlan(directory,file,ticket,conn);changed();
+    SF.jobs?.track?.(task,{title:'远端工程流程',stage:'读取配方',file,owner:'flow.load'});
     try{
       const plan=await task;
       if(!plan||ticket!==revision||owner!==workspace())return false;
@@ -255,6 +256,7 @@
       return true;
     };
     const task=pending=Promise.resolve().then(init);
+    SF.jobs?.track?.(task,{title:'工程流程',stage:'读取配方',file:file||'内置 Makefile',owner:'flow.load'});
     changed();
     try{return await task;}
     catch(e){

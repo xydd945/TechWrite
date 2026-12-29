@@ -1,4 +1,4 @@
-/* One stable slot in the workbench status area, plus an opt-in history popover.
+/* A stable status slot, transient corner progress and an opt-in history popover.
    All live documents consume the same snapshots. No animation on the UI thread. */
 (function(SF){
   'use strict';
@@ -80,7 +80,87 @@
     }
     for(const [id,item] of bar.rows)if(!seen.has(id)){item.card.remove();bar.rows.delete(id);}
   }
+  // A non-modal surface outside the dock. The existing task registry owns
+  // cancellation, lifetimes and throttling in the main and detached windows.
+  function activity(bar){
+    const {doc,popup}=bar,win=doc.defaultView;
+    const box=make(doc,'section','job-float');
+    box.setAttribute('aria-label','加载进度');
+    box.hidden=true;
+    const label=make(doc,'strong'),value=make(doc,'span','job-percent');
+    const detail=make(doc,'span','job-float-file'),phase=make(doc,'span','job-float-phase');
+    const more=make(doc,'span','job-float-more'),track=indicator(doc);
+    const open=control(doc,'',()=>popup.showPopover());
+    open.className='job-float-show';open.setAttribute('aria-haspopup','true');
+    label.setAttribute('aria-live','polite');
+    const top=make(doc,'span','job-float-title'),secondary=make(doc,'span','job-float-detail');
+    top.append(label,more,value);secondary.append(detail,phase);
+    open.append(top,secondary);
+    let job=null,quiet=0,raf=0,watching=false;
+    const stop=control(doc,'取消',()=>job?.cancel());
+    const fold=control(doc,'−',()=>{quiet=manager.serial;sync(manager.list());});
+    stop.className='job-float-stop';fold.className='job-float-fold';
+    fold.title='收起进度，任务继续在后台运行';
+    fold.setAttribute('aria-label','收起进度');
+    const actions=make(doc,'div','job-float-actions');
+    actions.append(stop,fold);box.append(open,actions,track);doc.body.append(box);
+    function position(){
+      if(raf||box.hidden||!win?.requestAnimationFrame)return;
+      raf=win.requestAnimationFrame(()=>{
+        raf=0;
+        if(box.hidden)return;
+        const right=win.innerWidth,base=win.innerHeight-36;
+        let edge=right-14,foot=base;
+        const w=box.offsetWidth,h=box.offsetHeight;
+        for(const object of doc.querySelectorAll('#assistant-ball,.orb-dialog')){
+          if(!object.getClientRects().length)continue;
+          const r=object.getBoundingClientRect();
+          if(r.top>=foot||r.left>=edge||r.bottom<=foot-h||r.right<=edge-w)continue;
+          if(r.left>=w+26)edge=r.left-12;
+          else if(r.top>=h+50)foot=r.top-12;
+        }
+        box.style.right=Math.round(right-edge)+'px';
+        box.style.bottom=Math.round(win.innerHeight-foot)+'px';
+      });
+    }
+    function watch(on){
+      if(on===watching)return;
+      watching=on;
+      const action=on?'addEventListener':'removeEventListener';
+      win?.[action]('resize',position);
+      doc[action]('pointerup',position,true);
+      doc[action]('transitionend',onTransition,true);
+    }
+    function onTransition(e){if(e.target.matches?.('.orb-dialog,#assistant-ball'))position();}
+    function sync(live){
+      const running=live.filter(j=>!end(j.state));
+      const next=running[0];
+      const hide=bar.expanded||!next||!running.some(j=>j.id>quiet);
+      const place=box.hidden||job!==next;
+      box.hidden=hide;watch(!hide);
+      bar.button.classList.toggle('job-summary-only',!hide);
+      job=next;
+      if(hide)return;
+      const ratio=paint(track,job);
+      const title=[job.title,job.stage].filter(Boolean).join(' · ');
+      if(label.textContent!==title)label.textContent=title;
+      detail.textContent=job.file||(!amount(job)?'后台处理中':'');
+      phase.textContent=amount(job);
+      more.textContent=running.length>1?'+'+(running.length-1):'';
+      more.hidden=running.length<2;
+      value.textContent=ratio==null?'':Math.floor(100*ratio)+'%';
+      stop.hidden=!job.cancellable;
+      stop.setAttribute('aria-label','取消 '+(job.file||job.title));
+      open.title=[title,job.file,amount(job),'查看全部后台任务'].filter(Boolean).join('\n');
+      if(place)position();
+    }
+    return {sync,dispose(){
+      watch(false);if(raf)win?.cancelAnimationFrame(raf);
+      job=null;box.remove();
+    }};
+  }
   function render(bar,live){
+    bar.activity.sync(live);
     const j=live[0];
     bar.button.classList.toggle('active',!!j);
     bar.button.classList.toggle('failed',j?.state==='failed');
@@ -91,7 +171,7 @@
     }
     const ratio=paint(bar.indicator,j);
     const status=j.state==='failed'?'失败':j.stage;
-    bar.label.textContent=[j.title,status].filter(Boolean).join(' · ');
+    bar.label.textContent=bar.button.classList.contains('job-summary-only')?'后台任务 · '+live.filter(x=>!end(x.state)).length:[j.title,status].filter(Boolean).join(' · ');
     bar.file.textContent=amount(j);
     bar.value.textContent=ratio==null||end(j.state)?'':Math.floor(100*ratio)+'%';
     bar.more.textContent=live.length>1?'另有 '+(live.length-1)+' 项':'';
@@ -120,6 +200,7 @@
     const body=make(doc,'div','job-list');
     popup.append(head,body);
     const bar={doc,popup,body,count,rows:new Map(),expanded:false};
+    bar.activity=activity(bar);
     const b=bar.button=control(doc,'',()=>popup.togglePopover());
     b.className='job-main';b.setAttribute('aria-label','查看后台任务');b.setAttribute('aria-haspopup','true');
     bar.label=make(doc,'span','job-label');bar.file=make(doc,'span','job-amount');bar.indicator=indicator(doc);
@@ -127,6 +208,7 @@
     b.append(bar.label,bar.file,bar.indicator,bar.value,bar.more,make(doc,'span','job-arrow','▴'));
     popup.addEventListener('toggle',event=>{
       bar.expanded=event.newState==='open';
+      render(bar,manager.list());
       b.setAttribute('aria-expanded',String(bar.expanded));
       if(bar.expanded)showDetails(bar);
       else{body.replaceChildren();bar.rows.clear();}
@@ -142,10 +224,20 @@
       popup.hidePopover=()=>toggle(false);popup.togglePopover=()=>toggle(!bar.expanded);
     }
     host.append(b,popup);bars.add(bar);render(bar,manager.list());
-    return ()=>{bars.delete(bar);b.remove();popup.remove();bar.rows.clear();};
+    return ()=>{bars.delete(bar);bar.activity.dispose();b.remove();popup.remove();bar.rows.clear();};
   }
   function start(opts){
     return manager.start({workspace:SF.appActions?.getWorkspaceRoot?.()||'',...opts});
+  }
+  // Observe an existing promise without changing its result or keeping a
+  // reference to the request (notably SSH options) in task history.
+  function track(promise,opts){
+    const job=start(opts);
+    Promise.resolve(promise).then(()=>job.done(),e=>{
+      if(e?.name==='AbortError')job.invalidate();
+      else job.fail(e);
+    });
+    return promise;
   }
   function open(){
     const doc=SF.surfaces?.here()||document;
@@ -154,6 +246,6 @@
   }
   document.addEventListener('sf:workspace-changed',e=>manager.workspace(e.detail.root));
   mount(document.getElementById('task-area'));
-  SF.jobs={start,open,mount,release:key=>manager.release(key),list:(all=false)=>manager.list(all),
+  SF.jobs={start,track,open,mount,release:key=>manager.release(key),list:(all=false)=>manager.list(all),
     stats:()=>({...stats,retained:manager.rows.size,active:manager.list(true).filter(j=>j.active()).length})};
 })(window.SF);

@@ -71,3 +71,5 @@ body[data-preset] #remote-files>:not(.shell-workspace){display:none!important}
 body[data-preset] .dock-root{background-color:var(--paper-2)}
 body[data-preset] #menubar .mb-btn{padding-inline:8px}
 @media(max-width:1210px){body[data-preset] #menubar .mb-btn{padding-inline:5px}body[data-preset] #desk-commands{width:36px}body[data-preset] #desk-commands span,body[data-preset] #desk-commands kbd{display:none}}
+.studio-panel-actions{gap:2px;padding:6px;justify-content:space-between}
+.studio-panel-actions button{padding:6px;white-space:nowrap;font-size:12px}

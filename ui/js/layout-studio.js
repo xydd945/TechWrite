@@ -212,7 +212,7 @@
     if(!menu)return;
     menu.remove();menu=null;opener?.();opener=null;
   }
-  function popup(which,trigger,done,keyboard){
+  function popup(which,trigger,done,keyboard,panelActions){
     close();opener=done;
     const presets=which==='presets',bounds=trigger.getBoundingClientRect();
     const box=menu=el('section','studio-menu '+(presets?'preset-browser':'panel-browser'));
@@ -290,7 +290,7 @@
       if(e.key==='Enter'&&e.target===input){e.preventDefault();list.querySelector('.studio-choice')?.click()}
       if(e.key==='ArrowDown'||e.key==='ArrowUp'){
         e.preventDefault();
-        const items=[...list.querySelectorAll('button')];
+        const items=[...box.querySelectorAll('.studio-list button,.studio-browser-foot button:not(:disabled)')];
         if(items.length)items[(items.indexOf(e.target)+items.length+(e.key==='ArrowDown'?1:-1))%items.length].focus();
       }
     };
@@ -298,6 +298,15 @@
       const foot=el('div','studio-browser-foot');
       for(const [s,fn] of [['保存当前布局',()=>saveAs()],['管理预设',manage],['撤销上次切换',undo],['恢复当前预设默认布局',reset]]){
         const control=button(s,()=>{close();fn()});control.disabled=fn===undo&&!last;foot.append(control);
+      }
+      box.append(foot);
+    }else if(panelActions){
+      const foot=el('div','studio-browser-foot studio-panel-actions');
+      for(const [id,text] of [['current','当前操作'],['op-all','按面板浏览命令'],['op-custom','自定义工具条…']]){
+        const b=button(text,()=>{close();panelActions(id)});
+        b.dataset.panelCommands=id;
+        if(id!=='op-custom')b.setAttribute('aria-haspopup','menu');
+        foot.append(b);
       }
       box.append(foot);
     }

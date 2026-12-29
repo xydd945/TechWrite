@@ -275,7 +275,9 @@
   }
   async function download(m,p){
     const c=connection(m),dir=await api.pickFolder();if(!dir)return;
-    const file=await api.sshDownload(c.sessionId,p,dir);
+    const transfer=api.sshDownload(c.sessionId,p,dir);
+    SF.jobs?.track?.(transfer,{title:'下载文件',file:SF.basename(p),panel:'files',independent:true});
+    const file=await transfer;
     SF.toast('已下载到 '+file);
   }
   async function upload(m,dir,paths){
@@ -286,7 +288,9 @@
     for(const source of [].concat(paths)){
       const name=checkName(SF.basename(source));
       if(target.has(name))throw Error('同名文件已存在，未覆盖 '+name);
-      await api.sshUpload(c.sessionId,source,join(dir,name));target.add(name);
+      const transfer=api.sshUpload(c.sessionId,source,join(dir,name));
+      SF.jobs?.track?.(transfer,{title:'上传文件',file:name,panel:'files',independent:true});
+      await transfer;target.add(name);
     }
     await tree.refresh();
   }
@@ -305,7 +309,9 @@
         if(taken.has(name))throw Error('文件已存在，未覆盖 '+name);
         const bytes=new Uint8Array(await f.arrayBuffer());
         let payload='';for(let i=0;i<bytes.length;i+=24576)payload+=btoa(String.fromCharCode(...bytes.subarray(i,i+24576)));
-        await api.sshUploadBytes(c.sessionId,name,payload,join(dir,name));taken.add(name);
+        const transfer=api.sshUploadBytes(c.sessionId,name,payload,join(dir,name));
+        SF.jobs?.track?.(transfer,{title:'上传文件',file:name,panel:'files',independent:true});
+        await transfer;taken.add(name);
       }
     }finally{await tree.refresh()}
   }
