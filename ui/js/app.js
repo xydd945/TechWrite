@@ -14094,28 +14094,30 @@
     var value = String(text || '').replace(/\s+/g, ' ').trim();
     return value.length > max ? value.slice(0, max - 1) + '…' : value;
   }
-  function copyText(text,message,onCopied) {
+  function copyText(text,message,onCopied,owner) {
+    const doc=owner||SF.surfaces?.here()||globalThis.document;
+    const clipboard=doc.defaultView?.navigator?.clipboard;
     function complete(){
       if (!onCopied || onCopied()!==false) SF.toast(message || '已复制');
     }
     var value = String(text == null ? '' : text);
     if (!value) { SF.toast('没有可复制的内容'); return; }
     function fallback() {
-      var previous = document.activeElement;
-      var area = document.createElement('textarea');
+      var previous = doc.activeElement;
+      var area = doc.createElement('textarea');
       area.value = value;
       area.setAttribute('aria-hidden', 'true');
       area.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
-      document.body.appendChild(area);
+      doc.body.appendChild(area);
       area.select();
       var ok = false;
-      try { ok = document.execCommand('copy'); } catch (e) {}
-      document.body.removeChild(area);
+      try { ok = doc.execCommand('copy'); } catch (e) {}
+      doc.body.removeChild(area);
       if (previous && previous.focus) { try { previous.focus(); } catch (e2) {} }
       if (ok) complete();else SF.toast('复制失败');
     }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(value).then(complete,fallback);
+    if (clipboard?.writeText) {
+      clipboard.writeText(value).then(complete,fallback);
     } else {
       fallback();
     }
@@ -17657,6 +17659,7 @@
   };
 
   window.SF.appActions = {
+    copyText,
     async openAtlasSource(file,token){
       if(workspaceChanging||!['atlas_top.sv','atlas_csr.sv','capture_lane.sv'].includes(file))return;
       const scope=tabScopeSeq,owner=++openProgressSeq;

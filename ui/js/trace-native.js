@@ -236,35 +236,59 @@
   async function directory(s,msg){
     s.version=msg.version;s.name=msg.name;s.type=msg.format?.toLowerCase()||(msg.name.toLowerCase().endsWith('.fst')?'fst':'vcd');
     s.unit=msg.unit;s.seconds=msg.seconds;
-    s.task.update({stage:'信号目录',processed:0,total:msg.count,unit:'路'});
-    let start=performance.now();
+    s.task.update({stage:'信号目录',processed:0,total:null,unit:'路'});
+    const opts=Object.create(null);
+    const pick=SF.waveRoster.picker(Math.min(s.initial,SF.waveRoster.DEFAULT_COUNT));
+    let longest='',cpuMs=0;
+    const fetchPage=start=>invoke('trace_catalog',{session:s.id,version:s.version,start});
+    let pending=fetchPage(0);
     while(s.signals.length<msg.count){
-      const entries=await invoke('trace_catalog',{session:s.id,version:s.version,start:s.signals.length});
+      const entries=await pending;
       if(!alive(s))throw cancelled();
-      if(!entries.length)throw Error('信号目录不完整');
+      const next=s.signals.length+entries.length;
+      if(!entries.length||next>msg.count)throw Error('信号目录不完整');
+      // Pipeline one bounded page. Account for CPU time, never IPC latency,
+      // when deciding to yield; a hidden window must not stall indexing.
+      if(next<msg.count){pending=fetchPage(next);pending.catch(()=>{});}
+      const start=performance.now();
       for(const item of entries){
         const dot=item.name.lastIndexOf('.');
-        const signal={...item,dir:'trace',column:item.net,net:wire.empty(item.bits),
+        const signal={id:item.id,name:item.name,bits:item.bits,dimensions:item.dimensions,
+          dir:'trace',column:item.net,net:wire.empty(item.bits),
           reference:item.name.slice(dot+1),scope:dot<0?'':item.name.slice(0,dot)};
+        opts[item.name]={bus:item.bits>1,hidden:true};
+        if(item.name.length>longest.length)longest=item.name;
+        pick.push(signal,s.signals.length);
         s.byName.set(item.name,signal);s.signals.push(signal);
       }
-      if(performance.now()-start>=4&&s.signals.length<msg.count){
-        await new Promise(r=>requestAnimationFrame(r));start=performance.now();
+      s.task.update({stage:'信号目录',processed:next,total:null,unit:'路'});
+      cpuMs+=performance.now()-start;
+      if(cpuMs>=5&&next<msg.count){
+        if(globalThis.scheduler?.yield)await scheduler.yield();
+        else await new Promise(r=>setTimeout(r,0));
+        cpuMs=0;
       }
     }
+    const initialSignals=pick.finish(s.signals);
+    const indices=initialSignals.map(name=>{
+      opts[name].hidden=false;
+      return s.byName.get(name).id;
+    });
+    s.directoryReady=true;
+    if(s.progress)showIndexProgress(s);
+    return {opts,longest,indices,initialSignals};
   }
   async function first(s,progress){
-    await s.catalog;
+    const prepared=await s.catalog;
     if(!alive(s))return;
     s.first=BigInt(progress.first);s.base=s.first;
     const end=BigInt(progress.last),last=end>s.base+8192n?s.base+8192n:end;
-    const initialSignals=SF.waveRoster?.initial(s.signals,Math.min(s.initial,SF.waveRoster.DEFAULT_COUNT));
-    const lanes=initialSignals?initialSignals.map(name=>s.byName.get(name).id):s.signals.slice(0,s.initial).map(x=>x.id);
+    const {initialSignals,indices:lanes}=prepared;
     const draw=await query(s,lanes,s.base,last,3072,'view',++s.seq);
     if(opening!==s||!alive(s))return;
     install(s,draw,3072);
     const total=Number(BigInt(s.progress.last)-s.base),extent=Number(last-s.base);
-    const data=s.record={signals:s.signals.slice(),initialSignals,times:Float64Array.of(0,Math.max(0,extent)),from:0,to:total,
+    const data=s.record={signals:s.signals.slice(),initialSignals,prepared,times:Float64Array.of(0,Math.max(0,extent)),from:0,to:total,
       initial:{a:0,b:Math.max(1,extent)},unit:s.unit,seconds:s.seconds,name:s.name,native:s.id,origin:s.type,base:s.base,
       available:s.progress.ticks,indexing:!s.indexed};
     const old=active;
@@ -276,8 +300,17 @@
       source.open(data);
     }catch(e){rollback(s);opening=s;throw e;}
     mark(s,s.progress);
-    if(!s.indexed)s.task.update({ready:true,stage:'可浏览，后台索引中'},true);
+    if(!s.indexed)showIndexProgress(s,true);
     s.ready.resolve(s);finish(s);
+  }
+  // A directory count is a different unit from scanned bytes. Only the
+  // file scan owns the percentage, including the first interactive update.
+  function showIndexProgress(s,ready=false){
+    if(!s.directoryReady)return;
+    const p=s.progress;
+    s.task.update({stage:s.record?'可浏览，后台索引中':p.stage==='complete'?'绘制首窗':'读取采样',
+      processed:p.total?p.processed:p.events,total:p.total||null,unit:p.total?'bytes':'次更新',
+      ...(ready?{ready:true}:{})},ready);
   }
   function receive(s,msg){
     if(!alive(s))return;
@@ -289,8 +322,7 @@
     const p=msg.progress;
     if(p.stage==='failed'||p.stage==='cancelled'){fail(s,p.note||'波形索引失败');return;}
     s.progress={...p,elapsedUs:msg.elapsedUs};
-    s.task.update({stage:s.record?'可浏览，后台索引中':'读取',
-      processed:p.total?p.processed:p.events,total:p.total||null,unit:p.total?'bytes':'次更新'});
+    showIndexProgress(s);
     if(p.stage==='complete'){s.indexedAt=performance.now();s.indexed=true;finish(s);}
     if(!s.displaying){
       s.displaying=true;
@@ -341,7 +373,23 @@
     if(!shown||r.from<shown.from||r.to>shown.to||r.ids.some(id=>!s.visible.has(id)))return false;
     return shown.exact||r.from===shown.from&&r.to===shown.to&&r.pixels<=shown.pixels;
   }
-  function frame(wave,lanes,v,width){
+  // The time window and the row window are independent. Request a bounded
+  // band on either side of the visible rows before hitting a cache edge.
+  // Count only extra lanes against the speculative budget. Wide buses and
+  // derived expressions always remain available at their requested fidelity.
+  function padded(s,r,wave,top,bottom){
+    if(!(bottom>top)||!wave.model||wave.model.height<=bottom-top||
+       r.ids.some(id=>s.signals[id]?.dir==='derived'))return false;
+    const height=bottom-top;
+    const rows=SF.hdlWave.rows(wave.model,Math.max(0,top-height*2),bottom+height*2);
+    const candidates=rows.filter(row=>row.bottom<=top||row.top>=bottom).map(row=>({
+      signal:wave.signals[row.lane.sig],distance:Math.max(0,top-row.bottom,row.top-bottom)
+    }));
+    const band=SF.hdlWave.signalBand(r.ids,candidates,s.visible,height,r.pixels,Number(r.to-r.from));
+    r.ids=band.ids;
+    return band.refresh;
+  }
+  function frame(wave,lanes,v,width,top,bottom){
     const s=active;
     if(!s||s.id!==wave.trace.native||s.closed||s.failed)return false;
     const ids=[...new Set(lanes.map(r=>wave.signals[r.lane.sig]?.id).filter(Number.isInteger))];
@@ -351,25 +399,31 @@
     const request={ids,from:tick(s,v.a),to:end>target?target:end,
       pixels:Math.min(65536,Math.max(1,Math.ceil(width*(SF.scope.host.ownerDocument.defaultView.devicePixelRatio||1))))};
     if(request.from>request.to)return true;
+    const ready=satisfied(s,request);
+    const pending=s.latest||s.fetching;
+    if(pending&&pending.rev===s.viewQueue&&pending.from===request.from&&pending.to===request.to&&
+        pending.pixels===request.pixels&&ids.every(id=>pending.wanted.has(id))){
+      pending.redraw=!ready;
+      return !ready;
+    }
     const cancelSlowView=()=>{
       const older=s.fetching;
       if(!older||older.interrupted||!older.ids.some(id=>s.signals[id]?.dir==='derived'))return;
       older.interrupted=true;
       invoke('trace_supersede',{session:s.id,version:s.version,request:s.seq+1}).catch(()=>{});
     };
-    if(satisfied(s,request)){
+    const preload=padded(s,request,wave,top,bottom);
+    if(ready&&!preload){
       cancelSlowView();
-      if(s.latest||s.fetching){s.latest=null;++s.viewQueue;}
+      if(pending){s.latest=null;++s.viewQueue;}
       return false;
     }
-    const code=request.from+'/'+request.to+'/'+request.pixels+'/'+ids.join(',');
-    if(s.latest?.key===code||!s.latest&&s.fetching?.key===code&&s.fetching.rev===s.viewQueue)return true;
     cancelSlowView();
     if(s.latest)++s.stale;
-    s.latest={...request,rev:++s.viewQueue,key:code};
+    s.latest={...request,redraw:!ready,wanted:new Set(request.ids),rev:++s.viewQueue};
     s.peak=Math.max(s.peak,s.fetching?2:1);
     if(!s.fetching)pump(s);
-    return true;
+    return !ready;
   }
   async function pump(s){
     if(!alive(s)||!s.latest||s.fetching)return;
@@ -379,7 +433,7 @@
       if(frame.rev!==s.viewQueue||active!==s){s.stale++;return;}
       install(s,batch,frame.pixels);
       s.lastError=null;
-      source.render();
+      if(frame.redraw)source.render({scroll:true});
     }catch(e){
       if(alive(s)&&frame.rev===s.viewQueue){
         s.lastError=reason(e);report(s.lastError);wb.status(s.lastError);
@@ -405,6 +459,58 @@
     const result=await query(s,idsFor(s,names),t,t,0,'value');
     return Object.fromEntries([...result.columns].map(([id,net])=>[s.signals[id].name,
       net.at.length?wire.word(net,net.at.length-1):'x'.repeat(net.width)]));
+  }
+  // A reduced waveform is never a cursor reading. Reuse raw events only
+  // when every delta in this column is present. Batch the remaining
+  // exact lookups and share them across adjacent scroll frames.
+  function readout(names,time,s=active){
+    const known=Object.create(null);
+    if(!alive(s))return {known};
+    const t=tick(s,time);
+    let cache=s.readCache;
+    if(cache?.time!==t||cache.revision!==s.revision){
+      cache=s.readCache={time:t,revision:s.revision,words:new Map(),waiting:new Map(),bytes:0};
+    }
+    const raw=s.shown&&s.shown.from<=t&&s.shown.to>=t;
+    function available(id){
+      const net=s.signals[id]?.net;
+      if(raw&&s.visible.has(id)&&net?.total!=null&&net.total<=BigInt(net.at.length-(net.preceding?1:0))){
+        const i=td.upper(net.ticks,t)-1;
+        return i>=0?wire.word(net,i):'x'.repeat(net.width);
+      }
+      return cache.words.get(id);
+    }
+    const ids=idsFor(s,names),needed=new Set(),tasks=new Set();
+    for(const id of ids){
+      const value=available(id);
+      if(value!==undefined)known[s.signals[id].name]=value;
+      else if(cache.waiting.has(id))tasks.add(cache.waiting.get(id));
+      else needed.add(id);
+    }
+    if(needed.size){
+      let spare=256*1024;
+      for(const id of s.visible){
+        const sig=s.signals[id];
+        if(needed.has(id)||cache.waiting.has(id)||!sig||sig.dir==='derived'||sig.bits>spare||available(id)!==undefined)continue;
+        spare-=sig.bits;needed.add(id);
+      }
+      const job=values([...needed].map(id=>s.signals[id].name),t,s).then(words=>{
+        for(const id of needed){
+          const value=words[s.signals[id].name];
+          if(value==null||value.length>1024*1024)continue;
+          cache.words.set(id,value);cache.bytes+=value.length;
+          while(cache.words.size>512||cache.bytes>1024*1024){
+            const first=cache.words.keys().next().value;
+            cache.bytes-=cache.words.get(first).length;
+            cache.words.delete(first);
+          }
+        }
+        return words;
+      }).finally(()=>{for(const id of needed)cache.waiting.delete(id);});
+      for(const id of needed)cache.waiting.set(id,job);
+      tasks.add(job);
+    }
+    return {known,pending:tasks.size?Promise.all(tasks).then(results=>Object.assign(known,...results)):null};
   }
   async function lastRecord(name,time,s=active){
     if(!alive(s))throw cancelled();
@@ -628,6 +734,6 @@
       {id:'trace.close',label:parked.size?'关闭全部波形并返回仿真':'关闭文件并返回仿真',action:close,glyph:'close',disabled:!active&&!opening&&!parked.size,reason:'没有活动的文件会话'}
     ]);
   }
-  SF.traceNative={protect,closeCurrent,define,timeline,timeOf,indexOf,write,updated,open,pick,stats,close,active:()=>active,waitComplete:s=>s.complete.promise,values,lastRecord,range,raw,
+  SF.traceNative={protect,closeCurrent,define,timeline,timeOf,indexOf,write,updated,open,pick,stats,close,active:()=>active,waitComplete:s=>s.complete.promise,values,readout,lastRecord,range,raw,
     frame,configure,inventory,absoluteWindow,overview,settled,settings,recordings,activate,closeParked,compare};
 })(window.SF);

@@ -181,7 +181,7 @@
     }
     async function derive(name=$('name').value.trim(),expression=$('expr').value.trim(),options={}){
       if(!/^[A-Za-z_][\w$]*$/.test(name)||positions().has(name))throw Error('请使用不重复的信号名，例如 check_1');
-      const formula=SF.logicPlan.compile(expression,wave.signals,options);
+      const formula=SF.logicPlan.compile(expression,wave.trace?.native?SF.scope.lookup():wave.signals,options);
       const {bits,signed,fraction,encoding,dimensions}=formula;
       const sig={name,bits,signed,fraction,encoding,dimensions,dir:'derived',expression,sequence:derived.length};
       // Keep interpreter functions out of worker messages and IPC.
@@ -299,7 +299,8 @@
     }
     picker.onchange=chooseSignal;
     for(const key of ['a','b'])$(key).onchange=()=>{markers=true;redraw();};
-    action('insert',()=>{if(selected){const f=$('expr');f.setRangeText('"'+selected.name+'"',f.selectionStart,f.selectionEnd,'end');f.focus();}});
+    action('search-pin',()=>SF.wavePicker.popup(wave.signals,$('expr')));
+    action('insert',()=>{if(selected){const f=$('expr');f.setRangeText(JSON.stringify(selected.name),f.selectionStart,f.selectionEnd,'end');f.focus();}});
     action('edit',edit);action('derive',derive);action('fft',fft);
     function history(op){
       const [source,target]=op==='undo'?[undo,redo]:[redo,undo];

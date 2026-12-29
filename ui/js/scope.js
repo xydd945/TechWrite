@@ -8,6 +8,13 @@
   const host=document.getElementById('hdl-wave'),selected=new Set(),hooks=new Map();
   let anchor=null,rev=0,at=0,redraw=0;
   const info=()=>source.info();
+  // The native reader has already indexed this catalog in bounded pages.
+  // Reuse it for decoding and expression inputs, including hidden lanes.
+  function lookup(data=info()){
+    const reader=data.native&&SF.traceNative?.active();
+    if(reader&&reader.id===data.native)return reader.byName;
+    return new Map(data.signals.map(s=>[s.name,s]));
+  }
   const snapshot=names=>td.index(source.snapshot(names));
   const names=()=>[...selected];
   function svg(node,tag,attrs,text){
@@ -167,7 +174,7 @@
         disabled:s.stream?!SF.simSession?.capability(s.running?'pause':'resume'):s.offline||!s.circuit,reason:'需要可控制的仿真',core:wave&&!s.offline&&(s.stream||s.circuit)?1:0}
     ];
   });
-  SF.scope={source,host,td,info,when,trigger,svg,snapshot,bind,open,down,pick,selectMany,context,decorate,tap,paintSoon,demo,viaMenu,names,
+  SF.scope={source,host,td,info,lookup,when,trigger,svg,snapshot,bind,open,down,pick,selectMany,context,decorate,tap,paintSoon,demo,viaMenu,names,
     cursor:()=>at,setTime,revision:()=>rev,
     state:()=>{trigger('state');wb.refresh();},
     sample:t=>{trigger('sample',t);},

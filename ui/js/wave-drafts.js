@@ -108,10 +108,10 @@
           !w.values.every(v=>typeof v==='string'&&v.length===w.bits&&/^[01xz]+$/i.test(v))||
           BigInt(w.at)<0||BigInt(w.at)>BigInt(w.last)||BigInt(w.last)>=BigInt(s.progress.ticks))throw Error('信号或采样范围不符');
       }
-      const known=new Map(s.byName);
+      const known=data.definitions.length?new Map(s.byName):null;
       for(const entry of data.definitions){
         if(known.has(entry.name)||entry.inputs.some(([name,bits])=>known.get(name)?.bits!==bits))throw Error('虚拟信号依赖不匹配');
-        const spec=SF.logicPlan.compile(entry.expression,[...known.values()],entry.options);
+        const spec=SF.logicPlan.compile(entry.expression,known,entry.options);
         known.set(entry.name,{name:entry.name,bits:spec.bits,signed:spec.signed});
       }
       for(const w of data.writes){

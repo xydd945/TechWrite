@@ -208,6 +208,24 @@
   }).observe(root);
   let openedContext=null;
   function closeContext(){if(openedContext)SF.actionMenu.hide();}
+  function copyName(names,doc){
+    const many=names.length>1;
+    return {id:'lane.copy-name',label:many?'复制所选 '+names.length+' 路信号名称':'复制信号名称',
+      glyph:'copy',title:many?'每行一个完整层级名':names[0],
+      action:()=>SF.appActions.copyText(names.join('\n'),many?'已复制 '+names.length+' 个信号名':'已复制信号名',null,doc)};
+  }
+  // The comparison and candidate lists own different recordings/selections.
+  // Build the menu from the hit-tested surface, never the active main trace.
+  function nameMenu(e,names,trigger,extra=[]){
+    if(!names.length)return;
+    e.preventDefault();e.stopPropagation();
+    const doc=trigger.ownerDocument;
+    const node=el('div','dw-menu wave-context');doc.body.append(node);
+    const title=names.length===1?names[0]:'已选择 '+names.length+' 路信号';
+    SF.actionMenu.show({root:node,panel:'hdl',zone:'wave-names',trigger,
+      groups:[{title,items:[copyName(names,doc),...extra]}],
+      x:e.clientX,y:e.clientY,onClose:()=>node.remove()});
+  }
   function context(e,sig,name,opts,radices,patch){
     SF.actionMenu.hide();
     const parts={};
@@ -226,6 +244,11 @@
     const count=w.names().length,sub=(key,label,glyph,items=parts[key])=>items?.length&&branch('lane.'+key,label,glyph,items);
     const style=[{id:'lane.height',label:'恢复默认行高',glyph:'restore',action:()=>patch({height:null})}];
     const first=[];
+    if(sig){
+      first.push(copyName(count>1?w.names():[name||sig.name],w.host.ownerDocument));
+      if(count<=1&&name&&name!==sig.name)first.push({...copyName([sig.name],w.host.ownerDocument),
+        id:'lane.copy-bus',label:'复制总线名称'});
+    }
     if(sig?.dir==='in'&&!w.info().offline&&!w.info().stream)first.push({
       id:'lane.drive',label:'驱动此输入…',glyph:'edit',action:()=>src.driveSignal(sig)
     });
@@ -259,6 +282,6 @@
       x:e.clientX,y:e.clientY,keyboard:e.type==='keydown',
       onClose:()=>{openedContext=null;node.remove();}});
   }
-  SF.waveDeck={active,profile,state,paint,combined,all,build,context,closeContext,hasContext:()=>!!openedContext};
+  SF.waveDeck={active,profile,state,paint,combined,all,build,context,nameMenu,closeContext,hasContext:()=>!!openedContext};
   wb.refresh();
 })(window.SF);

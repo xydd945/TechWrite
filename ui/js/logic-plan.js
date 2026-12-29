@@ -270,7 +270,7 @@
 
   function compile(expression,signals,options={}){
     if(typeof expression!=='string'||!expression.trim())throw Error('请填写表达式');
-    const input=new Map(signals.map(s=>[s.name,s]));
+    const input=signals instanceof Map?signals:new Map(signals.map(s=>[s.name,s]));
     const dst=Number(options.width||0);
     if(dst)bits(dst);
     const settings=options.mode||'hdl',policy=options.policy||'sv';

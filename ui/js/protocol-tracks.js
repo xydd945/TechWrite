@@ -119,7 +119,7 @@
     return t;
   }
   async function add(spec,{remember=false,hidden=false,reveal=true}={}){
-    const current=info(),lookup=new Map(current.signals.map(s=>[s.name,s]));
+    const lookup=SF.scope.lookup();
     const issues=roles.restore(spec,{lookup},api.def(spec.protocol));
     if(issues.length)throw Error(issues.join('，'));
     if(remember)api.store([spec]);
@@ -151,7 +151,9 @@
     clear();
     const data=info();
     if(!project()||!data.signals.length||data.origin==='desk-atlas')return;
-    const trace={lookup:new Map(data.signals.map(s=>[s.name,s]))},items=api.templates();
+    const items=api.templates();
+    if(!items.length)return;
+    const trace={lookup:SF.scope.lookup(data)};
     const prefs=read(storageKey(),{}),saved=session;
     // Untrusted project files cannot initiate plug-in decoding. An installed
     // plug-in requires another explicit selection after changing recordings.

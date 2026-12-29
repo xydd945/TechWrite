@@ -27,27 +27,43 @@
   }
   // One representative per role, stable declaration order and no hard
   // display limit. Use the same sample for native prefetch and first draw.
-  function initial(signals,limit=DEFAULT_COUNT){
-    if(signals.length<=limit)return signals.map(s=>s.name);
+  // Feed native catalog pages as they arrive. Keeping just six indices
+  // prevents an extra whole-directory scan at the first interactive frame.
+  function picker(limit=DEFAULT_COUNT){
     const best=new Array(roles.length).fill(-1);
     let found=0;
-    for(let i=0;i<signals.length&&found<Math.min(limit,roles.length);i++){
-      const local=label(signals[i]).replace(/\[[^\]]+\]$/,'');
+    function push(signal,i){
+      if(found>=Math.min(limit,roles.length))return;
+      const local=label(signal).replace(/\[[^\]]+\]$/,'');
       const tail=local.slice(local.lastIndexOf('_')+1);
       for(let r=0;r<roles.length;r++){
         if(best[r]!==-1||!(roles[r].test(local)||roles[r].test(tail)))continue;
         best[r]=i;found++;break;
       }
     }
-    const chosen=new Set(best.filter(i=>i>=0).slice(0,limit));
-    for(let i=0;i<signals.length&&chosen.size<limit;i++)chosen.add(i);
-    return [...chosen].sort((a,b)=>a-b).map(i=>signals[i].name);
+    function finish(signals){
+      const chosen=new Set(best.filter(i=>i>=0).slice(0,limit));
+      for(let i=0;i<signals.length&&chosen.size<limit;i++)chosen.add(i);
+      return [...chosen].sort((a,b)=>a-b).map(i=>signals[i].name);
+    }
+    return {push,finish};
+  }
+  function initial(signals,limit=DEFAULT_COUNT){
+    if(signals.length<=limit)return signals.map(s=>s.name);
+    const pick=picker(limit);
+    signals.forEach(pick.push);
+    return pick.finish(signals);
   }
 
   class Roster {
-    constructor(signals,opts,{start,order}={}){
+    constructor(signals,opts,{start,order,initialIndices}={}){
       this.signals=signals;this.opts=opts;this.length=signals.length;
       this.version=0;this.indices=[];this.byName=null;this.listeners=new Set();
+      // Native pages already prepared the hidden flags while being decoded.
+      if(initialIndices&&!order){
+        this.indices=initialIndices.slice();
+        return;
+      }
       const compact=signals.length>DEFAULT_COUNT||signals.reduce((n,s)=>n+s.bits,0)>DEFAULT_COUNT;
       const pick=start&&new Set(start);
       for(let i=0;i<signals.length;i++){
@@ -177,5 +193,5 @@
       return {all,other,counts,rows:closed=>flatten(closed),under:node=>flatten(null,node)};
     }
   }
-  return {DEFAULT_COUNT,initial,pathOf,label,Roster,Hierarchy};
+  return {DEFAULT_COUNT,initial,picker,pathOf,label,Roster,Hierarchy};
 });

@@ -46,7 +46,8 @@
     area.prepend(backdrop,browser,grip);
     let board,version=-1,tree,state,projection,rows=[],cursor=-1,anchor=-1;
     let compact=false,overlay=false,disposed=false,forceOpen=null,width=0;
-    let pendingWork=0,typing=0;
+    let pendingWork=0,typing=0,organizing=null;
+    function stopWork(){clearTimeout(pendingWork);organizing?.invalidate();organizing=null;}
     const picked=new Set(),virtualList=virtual(list,row,28);
     function visible(){return !browser.hidden}
     function clearChoice(){
@@ -188,6 +189,15 @@
       refreshButtons();
     }
     const rowAt=e=>Number(e.target.closest('.wl-row')?.dataset.row);
+    list.dataset.ownContextMenu='';
+    list.addEventListener('contextmenu',e=>{
+      const id=rows[rowAt(e)];
+      if(typeof id!=='number'||!valid())return;
+      const ids=picked.has(id)?[...picked]:[id];
+      const names=ids.map(i=>board.signals[i].name);
+      SF.waveDeck.nameMenu(e,names,list,[{id:'lane.toggle-browse',label:state.shown?'移出浏览列表':'加入浏览列表',
+        glyph:state.shown?'minus':'scopeAdd',action:()=>{if(valid())apply(ids)}}]);
+    });
     list.addEventListener('click',e=>{
       const n=rowAt(e);if(!Number.isInteger(n)||e.detail>1)return;
       list.focus({preventScroll:true});choose(n,e);
@@ -272,7 +282,7 @@
     };
 
     function build(){
-      clearTimeout(pendingWork);
+      stopWork();
       if(!visible()||!board||disposed)return;
       tree=trees.get(board);
       if(!tree){tree=new Hierarchy(board.signals);trees.set(board,tree)}
@@ -282,6 +292,8 @@
         while(!tree.grow(1024)){
           if(performance.now()-start>5){
             message.hidden=false;message.textContent='正在整理模块 · '+Math.floor(100*tree.ready/board.length)+'%';
+            organizing??=SF.jobs?.start({title:'信号库',stage:'整理模块',total:board.length,unit:'路',foreground:false});
+            organizing?.update({processed:tree.ready});
             pendingWork=setTimeout(next,0);return;
           }
         }
@@ -295,6 +307,7 @@
           }
         }
         refresh(false);
+        organizing?.done();organizing=null;
         list.scrollTop=state.scroll;
       }
       next();
@@ -320,7 +333,7 @@
         if(!open&&state)state.scroll=list.scrollTop;
         browser.hidden=!open;
         if(open)build();
-        else{clearTimeout(pendingWork);clearTimeout(typing);endDrag()}
+        else{stopWork();clearTimeout(typing);endDrag()}
       }
       if(!comparison)SF.workbench.refresh();
     }
@@ -341,7 +354,7 @@
       const fresh=board!==next;
       if(fresh){
         if(state&&visible())state.scroll=list.scrollTop;
-        clearTimeout(pendingWork);clearTimeout(typing);typing=0;endDrag();
+        stopWork();clearTimeout(typing);typing=0;endDrag();
         clearChoice();projection=null;rows=[];tree=null;
         virtualList.set(0,true);
         state=memory.get(next.opts);
@@ -398,7 +411,7 @@
       dispose(){
         disposed=true;
         if(state&&visible())state.scroll=list.scrollTop;
-        clearTimeout(pendingWork);clearTimeout(typing);cancelAnimationFrame(resizeFrame);
+        stopWork();clearTimeout(typing);cancelAnimationFrame(resizeFrame);
         observer?.disconnect();virtualList.dispose();endDrag();
       }
     };

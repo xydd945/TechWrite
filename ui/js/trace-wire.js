@@ -56,8 +56,11 @@
     if(!net.packed)return net;
     return {at:net.at,values:net.width===1?net.values:Array.from(net.at,(_,i)=>word(net,i)),toggles:net.toggles};
   }
+  // Empty typed arrays have no writable elements. Each net still owns
+  // its descriptor so live sessions can replace buffers independently.
+  const values=new Uint8Array(),at=new Float64Array(),ticks=new BigUint64Array();
   function empty(width){
-    return {width,stride:Math.ceil(width/4),values:new Uint8Array(),packed:true,at:new Float64Array(),ticks:new BigUint64Array()};
+    return {width,stride:Math.ceil(width/4),values,packed:true,at,ticks};
   }
   return {decode,word,bit,plain,empty};
 });

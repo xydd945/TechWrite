@@ -128,7 +128,7 @@
       line.style.stroke='var(--desk-mint)';
     }
   }
-  let request=0,lastKey='',cache=null,frame=null;
+  let request=0,frame=null;
   function readouts(f,book,drag){
     if(!f.readings)return;
     const a=book.points.get('A'),b=book.points.get('B'),tick=drag?.id==='A'?drag.at:a?.t??f.record.base;
@@ -152,6 +152,8 @@
           raw=bits?Array.from(bits).reverse().join(''):'';
         }
         const label=raw?(l.kind==='bit'?raw[raw.length-1-Math.max(0,l.bit)]||'x':td.format(raw,l.radix)):'—';
+        if(value.__word===label)continue;
+        value.__word=label;
         const max=Math.max(3,Math.floor((f.labelW-f.nameWidth-14)/6.8));
         value.textContent=label.length>max?'…'+label.slice(1-max):label;
         svg(value,'title',{},sig.name+' = '+label);
@@ -159,19 +161,20 @@
     }
     if(!f.record.native){paint();return;}
     const names=Array.from(new Set(f.readings.map(r=>r.sig.name)));
-    const key=JSON.stringify([f.record.native,String(tick),names,SF.scope.revision()]);
-    if(key===lastKey&&cache){paint(cache);return;}
-    if(drag||!names.length){paint();return;}
     const token=++request;
-    Promise.resolve(SF.traceNative.values(names,tick)).then(words=>{
-      if(token!==request||!f.svg.isConnected)return;
-      lastKey=key;cache=words;paint(words);
-    }).catch(()=>{if(token===request)paint();});
+    if(drag||!names.length){paint();return;}
+    const {known,pending}=SF.traceNative.readout(names,tick);
+    paint(known);
+    pending?.then(words=>{
+      if(token===request&&f.svg.isConnected)paint(words);
+    }).catch(()=>{});
   }
   function complete(f){
+    const same=f.scrolling&&frame&&frame.record.id===f.record.id&&frame.labelW===f.labelW&&
+      frame.v.a===f.v.a&&frame.v.b===f.v.b&&frame.record.to===f.record.to;
     frame=f;
     host.title='滚轮上下浏览信号，Ctrl + 滚轮缩放时间。左键拖框放大，Esc 取消，双击全览。Shift 拖动或滚轮平移，选中信号后 Shift + 滚轮调行高。单击放置 A，Shift 单击放置 B。';
-    overview();
+    if(!same)overview();
   }
   function dragOn(node,e,move,end){
     const win=node.ownerDocument.defaultView;
@@ -260,7 +263,7 @@
     if(!side)move(e);dragOn(canvas,e,move);
   };
   canvas.ondblclick=()=>SF.hdl.resetWaveView();
-  w.when('bind',()=>{frame=null;lastKey='';cache=null;request++;});
+  w.when('bind',()=>{frame=null;request++;});
   async function rtl(name=w.names().at(-1)||(info().origin===dataKey?'atlas_top.csr_wdata':'')){
     if(!name){SF.toast('请先点击一行信号');return;}
     if(SF.workbench.locked('editor')){SF.toast('源码编辑区已锁定');return;}

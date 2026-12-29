@@ -210,3 +210,26 @@
 .wave-section text{font:600 12px var(--interface);pointer-events:none}
 .wave-section:hover>rect:first-child,.wave-section:focus-visible>rect:first-child{fill-opacity:.19}
 .wave-section:focus-visible>rect:first-child{stroke:var(--accent)}
+.lab-modal.logic-dialog{width:min(988px,calc(100vw - 32px))}
+.logic-dialog .lab-body{display:grid;grid-template-columns:minmax(212px,29%) minmax(0,1fr);gap:16px}
+.logic-fields{min-width:0}
+.wave-picker{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0;align-self:start}
+.logic-dialog .wave-picker{position:sticky;top:0;height:min(505px,calc(100dvh - 220px));padding-right:13px;border-right:1px solid var(--line-soft)}
+.wave-pick-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:5px;font-size:12px}
+.wave-pick-head span,.wave-picker>small,.wave-pick-empty{font-size:11px;color:var(--ink-soft)}
+.wave-picker .wave-pick-list{min-height:0;flex:1;overscroll-behavior:contain}
+.wave-pick-list[aria-busy=true]{opacity:.6;pointer-events:none}
+.wave-pick-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:1fr 1fr;align-items:center;
+  padding:4px 8px;border-radius:5px;gap:1px 6px;cursor:pointer;user-select:none;font:12px/1.35 var(--font-mono);color:var(--ink)}
+.wave-pick-row strong,.wave-pick-row small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.wave-pick-row small{grid-column:1/-1;direction:rtl;text-align:left;unicode-bidi:plaintext}
+.wave-pick-row small,.wave-pick-row span{color:var(--ink-soft);font-size:11px}
+.wave-pick-row:hover{background:var(--paper-2)}
+.wave-pick-row.is-active{color:var(--accent-link);background:var(--accent-bg)}
+.wave-pick-empty{padding:20px 5px;text-align:center}
+.wave-pick-dialog .wave-picker{height:min(460px,calc(100dvh - 200px))}
+@media(max-width:780px){
+ .logic-dialog .lab-body{display:block}
+ .logic-dialog .wave-picker{position:static;height:214px;padding:0 0 8px;border-right:0;border-bottom:1px solid var(--line-soft);margin-bottom:8px}
+ .logic-dialog .wave-picker>small{display:none}
+}

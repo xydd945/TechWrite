@@ -598,7 +598,7 @@ window.SF.hdl = (function () {
   }
   // A recording owns the browser list; the sampling array always contains
   // every signal. Old display snapshots used only the per-signal hidden flag.
-  function roster(start,order){
+  function roster(start,order,initialIndices){
     const api=SF.waveRoster;
     if(!api)return null;
     const prior=wave.roster;
@@ -606,7 +606,7 @@ window.SF.hdl = (function () {
       if(!start&&!order&&prior?.signals===wave.signals&&prior.opts===wave.opts){
         order=prior.indices.map(i=>wave.signals[i]?.name).filter(Boolean);
       }
-      wave.roster=new api.Roster(wave.signals,wave.opts,{start,order});
+      wave.roster=new api.Roster(wave.signals,wave.opts,{start,order,initialIndices});
     }
     return wave.roster;
   }
@@ -646,9 +646,10 @@ window.SF.hdl = (function () {
     traceWorker?.terminate();traceWorker=null;
     stopSim();closeWaveMenu();
     if(!storedLive)storedLive={...wave};
-    const opts=Object.create(null);
-    let longest='';
-    for(const sig of data.signals){
+    const prepared=data.native&&data.prepared;
+    const opts=prepared?.opts||Object.create(null);
+    let longest=prepared?.longest||'';
+    if(!prepared)for(const sig of data.signals){
       opts[sig.name]={bus:sig.bits>1};
       if(sig.name.length>longest.length)longest=sig.name;
     }
@@ -660,7 +661,8 @@ window.SF.hdl = (function () {
     Object.assign(wave,{signals:data.stream?data.signals.slice():data.signals,trace:data,opts,view:data.initial??(data.from>0?{a:data.from,b:data.to}:null),full:false,order:[],
       samples:new SF.vcd.Timeline(data.times)});
     wave.reveal=null;wave.restoreTop=null;
-    roster(data.initialSignals||SF.waveRoster?.initial(wave.signals));
+    roster(data.initialSignals||SF.waveRoster?.initial(wave.signals),null,prepared?.indices);
+    if(prepared)delete data.prepared;
     lab?.reset();
     if(el.waveFilter)el.waveFilter.value='';
     if(el.wave)el.wave.scrollTop=0;
@@ -853,6 +855,13 @@ window.SF.hdl = (function () {
 
   function setWaveHint() {
     if (!el.waveHint) return;
+    if(wave.trace){
+      const status=(wave.roster?.size??wave.signals.length)+' / '+wave.signals.length+' 路 · '+
+        (wave.trace.status||wave.samples.length+' 个时间点')+' · '+wave.trace.unit;
+      el.waveHint.textContent=status;el.waveHint.title=status;
+      SF.waveDeck?.state();
+      return;
+    }
     var n = wave.samples.length;
     var text;
     if (!wave.signals.length) {
@@ -874,7 +883,6 @@ window.SF.hdl = (function () {
     if (settings.clock && clk.reason==='ambiguous') text+=' · 请在设置中选择时钟';
     if (settings.clock && settings.clockPort && clk.index<0) text+=' · 指定的时钟不在当前顶层';
     if (wavePorts.select(wave.signals,'reset',settings.resetPort).reason==='ambiguous') text+=' · 请在设置中选择复位';
-    if(wave.trace)text=(wave.roster?.size??wave.signals.length)+' / '+wave.signals.length+' 路 · '+(wave.trace.status||wave.samples.length+' 个时间点')+' · '+wave.trace.unit;
     el.waveHint.textContent=text;
     el.waveHint.title=text;
     SF.waveDeck?.state();
@@ -1431,17 +1439,20 @@ window.SF.hdl = (function () {
 
   /* 画波形：刻度 + 每道信号。位道画阶梯线，总线道画一半高的阶梯并标数值，
    * 模拟道画折线。信号名始终以文本节点写入。 */
+  // Cache only the last viewport, keyed by the measured lane model. A
+  // style, selection, trace, zoom, edit or group change invalidates reuse.
+  const laneFrames=new WeakMap();
   function renderWave(opts) {
     var host = el.wave;
     if (!host) return;
     var dragging = !!(opts && opts.dragging);
     if(!wave.trace?.native)waveSvgEl=null;
     lab?.update();
-    const reuse=opts?.scroll&&wave.model&&wave.viewportWidth===host.clientWidth&&wave.viewportHeight===host.clientHeight;
+    const reuse=(opts?.scroll||opts?.viewport&&wave.trace?.native)&&wave.model&&wave.viewportWidth===host.clientWidth&&wave.viewportHeight===host.clientHeight;
     var model=wave.model=reuse?wave.model:measureLanes();
     wave.viewportWidth=host.clientWidth;wave.viewportHeight=host.clientHeight;
-    wave.rows=[];
     if ((!model.rows&&!model.protocolHeight&&!model.headers?.length) || !wave.samples.length) {
+      wave.rows=[];
       var empty=document.createElement('div');
       empty.className='hdl-wave-empty';
       empty.textContent=!wave.signals.length?'还没有电路：先点「综合并仿真」':
@@ -1477,8 +1488,9 @@ window.SF.hdl = (function () {
         offset=Math.max(0,Math.min(model.height-H,g.top-padTop-24));
       }
     }
-    wave.rows=wavePorts.rows(model,offset+padTop,offset+H);
-    if(wave.trace?.native&&SF.traceNative?.frame(wave,wave.rows,waveWindow(),plotW))return;
+    const visibleRows=wavePorts.rows(model,offset+padTop,offset+H);
+    if(wave.trace?.native&&SF.traceNative?.frame(wave,visibleRows,waveWindow(),plotW,offset+padTop,offset+H))return;
+    wave.rows=visibleRows;
     wave.offset=offset;wave.reveal=null;wave.restoreTop=null;
     var labelContext=dragging?null:waveLabelFont(host);
     var ns = 'http://www.w3.org/2000/svg';
@@ -1505,7 +1517,7 @@ window.SF.hdl = (function () {
     clipRect.setAttribute('x', '0');
     clipRect.setAttribute('y', '0');
     clipRect.setAttribute('width', String(Math.max(8, labelW - 8)));
-    clipRect.setAttribute('height', String(H));
+    clipRect.setAttribute('height', String(Math.max(240,H)));
     labelClip.appendChild(clipRect);
     svg.appendChild(labelClip);
 
@@ -1584,10 +1596,32 @@ window.SF.hdl = (function () {
       plot.setAttribute('clip-path','url(#hdl-wave-plotclip)');
       svg.appendChild(plot);
     }
-    const frame={svg,plot,labelW,dx,v,H,W,top:padTop,offset,plotW,model,dragging};
+    const frame={svg,plot,labelW,dx,v,H,W,top:padTop,offset,plotW,model,dragging,scrolling:!!reuse};
     if(desk)desk.prepare(frame,wave,(i,t)=>valueAt(wave.samples.at(toIndex(t)),i));
     SF.scope?.paint(frame);
-    wave.rows.forEach(function (row) {
+    const ratio=host.ownerDocument.defaultView?.devicePixelRatio||1;
+    const palette=wavePalette();
+    const native=wave.trace?.native;
+    const stamp=native?[native,v.a,v.b,W,H,labelW,ratio,palette,!!desk,SF.scope?.revision?.()].join(':'):'';
+    const lastFrame=reuse&&native&&laneFrames.get(model);
+    const reuseRows=lastFrame&&lastFrame.stamp===stamp?lastFrame.items:null;
+    const items=new Map();
+    for(const row of wave.rows){
+      if(!native){drawRow(row,frame,plot,offset);continue;}
+      const key=row.lane.sig+':'+row.lane.bit;
+      let entry=reuseRows?.get(key);
+      if(!entry){
+        const layer=document.createElementNS(ns,'g');
+        const before=frame.readings?.length;
+        drawRow(row,{...frame,plot:layer,offset:row.top},layer,row.top);
+        entry={layer,reading:frame.readings?.[before]};
+      }else if(entry.reading)frame.readings.push(entry.reading);
+      entry.layer.setAttribute('transform','translate(0 '+(row.top-offset)+')');
+      plot.appendChild(entry.layer);
+      items.set(key,entry);
+    }
+    if(native)laneFrames.set(model,{stamp,items});
+    function drawRow(row,frame,plot,offset) {
       var lane=row.lane;
       const traceSig=wave.signals[lane.sig];
       const sparse=wave.trace && traceSig?.net && !traceSig.patched;
@@ -1712,7 +1746,7 @@ window.SF.hdl = (function () {
         if (dBus) {
           var busPath = document.createElementNS(ns, 'path');
           busPath.setAttribute('class', 'hdl-wave-bus');
-          if(desk)desk.color(busPath,traceSig,lane.kind,wavePalette());
+          if(desk)desk.color(busPath,traceSig,lane.kind,palette);
           busPath.setAttribute('d', dBus);
           plot.appendChild(busPath);
         }
@@ -1732,7 +1766,7 @@ window.SF.hdl = (function () {
 
       /* 位道：阶梯线，x/z 留缺口 */
       var d='',previousBit=null;
-      if(sparse)d=SF.vcd.bitPath(traceSig,Math.max(0,lane.bit),v.a,v.b,labelW,dx,yHigh,yLow,window.devicePixelRatio||1);
+      if(sparse)d=SF.vcd.bitPath(traceSig,Math.max(0,lane.bit),v.a,v.b,labelW,dx,yHigh,yLow,ratio);
       else for (var kb=k0;kb<=k1;kb++) {
         var bitsOf=valueAt(wave.samples.at(kb),lane.sig);
         var bit=lane.bit>=0 ? (bitsOf ? bitsOf[lane.bit] : null) : busValue(bitsOf);
@@ -1751,10 +1785,10 @@ window.SF.hdl = (function () {
       if (wave.trace && previousBit!==null && k1<last && wave.samples.at(k1).t<v.b) d+=' H'+(labelW+plotW).toFixed(1);
       var bitPath = document.createElementNS(ns, 'path');
       bitPath.setAttribute('class', 'hdl-wave-path');
-      if(desk)desk.color(bitPath,traceSig,lane.kind,wavePalette());
+      if(desk)desk.color(bitPath,traceSig,lane.kind,palette);
       bitPath.setAttribute('d', d);
       plot.appendChild(bitPath);
-    });
+    }
 
     /* 分隔线画在最上层：拖它改标签列宽（双击回到默认宽度） */
     var splitLine = document.createElementNS(ns, 'line');
@@ -1941,7 +1975,7 @@ window.SF.hdl = (function () {
     if (kind!=='zoom') wave.view = waveMath.pan(n,wave.view,
       Math.sign(delta)*(v.b-v.a)*(e.deltaMode?0.15:Math.min(.18,Math.abs(delta)*.0015)));
     else wave.view = waveMath.zoom(n, wave.view, fracAt(e.clientX), delta < 0 ? 0.8 : 1.25);
-    renderWave();
+    renderWave({viewport:true});
     setWaveHint();
   }
 
@@ -1995,7 +2029,7 @@ window.SF.hdl = (function () {
       tap:ev=>{if(desk&&SF.deskWave)SF.deskWave.place(ev,view);else SF.scope?.tap(ev);},
       commit:(first,last)=>{
         wave.view=waveMath.select(waveSpanN(),view,first,last);
-        renderWave();setWaveHint();
+        renderWave({viewport:true});setWaveHint();
       }
     });
   }
@@ -2120,7 +2154,13 @@ window.SF.hdl = (function () {
     }
     host.addEventListener('scroll',function(){
       clearReadout();
-      if (wave.offset!==host.scrollTop) redrawWave();
+      // The browser dispatches one scroll event per rendering opportunity.
+      // A second RAF here drops alternating positions during continuous input.
+      if(wave.offset===host.scrollTop||host.closest('[inert]'))return;
+      if(cur==='wave'||SF.hdlPanels?.ready()&&SF.dock.isPanelVisible('hdl')){
+        if(frame){cancelAnimationFrame(frame);frame=0;}
+        renderWave({scroll:true});
+      }
     },{passive:true});
     if (window.ResizeObserver) new ResizeObserver(redrawWave).observe(host);
     el.waveFilter?.addEventListener('input',function(){
@@ -4000,7 +4040,7 @@ window.SF.hdl = (function () {
     palettes: function () { return Object.keys(WAVE_PALETTES).map(function (k) { return { key: k, title: WAVE_PALETTES[k].title }; }); },
     setWaveView: function (a, b) {
       wave.view = { a: a, b: b };
-      renderWave();
+      renderWave({viewport:true});
       setWaveHint();
       return waveWindow();
     },

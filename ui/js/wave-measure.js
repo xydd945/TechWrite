@@ -6,6 +6,7 @@
   const w=SF.scope,{info,td,source,svg,host}=w;
   const {Book,exact}=SF.measureModel;
   const panel='lab-measure';
+  let lastReading='';
   let book=new Book(),ui,lastFrame=null,drag=null,frame=0,generation=0,before=null;
   const palette=['#198fab','#be8425','#9660cb','#209b73','#ca5265','#5189d6'];
   const color=p=>palette[p.index%palette.length];
@@ -58,7 +59,7 @@
     const token=++generation;
     if(id&&book.points.has(id)){
       const p=book.point(id);
-      wb.status(id+' · '+fmt(p.t));
+      lastReading=id+' · '+fmt(p.t);wb.status(lastReading);
     }
     if(book.edit){
       const {from,to}=book.edit;
@@ -70,6 +71,8 @@
   }
   function replace(next){
     cancelCount();
+    if(lastReading&&document.getElementById('wb-status')?.textContent===lastReading)wb.status('');
+    lastReading='';
     book=next||new Book();lastFrame=null;drag=null;generation++;
     update();
   }
@@ -134,7 +137,7 @@
     e.stopImmediatePropagation();
     const t=Math.max(info().from,Math.min(info().to,source.timeAt(e.clientX)));
     drag.at=absolute(t);
-    if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(drag){rerender();wb.status(drag.id+' · '+fmt(drag.at));}});
+    if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(drag){rerender();lastReading=drag.id+' · '+fmt(drag.at);wb.status(lastReading);}});
   },true);
   function end(e){
     if(!drag||e.pointerId!==drag.pointer)return;

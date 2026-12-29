@@ -377,7 +377,7 @@ pub async fn trace_open(
     });
     Ok(())
 }
-#[tauri::command]
+#[tauri::command(async)]
 pub fn trace_catalog(
     window: WebviewWindow,
     waves: State<Waves>,

@@ -88,7 +88,7 @@
       text:'映射保存在本机，按工作区分别管理。导入后核对信号并点击应用。脚本或插件映射每次须主动确认。'});
     const list=el('div');
     const draw=()=>{
-      const all=api.templates(),current=wave.info(),trace={lookup:new Map(current.signals.map(s=>[s.name,s]))};
+      const all=api.templates(),current=wave.info(),trace={lookup:wave.lookup(current)};
       list.replaceChildren();
       if(!all.length)list.append(note('此工程尚无保存的映射。'));
       for(const spec of all){

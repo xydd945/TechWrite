@@ -8,7 +8,7 @@
   const templates=()=>read(key(),[]).filter(t=>t&&typeof t.name==='string'&&typeof t.expression==='string');
   const plainName=name=>name.split('.').at(-1).replace(/[^A-Za-z_0-9]/g,'_');
   function unique(seed,list){
-    const names=new Set(list.map(s=>s.name));
+    const names=list instanceof Map?list:new Set(list.map(s=>s.name));
     let name=seed,i=0;while(names.has(name))name=seed+'_'+(++i);return name;
   }
   function saveOne(value,remove=false){
@@ -48,11 +48,11 @@
   function configure(initial,arrange=false,preset=null){
     const ctx=w.info(),signals=ctx.signals;
     if(!ctx.count||!signals.length)throw Error('请打开或采集波形');
-    const byName=new Map(signals.map(sig=>[sig.name,sig]));
+    const byName=w.lookup(ctx);
     const picked=w.names();
     const signal=byName.get(initial)||byName.get(picked[0])||signals.find(s=>s.bits>1)||signals[0];
     const seed=signal.name,root=project(),q=name=>JSON.stringify(name);
-    const next=unique((arrange?'map_':'calc_')+plainName(seed),signals);
+    const next=unique((arrange?'map_':'calc_')+plainName(seed),byName);
     const name=field('虚拟信号名',next);
     const expression=field('表达式',!arrange&&picked.length>1?'{'+picked.map(q).join(', ')+'}':q(seed),null,{rows:2,spellcheck:false});
     const select=signalField('原始或派生信号',seed,signals);
@@ -95,7 +95,7 @@
     function compile(){
       if(ctx.id!==w.info().id||root!==project())throw Error('波形已切换，请重新选择');
       const settings=config();
-      const plan=p.compile(expression.value,signals,settings);
+      const plan=p.compile(expression.value,byName,settings);
       if(settings.flip.some(i=>i<0||i>=plan.dimensions.length))throw Error('翻转维度超出范围');
       return plan;
     }
@@ -147,7 +147,7 @@
       if(broken.length)throw Error('以下信号缺失或位宽变化，请先调整输入：'+broken.map(e=>e[0]).join('、'));
       for(const name of Object.keys(layouts))delete layouts[name];
       Object.assign(layouts,cfg.layout||{});
-      name.value=unique(t.name,signals);expression.value=t.expression;
+      name.value=unique(t.name,byName);expression.value=t.expression;
       mode.value=cfg.mode||'hdl';precision.value=cfg.precision||'fixed';policy.value=cfg.policy||'sv';
       format.value=cfg.outputType||'auto';input.value=cfg.inputType||'auto';
       inputQ.value=cfg.inputFraction??'';resultQ.value=cfg.fraction??'';size.value=cfg.width??'';
@@ -194,12 +194,20 @@
     const operators=el('div','lab-snippets');
     for(const op of [' + ',' - ',' * ',' & ',' | ',' ^ ',' == ',' ?  : ','[7:0]','{,}','$signed()'])operators.append(btn(op.trim(),null,()=>insert(op)));
     template.onchange=handle(()=>{if(template.value)apply(templates().find(t=>t.name===template.value));});
-    dlg.body.append(row(template,btn('导入…',null,load),btn('导出…',null,exportOne),clear),
+    const form=el('div','logic-fields');
+    const chooser=SF.wavePicker.create(signals,dlg.dialog,sig=>{
+      select.input.value=sig.name;
+      if(editingSeed!==sig.name)choose(sig.name);
+      if(expression.value===q(seed)&&expression.selectionStart===expression.selectionEnd)expression.select();
+      insert(q(sig.name));
+    });
+    form.append(row(template,btn('导入…',null,load),btn('导出…',null,exportOne),clear),
       row(label(name),label(mode),label(policy)),row(select.control,label(layout),insertPin),shapeNote,
       label(expression),operators,row(label(input),label(format),label(size)),dsp,shape,preview,label(remember));
-    restore();dlg.body.addEventListener('input',refresh);dlg.body.addEventListener('change',refresh);
+    dlg.body.append(chooser.root,form);
+    restore();form.addEventListener('input',refresh);form.addEventListener('change',refresh);
     dlg.dialog.addEventListener('close',()=>{update++;clearTimeout(timer);},{once:true});
-    dlg.show(expression);
+    dlg.show(expression);chooser.refresh();
     if(preset)apply(preset);else choose(seed);
     return dlg;
   }

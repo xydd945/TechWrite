@@ -804,7 +804,7 @@
                 </div>
                 <div data-for="derive">
                   <div class="flow-row"><input data-lab="name" placeholder="新信号名" aria-label="新信号名"><button data-lab="insert">插入信号</button></div>
-                  <div class="flow-row"><input data-lab="expr" placeholder="(data[3:0] ^ 3) &amp; mask" aria-label="信号运算表达式"><button class="wave-submit" data-lab="derive">添加信号</button></div>
+                  <div class="flow-row"><input data-lab="expr" placeholder="(data[3:0] ^ 3) &amp; mask" aria-label="信号运算表达式"><button type="button" data-lab="search-pin" title="在所有模块中查找并插入信号">查找信号…</button><button class="wave-submit" data-lab="derive">添加信号</button></div>
                 </div>
                 <div data-for="fft">
                   <div class="flow-row"><label>采样率 Hz <input data-lab="rate" type="number" min="0" value="1000"></label><select data-lab="window" aria-label="窗函数"><option value="hann">Hann</option><option value="rect">矩形窗</option></select><label><input type="checkbox" data-lab="signed">有符号</label><button data-lab="fft" class="wave-submit">FFT</button></div>
@@ -2086,6 +2086,7 @@
       <tr><td><kbd class="help-kbd">F12</kbd></td><td>HDL 编辑区或结构树中跳转到定义</td></tr>
       <tr><td><kbd class="help-kbd">Ctrl + Shift + \</kbd></td><td>终端分屏或合并</td></tr>
       <tr><td><kbd class="help-kbd">Ctrl + H</kbd></td><td>替换：支持正则与 <code>$1</code> 分组；渲染视图会自动切到源码视图并把词带过去</td></tr>
+      <tr><td><kbd class="help-kbd">Alt + L</kbd></td><td>查找框内开关选区限制。先选择源码，再按 Ctrl + H 和 Alt + L，仅替换选区内的匹配。</td></tr>
       <tr><td><kbd class="help-kbd">F3</kbd> / <kbd class="help-kbd">Shift + F3</kbd></td><td>下一个 / 上一个匹配</td></tr>
       <tr><td><kbd class="help-kbd">Alt + C / W / R</kbd></td><td>查找面板：区分大小写 / 全字匹配 / 正则</td></tr>
       <tr><td><kbd class="help-kbd">Ctrl + Z</kbd></td><td>撤销（焦点在图谱面板时撤销图谱删除；编辑器内为文字撤销）</td></tr>
@@ -2988,6 +2989,7 @@
   <script src="js/sim-session.js"></script>
   <script src="js/signal-groups.js"></script>
   <script src="js/debug-link.js"></script>
+  <script src="js/wave-picker.js"></script>
   <script src="js/wave-formula.js"></script>
   <script src="js/wave-deck.js"></script>
   <script src="js/project-deck.js"></script>

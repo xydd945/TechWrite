@@ -85,6 +85,7 @@
     body.tabIndex=0;
     const stopFind=SF.find?.registerSurface?.(body,()=>SF.find.readonlyTarget(body,{
       kind:'comparison',text:()=>text,
+      anchor:()=>starts[Math.max(0,Math.min(starts.length-1,Math.floor(starts.length*(body.scrollTop+body.clientHeight/2)/Math.max(1,body.scrollHeight))))]||0,
       reveal(offset){list.select(SF.documentIndex.upper(starts,offset,x=>x))}
     }));
     entry.dispose=()=>{stopFind?.();release?.();list.dispose()};list.set(starts.length,true);
@@ -166,7 +167,7 @@
     function schedule(){
       if(!scheduled&&alive())scheduled=requestAnimationFrame(()=>{scheduled=0;draw();});
     }
-    async function draw(){
+    function draw(){
       if(!alive())return;
       const width=canvas.clientWidth,height=canvas.clientHeight;
       if(width<3||height<3)return;
@@ -184,25 +185,45 @@
       }
       const ids=rows.map(r=>r.id),ratio=canvas.ownerDocument.defaultView.devicePixelRatio||1;
       const version=board.version;
-      const signature=[version,ids.join(','),width,ratio,a,b].join(':');
-      if(!ids.length)cache={columns:new Map(),signature};
-      if(!cache||cache.signature!==signature){
-        if(reading){queued=true;return;}
-        reading=true;
-        try{
-          const columns=await recording.read(ids,a,b,Math.min(65536,Math.ceil(width*ratio)));
-          if(!alive()||queued||version!==board.version||scheduled)return;
-          cache={columns,signature};
-        }catch(e){
-          if(alive())status.textContent=SF.lab.reason(e);
-          return;
-        }finally{reading=false;if(queued){queued=false;schedule();}}
-      }
+      const signature=[version,width,ratio,a,b].join(':');
+      const coverage=cache?.signature===signature?cache.columns:null;
+      const ready=!!coverage&&ids.every(id=>coverage.has(id));
+      const pixels=Math.min(65536,Math.ceil(width*ratio));
+      if(ids.length&&!reading){
+        const candidates=[];
+        if(maxScroll&&!rows.some(sig=>sig.dir==='derived')){
+          for(let i=lo-1;i>=0&&starts[i+1]>scroll-2*height;i--)
+            candidates.push({signal:lines[i],distance:scroll-starts[i+1]});
+          for(let i=lo+rows.length;i<lines.length&&starts[i]<scroll+3*height;i++)
+            candidates.push({signal:lines[i],distance:starts[i]-scroll-height+33});
+        }
+        const band=SF.hdlWave.signalBand(ids,candidates,coverage,height,pixels,span);
+        if(!ready||band.refresh){
+          reading=true;
+          recording.read(band.ids,a,b,pixels).then(columns=>{
+            if(!alive()||version!==board.version)return;
+            // Remember useful data even if the user kept scrolling while
+            // it was in flight. Only draw against a current signature.
+            cache={columns,signature};
+          },e=>{
+            if(alive())status.textContent=SF.lab.reason(e);
+          }).finally(()=>{
+            reading=false;
+            if(queued||!ready&&cache?.signature===signature&&cache.columns!==coverage){
+              queued=false;schedule();
+            }
+          });
+        }
+      }else if(reading&&!ready)queued=true;
+      if(ids.length&&!ready)return;
       geometry={a,b,label,dx,bounds,maxScroll};
       canvas.dataset.firstSignal=rows[0]?.name||'';
       const c=canvas.getContext('2d');if(!c)return;
-      canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);
+      const pw=Math.round(width*ratio),ph=Math.round(height*ratio);
+      if(canvas.width!==pw)canvas.width=pw;
+      if(canvas.height!==ph)canvas.height=ph;
       c.setTransform(ratio,0,0,ratio,0,0);
+      c.clearRect(0,0,width,height);
       const style=getComputedStyle(canvas),ink=name=>style.getPropertyValue('--'+name).trim();
       const x=t=>label+(t-a)*dx;
       c.font='12px Consolas, monospace';c.textBaseline='middle';
@@ -275,6 +296,11 @@
       }
       const scale=delta>0?1.25:.8;
       range(a+Math.max(0,e.offsetX-label)/dx*(1-scale),(b-a)*scale);
+    };
+    canvas.dataset.ownContextMenu='';
+    canvas.oncontextmenu=e=>{
+      const sig=geometry?.bounds.find(r=>e.offsetY>=r.top&&e.offsetY<r.top+r.h)?.sig;
+      if(sig&&alive())SF.waveDeck.nameMenu(e,[sig.name],canvas);
     };
     canvas.onpointerdown=e=>{
       if(!geometry||e.button!==0||cancelZoom)return;

@@ -183,7 +183,26 @@
     if(event.altKey||Math.abs(x)>Math.abs(y))return {kind:'pan',delta};
     return {kind:'scroll',delta:y};
   }
-  const api={wheel,boxZoom,TOP,BOTTOM,HEIGHT,busHalf,resizeHeight,oneBit,select,activeLow,busText,analogNorm,parseDrive,layout,rows,hit};
+  // Share the same speculative lane budget between the primary SVG viewer
+  // and independent comparison canvases. Never discard a required lane.
+  function signalBand(ids,candidates,loaded,height,pixels,span){
+    const seen=new Set(ids);
+    const limit=Math.min(4096,ids.length+Math.min(192,Math.max(12,Math.ceil(height*2/18))));
+    const samples=Math.min(4*pixels+2,span+2);
+    let spare=6*1024*1024,refresh=false;
+    candidates.sort((a,b)=>a.distance-b.distance);
+    for(const {signal,distance} of candidates){
+      const id=signal?.id;
+      if(!Number.isInteger(id)||seen.has(id)||signal.dir==='derived')continue;
+      const bytes=samples*(16+Math.ceil(signal.bits/4));
+      if(bytes>spare)continue;
+      seen.add(id);spare-=bytes;
+      if(!loaded?.has(id)&&distance<height*.6)refresh=true;
+      if(seen.size>=limit)break;
+    }
+    return {ids:[...seen],refresh};
+  }
+  const api={signalBand,wheel,boxZoom,TOP,BOTTOM,HEIGHT,busHalf,resizeHeight,oneBit,select,activeLow,busText,analogNorm,parseDrive,layout,rows,hit};
   if(typeof module==='object' && module.exports) module.exports=api;
   else (root.SF=root.SF||{}).hdlWave=api;
 })(globalThis);
