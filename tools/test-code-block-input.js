@@ -53,5 +53,12 @@ try{
   range(make,0);assert(key('ArrowLeft'));
   range(make,5);assert(key('ArrowRight'));
   assert.equal(make.innerHTML,'<span>run:</span><br><span>\t</span><span>echo</span> ok<br>');
+  doc.innerHTML='<p><span style="white-space: pre-wrap">    </span>正文<span style="white-space: pre-wrap">        </span>说明</p>';
+  assert.equal(toText(),'&#32;   正文        说明\n');
+  doc.innerHTML=w.SF.markdown.render(toText());
+  assert(!doc.querySelector('pre'));assert.equal(doc.querySelector('p').textContent,'    正文        说明');
+  assert.equal(toText(),'&#32;   正文        说明\n');
+  assert(!toText().includes('\u00a0'));
+  console.log('PASS prose indentation stays four ordinary spaces without converting into code');
   console.log('PASS highlighted tokens, composition guard, exits, empty/new blocks, exact serialization and no mutation on navigation');
 }finally{w.close()}

@@ -17549,25 +17549,34 @@
   }
   /* ---------- table / code keyboard ---------- */
   doc.addEventListener('keydown', function (event) {
-    if(composing||event.isComposing||event.keyCode===229)return;
+    if(event.defaultPrevented||composing||event.isComposing||event.keyCode===229)return;
     if(codeBlockInput?.key(event))return;
     if (automd && automd.handleKeyDown(event)) return;
     if (event.key === 'Tab') {
-      /* 某些 WebView2/contenteditable 组合下 keydown 的 target 是正文根节点而不是 li，
-         此时按当前选区反查 li，避免 Tab 被浏览器当成焦点切换。 */
-      var listItem = findListItem(event);
-      if (listItem && doc.contains(listItem) && !(event.target.closest && event.target.closest('td,th'))) {
+      if(event.ctrlKey||event.metaKey||event.altKey||!isEditable()||doc.inert||view!=='wysiwyg'||
+         event.target.closest?.('input,textarea,button,select,[contenteditable=false]'))return;
+      // WebView2 sends keydown to the article, not the cell, token or
+      // paragraph at the caret. Use the selection in its owning window.
+      const sel=doc.ownerDocument.getSelection();
+      if(!sel?.rangeCount||!doc.contains(sel.anchorNode)||!doc.contains(sel.focusNode))return;
+      const cursor=sel.anchorNode.nodeType===3?sel.anchorNode.parentElement:sel.anchorNode;
+      if(cursor.closest?.('[contenteditable=false]'))return;
+      const cell=cursor.closest?.('td,th');
+      const item=cursor.closest?.('li');
+      if(cell){
         event.preventDefault();
-        indentListItem(listItem, event.shiftKey);
-        return;
-      }
-      var cell = event.target.closest ? event.target.closest('td,th') : null;
-      if (cell) {
+        const cells=$$('td,th',cell.closest('table'));
+        const next=cells[cells.indexOf(cell)+(event.shiftKey?-1:1)];
+        if(next)selectElementContents(next);
+      }else if(item){
         event.preventDefault();
-        var cells = $$('td,th', cell.closest('table'));
-        var index = cells.indexOf(cell);
-        var next = cells[index + (event.shiftKey ? -1 : 1)];
-        if (next) selectElementContents(next);
+        indentListItem(item,event.shiftKey);
+      }else if(!event.shiftKey){
+        event.preventDefault();
+        // insertText in a collapsing paragraph substitutes NBSPs in
+        // WebView2. This small editable run retains four actual spaces and
+        // is part of the browser's native undo/redo history.
+        doc.ownerDocument.execCommand('insertHTML',false,'<span style="white-space:pre-wrap">    </span>');
       }
       return;
     }

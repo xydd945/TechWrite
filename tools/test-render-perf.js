@@ -217,9 +217,10 @@ ck('不给图片写死 width / height（避免未知尺寸变形）',
 
 ck('postProcess 内调用 applyImageHints（marked 与 Rust 路径统一入口）',
   /applyImageHints\(root\)/.test(mdSource), '未在 postProcess 中找到 applyImageHints(root)');
-const postCalls = (mdSource.match(/postProcess\(holder\)/g) || []).length;
-ck('两处 postProcess(holder)（render / renderAsync Rust 快路径）', postCalls === 2,
-  '实际 ' + postCalls + ' 处');
+const postCalls = [...mdSource.matchAll(/postProcess\(holder,\s*([^)]+)\)/g)].map(m=>m[1]);
+ck('两处 postProcess 均接收对应的 HTML（marked 和 Rust 分片）',
+  postCalls.length===2 && postCalls.includes('html') && postCalls.includes('slices[i]'),
+  '实际参数 ' + postCalls.join(' / '));
 
 /* ====================== C. jsdom：真实渲染管线图片属性 ====================== */
 const dom = new JSDOM('<!doctype html><html><body></body></html>', {
@@ -335,7 +336,7 @@ test('Rust 快路径（renderAsync）：api.renderMarkdown 产出的 img 也被�
   window.SF.api = {
     available: true,
     renderMarkdown: async function () {
-      return '<p><img src="assets/rust-path.png" alt="rust path"></p>';
+      return '<p><img src="assets/rust-path.png" alt="rust path"></p><p>&#32;   注释    ready</p>';
     }
   };
   try {
@@ -344,6 +345,12 @@ test('Rust 快路径（renderAsync）：api.renderMarkdown 产出的 img 也被�
     const div = document.createElement('div');
     div.innerHTML = html;
     assertImageHints(div.querySelector('img'), 'Rust 快路径');
+    for(const result of [div,renderDiv('&#32;   注释    ready')]){
+      const p=result.querySelector('p:last-of-type');
+      assert.equal(p.textContent,'    注释    ready');
+      assert.equal(p.querySelectorAll('span[style*="white-space"]').length,2);
+      assert.equal(md.toMarkdown(p).trim(),'&#32;   注释    ready');
+    }
   } finally {
     window.SF.api = original;
   }

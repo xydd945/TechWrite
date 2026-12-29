@@ -1232,7 +1232,53 @@ window.SF.markdown = (function () {
   }
 
   /* 对 marked 与 Rust 两条渲染路径统一做后处理。 */
-  function postProcess(root) {
+  // Prose tabs are groups of ordinary spaces. Keep only the runs
+  // non-collapsing so normal Markdown soft line breaks stay soft.
+  function showProseSpaces(root){
+    for(const block of root.querySelectorAll('p,h1,h2,h3,h4,h5,h6')){
+      if(!block.textContent.includes('    '))continue;
+      const walker=document.createTreeWalker(block,NodeFilter.SHOW_TEXT);
+      const parts=[];
+      for(let t=walker.nextNode();t;t=walker.nextNode()){
+        if(t.data.includes('    ')&&!t.parentElement.closest('pre,code,kbd,samp,math,.sf-math,[contenteditable=false]'))parts.push(t);
+      }
+      for(const t of parts){
+        const fragment=document.createDocumentFragment();
+        for(const part of t.data.split(/( {4,})/)){
+          if(!part)continue;
+          if(!part.startsWith('    ')){fragment.append(part);continue}
+          const run=document.createElement('span');
+          run.style.whiteSpace='pre-wrap';run.textContent=part;fragment.append(run);
+        }
+        t.replaceWith(fragment);
+      }
+    }
+  }
+  // Turndown collapses spaces before it visits formatting rules. Shield
+  // runs on the detached copy, then write ASCII spaces. Protect paragraph
+  // boundaries with a standard space entity: a line beginning with four
+  // literal spaces would otherwise be reinterpreted as indented code.
+  function protectProseSpaces(root){
+    const runs=root.querySelectorAll('span[style*="white-space"]');
+    if(!runs.length)return text=>text;
+    const prefix='\uE005'+Math.random().toString(36).slice(2)+'Z';
+    const values=[];
+    for(const run of runs){
+      if(run.style.whiteSpace!=='pre-wrap'||run.closest('pre,code,kbd,samp,math,.sf-math,[contenteditable=false]'))continue;
+      const walker=document.createTreeWalker(run,NodeFilter.SHOW_TEXT);
+      for(let n=walker.nextNode();n;n=walker.nextNode()){
+        if(n.data.includes('  '))n.data=n.data.replace(/ {2,}/g,s=>prefix+(values.push(s)-1)+'\uE006');
+      }
+    }
+    const token=new RegExp(prefix+'(\\d+)\uE006','g');
+    return text=>text.replace(token,(key,index,pos)=>{
+      const spaces=values[index];
+      if(!spaces)return key;
+      const start=!pos||text[pos-1]==='\n',end=pos+key.length===text.length||text[pos+key.length]==='\n';
+      return (start?'&#32;':'')+spaces.slice(+start,spaces.length-Number(end))+(end?'&#32;':'');
+    });
+  }
+  function postProcess(root,html) {
     applyAlerts(root);
     applyHighlights(root);
     applySpoilers(root);
@@ -1241,6 +1287,7 @@ window.SF.markdown = (function () {
     applyScripts(root);
     applyCircuitFigures(root);
     applyImageHints(root);
+    if(html.includes('    ')||html.includes('&#32;'))showProseSpaces(root);
     if (SF.highlightCodeBlocks) SF.highlightCodeBlocks(root);
   }
 
@@ -1305,7 +1352,7 @@ window.SF.markdown = (function () {
     if (SF.math) SF.math.renderIn(holder);
     ensureHeadingIds(holder);
     buildFigures(holder);
-    postProcess(holder);
+    postProcess(holder,html);
     if (SF.regmap) SF.regmap.renderIn(holder,windowed);
     if (SF.wavedrom) SF.wavedrom.renderIn(holder);
     if (SF.mermaid) SF.mermaid.renderIn(holder);
@@ -1336,7 +1383,7 @@ window.SF.markdown = (function () {
       if (!parts) appendFootnotes(holder,footnotes);
       if (SF.math) SF.math.renderIn(holder);
       buildFigures(holder,counters);
-      postProcess(holder);
+      postProcess(holder,slices[i]);
       if (windowed && SF.regmap?.renderWindowed) {
         if(!await SF.regmap.renderWindowed(holder,plan,stale,yieldRender)) return null;
       } else if (SF.regmap) SF.regmap.renderIn(holder,windowed);
@@ -2000,6 +2047,7 @@ window.SF.markdown = (function () {
     SF.$$('a.sf-anchor:not(.sf-static)', holder).forEach(function (a) {
       if (!a.firstChild) a.appendChild(document.createTextNode('\u200b'));
     });
+    const restoreSpaces=protectProseSpaces(holder);
     var markdown = service.turndown(holder).trim();
     /* turndown 默认在有序列表标记后留两个空格（1.  ），会让每次 DOM→Markdown
        往返都改写源码；统一回一个空格，代码围栏内部不动。 */
@@ -2028,6 +2076,7 @@ window.SF.markdown = (function () {
       });
       markdown = markdown ? markdown + '\n\n' + defLines.join('\n') : defLines.join('\n');
     }
+    markdown=restoreSpaces(markdown);
     var noteItems = opts.notes;
     if (noteItems === undefined && SF.notes) noteItems = SF.notes.fromDom(holder);
     if (noteItems && noteItems.length && SF.notes) return SF.notes.appendBlock(markdown, noteItems);
