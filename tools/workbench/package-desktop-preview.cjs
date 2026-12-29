@@ -9,17 +9,20 @@ const digest=bytes=>require('node:crypto').createHash('sha256').update(bytes).di
 const {payload,verify}=require('../handbook/portable.cjs');
 const sidecar='DigWriter-Avatars.dwpack';
 async function make(label){
-  assert(/^fsdbpreview[a-z0-9-]{1,24}$/.test(label));
+  assert(/^(?:fsdbpreview|mdpreview)[a-z0-9-]{1,24}$/.test(label));
+  const md=label.startsWith('mdpreview'),identity=md?'MarkdownPreview':'FsdbPreview';
   reserve(root);
   const dir=path.join(root,'.tmp-build','dual-'+label);
   assert.equal(fs.realpathSync(dir).toLowerCase(),dir.toLowerCase());
   const load=name=>fs.readFileSync(path.join(dir,name));
   assert.equal(load('.owner').toString(),'DigWriter dual build '+label);
   const cfg=JSON.parse(load('src-tauri/tauri.conf.json'));
-  assert.equal(cfg.identifier,'com.digwriter.fsdbpreview');assert.equal(cfg.version,version);
+  assert.equal(cfg.identifier,'com.digwriter.'+identity.toLowerCase());assert.equal(cfg.version,version);
   const code=load('src-tauri/src/main.rs').toString();
-  assert(code.includes('DigWriter.FsdbPreview')&&code.includes('DigWriter-FsdbPreview')&&!code.includes('    migrate_legacy_app_dirs();'));
-  for(const file of ['ui/index.html','ui/js/assistant-live2d.js','ui/js/assistant-orb.js','ui/js/assistant-bounds.js',
+  assert(code.includes('DigWriter.'+identity)&&code.includes('DigWriter-'+identity)&&!code.includes('    migrate_legacy_app_dirs();'));
+  const extra=md?['ui/js/chat-diagram.js','ui/js/chat-markdown.js','ui/css/chat-markdown.css','ui/js/code-block-input.js',
+    'ui/js/ai-chat.js','ui/js/ai-context.js','ui/js/agent.js','ui/js/app.js','ui/js/automd.js','ui/js/markdown.js','ui/css/workbench.css']:[];
+  for(const file of [...extra,'ui/index.html','ui/js/assistant-live2d.js','ui/js/assistant-orb.js','ui/js/assistant-bounds.js',
     'ui/js/assistant-pack-render.js','ui/js/trace-adapter.js','ui/js/find.js','ui/js/terminal.js','ui/js/html-reader.js','ui/js/run-log.js',
     'ui/css/app.css','ui/css/assistant-orb.css','src-tauri/src/wave_service/fsdb.rs']){
     const normalize=b=>b.toString('utf8').replaceAll('\r\n','\n');
@@ -28,14 +31,14 @@ async function make(label){
   const inputs=await payload(true);
   const exe=load('bin/dig-writer.exe');
   assert.equal(exe.subarray(0,2).toString(),'MZ');
-  assert.equal(digest(exe),digest(read('src-tauri/target/release/digwriter-fsdb-preview.exe')));
+  assert.equal(digest(exe),digest(read('src-tauri/target/release/digwriter-'+(md?'markdown':'fsdb')+'-preview.exe')));
   assert.notEqual(digest(exe),digest(inputs.get('dig-writer.exe')));
   inputs.set('dig-writer.exe',exe);
-  inputs.set('PREVIEW.md',read('docs/engineering/desktop-preview.md'));
+  inputs.set('PREVIEW.md',read('docs/engineering/'+(md?'markdown-preview':'desktop-preview')+'.md'));
   for(const name of inputs.keys()){
     assert(!name.match(/\.dwpack$|\.moc3?$|\.digwriter|lumi\.json$/i));
   }
-  const labelDir='DigWriter-'+version+'-Workbench-Preview';
+  const labelDir='DigWriter-'+version+(md?'-Markdown-Preview':'-Workbench-Preview');
   const dist=path.join(root,'dist'),dest=path.join(dist,labelDir),zip=dest+'.zip';
   const sums=dest+'.sha256.txt';
   assert.equal(fs.realpathSync(dist).toLowerCase(),dist.toLowerCase());

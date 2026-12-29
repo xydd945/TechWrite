@@ -3,7 +3,18 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
  const label=process.argv[2];assert(/^[a-z][a-z0-9-]{0,35}$/.test(label));
- const base=process.env.DW_UI_TEST_PROFILE, bins=path.resolve('.tmp-build/dual-'+label+'/bin'), root=path.join(base,'Atlas');
+ const base=process.env.DW_UI_TEST_PROFILE, root=path.join(base,'Atlas');
+ let bins=path.resolve('.tmp-build/dual-'+label+'/bin');
+ if(process.env.DW_VERIFY_MARKDOWN_PACKAGE==='1'){
+   assert(/^mdpreview/.test(label));
+   const {version}=require('../handbook/sources.cjs');
+   const packed=path.resolve('dist','DigWriter-'+version+'-Markdown-Preview');
+   const digest=dir=>require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(dir,'dig-writer.exe'))).digest('hex');
+   assert.equal(fs.realpathSync(packed).toLowerCase(),packed.toLowerCase());
+   assert.equal(digest(packed),digest(bins),'Packaged executable differs from the tested preview');
+   bins=packed;
+   console.log('Packaged desktop',path.basename(bins));
+ }
  const env={...process.env};
  if(['studio','verification','verification-live','integration'].includes(process.env.DW_DUAL_CHECK)||process.env.DW_DUAL_SOAK_MINUTES){
    env.DIGWRITER_HDL_ROOT=path.resolve(process.env.LOCALAPPDATA,'DigWriterTools/msys64');
@@ -36,7 +47,12 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  fs.mkdirSync(other);fs.writeFileSync(path.join(other,'Atlas.md'),'# Orion');
  fs.writeFileSync(path.join(other,'Makefile'),'build:\n\t@echo Orion\n');
  const large=path.join(root,'board1g.vcd');
- if(['overview','panel-find','gaze','follow'].includes(process.env.DW_DUAL_CHECK)){
+ if(['markdown','chat-markdown'].includes(process.env.DW_DUAL_CHECK)){
+   const {fixture,boundary,longBlock}=require('./markdown-check.cjs');
+   fs.writeFileSync(path.join(root,'Blocks.md'),fixture,{flag:'wx'});
+   fs.writeFileSync(path.join(root,'Boundary.md'),boundary,{flag:'wx'});
+   fs.writeFileSync(path.join(root,'LongBlock.md'),longBlock,{flag:'wx'});
+ }else if(['overview','panel-find','gaze','follow'].includes(process.env.DW_DUAL_CHECK)){
    const fixtures=require('./overview-fixtures.cjs');
    for(const [file,text] of Object.entries(fixtures))fs.writeFileSync(path.join(root,file),text,{flag:'wx'});
    const buffer=path.join(root,'lanes.sv');
@@ -92,6 +108,12 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const info=await ev('({viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,ua:navigator.userAgent})');
  const report={label,pid:run.pid,info,startedMs:Math.round(performance.now()-start),errors};
  const switchTo=folder=>page.evaluate(p=>SF.appActions.switchWorkspace(p),folder);
+ if(['markdown','chat-markdown'].includes(process.env.DW_DUAL_CHECK)){
+   const shot=async name=>{await pause(320);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
+   const run=process.env.DW_DUAL_CHECK==='markdown'?require('./markdown-check.cjs'):require('./chat-markdown-check.cjs');
+   await run({page,ev,wait:pause,shot,native:true,root});
+   assert.deepEqual(errors,[]);return;
+ }
  if(['panel-find','gaze','follow'].includes(process.env.DW_DUAL_CHECK)){
    const action=process.env.DW_DUAL_CHECK;
    const shot=async name=>{await pause(330);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
