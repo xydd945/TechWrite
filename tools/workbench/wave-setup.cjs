@@ -14,7 +14,7 @@ const folder=profile.directory(version);
 const dist=path.join(root,'dist'),trial=path.join(dist,folder);
 const target=path.join(root,'.tmp-build','wave-installer-target');
 const staging=path.join(target,'package');
-const stem='DigWriter_'+version+'_Wave-Preview_x64-setup.exe';
+const stem='DigWriter_'+version+'_Wave-Preview'+profile.suffix+'_x64-setup.exe';
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const marker='DigWriter-Wave-Preview.id';
 function ensureTrial(){
@@ -72,9 +72,10 @@ function finish(){
 if(require.main===module){
   (async()=>{
     switch(process.argv[2]){
+      case 'directory':console.log(trial);return;
       case 'stage':return prepare();
       case 'finish':return finish();
-      default:throw Error('Expected stage or finish');
+      default:throw Error('Expected directory, stage or finish');
     }
   })().catch(err=>{console.error(err);process.exitCode=1});
 }

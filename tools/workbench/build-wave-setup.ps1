@@ -5,7 +5,8 @@ $repo=(Resolve-Path -LiteralPath "$PSScriptRoot/../..").Path
 . "$PSScriptRoot/storage.ps1"
 Assert-WorkbenchSpace $repo 28GB
 $version=(Get-Content -Raw -Encoding UTF8 -LiteralPath "$repo/src-tauri/tauri.conf.json"|ConvertFrom-Json).version
-$preview=Join-Path $repo "dist/DigWriter-$version-Wave-Preview"
+$preview= & node "$PSScriptRoot/wave-setup.cjs" directory
+if($LASTEXITCODE){throw 'Invalid trial output path'}
 $launcher=Join-Path $repo 'src-tauri/inno/launcher'
 $target=Join-Path $repo '.tmp-build/wave-installer-target'
 $staging=Join-Path $target 'package'

@@ -1,9 +1,13 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('fs'),path=require('path');
 (async()=>{
 fs.mkdirSync('.tmp-workbench/results/dual-ui',{recursive:true});
-const browser=await chromium.launch({executablePath:'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',headless:true,args:['--no-first-run','--disable-background-networking']});
+const surface=process.argv.includes('--avatar-surface');
+const scale=surface?Number(process.env.DW_SCALE||2.25):1;
+const browser=await chromium.launch({executablePath:'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',headless:true,args:['--no-first-run','--disable-background-networking',...(surface?['--force-device-scale-factor='+scale]:[])]});
 try{
- const page=await browser.newPage({viewport:{width:1500,height:946}}),errors=[];
+ const page=await browser.newPage({viewport:{width:1500,height:946},...(surface?{
+   colorScheme:process.env.DW_SCHEME||'dark',deviceScaleFactor:scale
+ }:{})}),errors=[];
  if(process.argv.includes('--lumi'))page.on('console',m=>{if(m.text().includes('Lumi unavailable'))console.log(m.text())});
  page.on('pageerror',e=>{console.log(e.stack.slice(0,400));errors.push(e.message)});
  await page.route('**/*',route=>{const u=new URL(route.request().url()),base=path.resolve('ui'),file=path.resolve(base,'.'+decodeURIComponent(u.pathname));
@@ -18,6 +22,7 @@ try{
  const sidecars=new Map();
  const root='C:/test/Atlas',names=['atlas_top.sv','atlas_csr.sv','capture_lane.sv','Atlas.md','Makefile'];
  names.push('Board.pdf','Power.pdf','Interfaces.pdf','index.html','other.htm');
+ if(files['Mermaid.md'])names.push('Mermaid.md');
  if(files['Blocks.md'])names.push('Blocks.md','Boundary.md','LongBlock.md','Prose.md');
  if(many)for(let i=0;i<10000;i++)names.push('test_'+String(i).padStart(5,'0')+'.sv');
  window.__TAURI__={core:{invoke:async (c,args)=>{
@@ -35,10 +40,13 @@ try{
  if(c==='list_dir')return names.map(name=>({name,path:root+'/'+name,is_dir:false,mtime:1234,size:471}));
  return ({set_workspace:root,workspace_root:root,choose_workspace:root,open_workspace:root,read_doc:files[args?.path?.split('/').at(-1)]||'# Atlas',read_text_file:'module atlas_top;\nendmodule',app_version:'3.1.0',profile_get:{},ssh_profile_list:[],refs_list:[],refs_libraries:[],git_repo_info:{isRepo:false},write_doc:args?.path})[c]??null;
  }},event:{listen:async(name,listener)=>{if(name==='agent-event')window.__mdAgent=listener;return ()=>{}}},convertFileSrc:p=>p,dialog:{open:async()=>null,save:async()=>null},window:{getCurrentWindow:()=>({setTitle:async()=>{},isMaximized:async()=>false})}};
- },{pack:process.argv.includes('--avatar-pack')||!!process.env.DW_AVATAR_PACK,many:process.argv.includes('--tabs'),files:{...(mdCheck?{'Blocks.md':mdCheck.fixture,'Boundary.md':mdCheck.boundary,'LongBlock.md':mdCheck.longBlock,'Prose.md':require('./interaction-check.cjs').prose}:{}),...(process.argv.some(s=>['--overview','--panel-find','--scope-find'].includes(s))?require('./overview-fixtures.cjs'):{}),...Object.fromEntries(['atlas_top.sv','atlas_csr.sv','capture_lane.sv'].map(n=>[n,fs.readFileSync('docs/example/Atlas/rtl/'+n,'utf8')]))}});
+ },{pack:process.argv.includes('--avatar-pack')||!!process.env.DW_AVATAR_PACK,many:process.argv.includes('--tabs'),files:{...(process.argv.includes('--mermaid-zoom')?{'Mermaid.md':require('./mermaid-zoom.cjs').fixture}:{}),...(mdCheck?{'Blocks.md':mdCheck.fixture,'Boundary.md':mdCheck.boundary,'LongBlock.md':mdCheck.longBlock,'Prose.md':require('./interaction-check.cjs').prose}:{}),...(process.argv.some(s=>['--overview','--panel-find','--scope-find'].includes(s))?require('./overview-fixtures.cjs'):{}),...Object.fromEntries(['atlas_top.sv','atlas_csr.sv','capture_lane.sv'].map(n=>[n,fs.readFileSync('docs/example/Atlas/rtl/'+n,'utf8')]))}});
  const wait=(n=430)=>page.waitForTimeout(n),ev=s=>page.evaluate(s),shot=async n=>{await wait();await page.screenshot({path:'.tmp-workbench/results/dual-ui/'+n+'.png'})};
  await page.goto('http://localhost/index.html');await page.waitForFunction('!!window.SF?.dock?.isActive()',{},{timeout:10000});await wait(700);
 
+if(process.argv.includes('--mermaid-zoom')){
+ await require('./mermaid-zoom.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
+}
 if(process.argv.includes('--avatar-surface')){
  await require('./avatar-surface.cjs')({page,wait,output:'.tmp-workbench/results/dual-ui'});assert.deepEqual(errors,[]);return;
 }

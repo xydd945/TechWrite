@@ -32,11 +32,12 @@ async function make(label){
     'ui/js/screens.js','ui/js/regmap.js','ui/js/panel-documents.js','ui/js/nodegraph.js','ui/js/text-query.js',
     'ui/js/pdfview.js','ui/js/hdl-workflow.js','ui/js/remote-workspace.js','ui/js/remote.js','ui/js/workspace.js',
     'ui/css/layout-studio.css','ui/css/tasks.css','ui/css/wave-analytics.css','ui/vendor/editor/source.js',
+    'ui/js/mermaid.js','ui/js/diagram-zoom.js','ui/css/diagram-zoom.css',
     'src-tauri/src/wave_service.rs','src-tauri/src/wave_service/spectrum.rs',
     'wave-core/src/spectrum.rs','wave-core/src/spectrum/plot.rs');
   for(const file of [...extra,'ui/js/assistant-menu.js','ui/js/assistant-pack.js','ui/js/layout-studio.js','ui/index.html','ui/js/assistant-live2d.js','ui/js/assistant-orb.js','ui/js/assistant-bounds.js',
     'ui/js/assistant-pack-render.js','ui/js/trace-adapter.js','ui/js/find.js','ui/js/terminal.js','ui/js/html-reader.js','ui/js/run-log.js',
-    'ui/css/app.css','ui/css/assistant-orb.css','src-tauri/src/wave_service/fsdb.rs']){
+    'ui/css/app.css','ui/css/assistant-orb.css','ui/css/assistant-character.css','ui/css/assistant-gallery.css','src-tauri/src/wave_service/fsdb.rs']){
     const normalize=b=>b.toString('utf8').replaceAll('\r\n','\n');
     assert.equal(digest(Buffer.from(normalize(load(file)))),digest(Buffer.from(normalize(read(file)))),'Rebuild for '+file);
   }

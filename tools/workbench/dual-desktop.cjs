@@ -17,6 +17,18 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    console.log('Packaged desktop',path.basename(bins));
  }
  const env={...process.env};
+ // Exercise the packaged build through its existing secondary-window entry
+ // while a different trial is open. Only use a fresh, local, passwordless
+ // test fixture. Dismiss the credential prompt without starting a connection.
+ const secondary=env.DW_TEST_SECONDARY==='1';
+ const testUser='preview'+require('node:crypto').randomBytes(6).toString('hex');
+ if(secondary){
+   assert.equal(env.DW_VERIFY_PREVIEW_PACKAGE,'1');
+   assert(['avatar-surface','mermaid-zoom','avatar-pack'].includes(env.DW_DUAL_CHECK));
+   env.DIGWRITER_WINDOW_REQUEST=JSON.stringify({profile:{
+     name:'Atlas QA',host:'127.0.0.1',user:testUser,auth:'password',openShell:false,x11:false,x11Explicit:true,sftpOnly:true
+   },directory:'/lab'});
+ }
  if(['studio','verification','verification-live','integration'].includes(process.env.DW_DUAL_CHECK)||process.env.DW_DUAL_SOAK_MINUTES){
    env.DIGWRITER_HDL_ROOT=path.resolve(process.env.LOCALAPPDATA,'DigWriterTools/msys64');
    assert(fs.existsSync(path.join(env.DIGWRITER_HDL_ROOT,'usr/bin/make.exe')));
@@ -48,8 +60,9 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  fs.mkdirSync(other);fs.writeFileSync(path.join(other,'Atlas.md'),'# Orion');
  fs.writeFileSync(path.join(other,'Makefile'),'build:\n\t@echo Orion\n');
  const large=path.join(root,'board1g.vcd');
- const scripted=['load-profile','tui-check','wave-dense','wave-tools','window-check','wave-large','avatar-surface'].includes(process.env.DW_DUAL_CHECK);
+ const scripted=['load-profile','tui-check','wave-dense','wave-tools','window-check','wave-large','avatar-surface','mermaid-zoom'].includes(process.env.DW_DUAL_CHECK);
  if(scripted){
+   if(process.env.DW_DUAL_CHECK==='mermaid-zoom')fs.writeFileSync(path.join(root,'Mermaid.md'),require('./mermaid-zoom.cjs').fixture,{flag:'wx'});
    if(process.env.DW_DUAL_CHECK==='wave-large')fs.linkSync(path.resolve('.tmp-workbench/wave-fixtures-v1/board1g.vcd'),large);
    if(['load-profile','wave-dense','window-check'].includes(process.env.DW_DUAL_CHECK))require('./load-profile.cjs').fixture(root);
  }else if(process.env.DW_DUAL_CHECK==='wave-browser'){
@@ -89,6 +102,9 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  fs.mkdirSync(output,{recursive:true});
  const srv=net.createServer();await new Promise(r=>srv.listen(0,'127.0.0.1',r));const port=srv.address().port;await new Promise(r=>srv.close(r));
  env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port='+port+' --remote-debugging-address=127.0.0.1 --disable-background-timer-throttling';
+ if(process.env.DW_DUAL_CHECK==='avatar-surface'&&process.env.DW_SCHEME!=='light'){
+   env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS+=' --force-dark-mode';
+ }
  const guard=()=>{const v=fs.statfsSync(base);if(v.bavail*v.bsize<20*1024**3)throw Error('Disk reserve');};
  guard();const start=performance.now();
  const run=cp.spawn(path.join(bins,'dig-writer.exe'),[],{env,cwd:root,windowsHide:true,stdio:['ignore','ignore','pipe']});
@@ -113,6 +129,13 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const ev=s=>page.evaluate(s),click=s=>page.locator(s).first().click({timeout:4000});
 
 
+ if(secondary){
+   await page.waitForFunction(user=>document.querySelector('#remote-auth-title')?.textContent.includes(user),testUser,{timeout:9000});
+   await page.locator('#remote-auth-cancel').click({timeout:3000});
+   assert.equal(await ev('!!SF.remote.sessionInfo()?.connected'),false);
+   assert.equal(path.normalize(await ev('SF.appActions.getWorkspaceRoot()')).toLowerCase(),path.normalize(root).toLowerCase());
+   console.log('Isolated secondary window, no SSH connection');
+ }
  const info=await ev('({viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,ua:navigator.userAgent})');
  const report={label,pid:run.pid,info,startedMs:Math.round(performance.now()-start),errors};
  const switchTo=folder=>page.evaluate(p=>SF.appActions.switchWorkspace(p),folder);

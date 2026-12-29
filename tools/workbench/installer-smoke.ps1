@@ -12,8 +12,8 @@ $target=Join-Path $launcher 'target'
 $iss=Join-Path $source 'DigWriter.iss'
 $features=@()
 if($WavePreview){
-  $version=(Get-Content -Raw -Encoding UTF8 -LiteralPath "$root/src-tauri/tauri.conf.json"|ConvertFrom-Json).version
-  $release=Join-Path $root "dist/DigWriter-$version-Wave-Preview"
+  $release= & node "$PSScriptRoot/wave-setup.cjs" directory
+  if($LASTEXITCODE){throw 'Invalid trial output path'}
   $target=Join-Path $root '.tmp-build/wave-installer-target'
   $iss=Join-Path $source 'WavePreview.iss'
   $features=@('--features','wave-preview')
