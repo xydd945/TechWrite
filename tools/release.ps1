@@ -377,11 +377,22 @@ try {
       $mirrorFiles += Join-Path $volumeDir $part.name
     }
   }
-  $uploadRaw = (& node tools\gitee-release.mjs upload $RepoGitee $geId @mirrorFiles @tokArg | Select-Object -Last 1 | Out-String).Trim()
+  $uploadOpts = @()
+  if ($NoPruneOld) { $uploadOpts += '--allow-checksum-mirror' }
+  $uploadRaw = (& node tools\gitee-release.mjs upload $RepoGitee $geId @uploadOpts @mirrorFiles @tokArg | Select-Object -Last 1 | Out-String).Trim()
   Check-Last 'gitee upload'
   $listRaw = (& node tools\gitee-release.mjs list $RepoGitee $geId @tokArg | Select-Object -Last 1 | Out-String).Trim()
   Check-Last 'gitee list'
   $ge = $listRaw | ConvertFrom-Json @releaseDates
+  if ([string]$ge.id -ne $geId -or $ge.tag_name -ne $tag) { throw 'Gitee 返回了其他版本' }
+  $limited = ($uploadRaw | ConvertFrom-Json).limitedByQuota -eq $true
+  if ($limited) {
+    if (-not $NoPruneOld -or @($ge.assets).Count -ne 1 -or $ge.assets[0].name -ne $sumsName) {
+      throw 'Gitee 配额已满且现有附件与仅校验清单模式不符'
+    }
+    $mirrorFiles = @($sumsPath)
+    Write-Host '  Gitee 仓库附件配额不足，保留历史版本，正在回读公开校验清单。完整包请使用 GitHub。'
+  }
   if (@($ge.assets).Count -ne $mirrorFiles.Count) { throw "Gitee 附件数量异常: $(@($ge.assets).Count)" }
   foreach ($a in $ge.assets) {
     if (-not $localSizes.ContainsKey($a.name)) { throw "Gitee 出现未知附件: $($a.name)" }
@@ -392,9 +403,15 @@ try {
     github = [ordered]@{ url = [string]$ghView.url; publishedAt = [string]$ghView.publishedAt; assets = @($ghAssets) };
     gitee = [ordered]@{ id = [long]$ge.id; createdAt = [string]$ge.created_at; url = [string]$ge.html_url; attachments = @($ge.assets | ForEach-Object { [ordered]@{ id = [long]$_.id; name = [string]$_.name; size = [long]$_.size } }) }
   }
-  if ($volumes.Count) {
+  if ($limited -or $volumes.Count) {
     $volumeReceipt = Join-Path $TmpDir 'volumes.json'
-    Write-Utf8 $volumeReceipt ($volumes | ConvertTo-Json -Depth 8)
+    if ($limited) {
+      $pub.gitee['checksumsOnly'] = $true
+      $volumes = [ordered]@{}
+      Write-Utf8 $volumeReceipt '{"checksumsOnly":true}'
+    } else {
+      Write-Utf8 $volumeReceipt ($volumes | ConvertTo-Json -Depth 8)
+    }
     $actual = (& node tools\verify-gitee-downloads.cjs $manifestPath $volumeReceipt | Out-String).Trim()
     Check-Last 'Gitee public download verification'
     foreach ($kind in $volumes.Keys) { $pub.gitee[$kind+'Parts'] = $volumes[$kind] }

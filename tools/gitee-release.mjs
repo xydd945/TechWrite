@@ -53,7 +53,7 @@ function getToken(tokenFile) {
   return token;
 }
 
-async function api(method, url, token, { json, form, rawBody, headers } = {}) {
+async function api(method, url, token, { json, form, rawBody, headers, quotaReceipt } = {}) {
   const h = Object.assign({ 'User-Agent': 'DigWriter-Release/2026' }, headers || {});
   let body;
   if (json !== undefined) {
@@ -74,6 +74,12 @@ async function api(method, url, token, { json, form, rawBody, headers } = {}) {
   }
   const text = await res.text();
   if (!res.ok) {
+    // A quota response is actionable only after the checksum was accepted.
+    // Authentication, transport and other validation failures remain fatal.
+    if (quotaReceipt && res.status === 400) {
+      const reason = parseJson(text, 'upload').message;
+      if (typeof reason === 'string' && reason.includes('超出仓库附件配额')) return { quota: true };
+    }
     fail(`${method} ${redact(url)} http=${res.status} body=${text.slice(0, 800)}`);
   }
   return { status: res.status, text };
@@ -106,7 +112,7 @@ async function create(repo, tag, notes, name, token) {
   console.log(JSON.stringify({ op: 'create', http: status, id: j.id, tag_name: j.tag_name, name: j.name, created_at: j.created_at, html_url: j.html_url }));
 }
 
-async function upload(repo, releaseId, files, token) {
+async function upload(repo, releaseId, files, token, allowLimited) {
   const uploaded = [];
   for (const file of files) {
     const abs = path.resolve(file);
@@ -114,7 +120,13 @@ async function upload(repo, releaseId, files, token) {
     const form = new FormData();
     form.append('access_token', token);
     form.append('file', new Blob([buf]), path.basename(abs));
-    const { status, text } = await api('POST', `${API}/${repo}/releases/${releaseId}/attach_files`, token, { form });
+    const quotaReceipt = allowLimited && uploaded.length === 1 &&
+      /^SHA256SUMS-v\d+\.\d+\.\d+\.txt$/.test(path.basename(files[0]));
+    const { status, text, quota } = await api('POST', `${API}/${repo}/releases/${releaseId}/attach_files`, token, { form, quotaReceipt });
+    if (quota) {
+      console.log(JSON.stringify({ op: 'upload', uploaded, limitedByQuota: true }));
+      return;
+    }
     const j = parseJson(text, 'upload ' + path.basename(abs));
     const att = Array.isArray(j) ? j[0] : j;
     uploaded.push({ status, id: att.id, name: att.name, size: att.size, browser_download_url: att.browser_download_url });
@@ -168,8 +180,10 @@ switch (cmd) {
   }
   case 'upload': {
     const [repo, releaseId, ...files] = rest;
+    const allowLimited = files[0] === '--allow-checksum-mirror';
+    if (allowLimited) files.shift();
     if (!repo || !releaseId || !files.length) fail('upload needs <owner/repo> <releaseId> <file...>');
-    await upload(repo, releaseId, files, token);
+    await upload(repo, releaseId, files, token, allowLimited);
     break;
   }
   case 'list': {

@@ -28,6 +28,11 @@ async function verify(manifest,parts,get=fetch){
     records[fileName]=value;
   }
   const out={records};
+  if(parts?.checksumsOnly===true){
+    if(Object.keys(parts).length!==1)throw Error('Conflicting mirror declaration');
+    await one(assets.checksums.fileName,assets.checksums.sizeBytes,assets.checksums.sha256,null);
+    return out;
+  }
   for(const [kind,field] of [['installer','merged'],['portable','portableMerged']]){
     const rows=Array.isArray(parts)?(kind==='installer'?parts:null):parts[kind];
     const file=assets[kind];
