@@ -164,13 +164,17 @@ DigWriter 只使用其中的配色数值，不包含 VS Code 的程序代码。
 - [getrandom 0.4.3](https://docs.rs/crate/getrandom/0.4.3) 用于生成临时授权数据。本项目采用其 [MIT 许可](licenses/getrandom-MIT.txt)。
 - [subtle 2.6.1](https://docs.rs/crate/subtle/2.6.1) 用于校验会话标记，随附 [BSD-3-Clause 许可](licenses/subtle-BSD-3-Clause.txt)。
 
-## Live2D 可选外观（开发预览）
+## Live2D 离线外观与 Lumi
 
-Lumi 本地预览的分层贴图与定位数据来自用户提供的 `Lumi_New_standalone.html`（PixTV，`evolink-live2d/v1`）。预览版使用本地绘制代码。使用此预览不授予对外分发该角色的许可。
+DigWriter 3.8.0 起的 Windows 安装版随附 [DigWriter-Avatars.dwpack](https://github.com/xydd945/TechWrite/releases/download/v3.7.0/DigWriter-Avatars.dwpack)。本次分发范围为 Tororo、Chitose、Izumi、Shizuku、Cleveland 五个角色、Lumi (New)、缩略图与配套运行库。此包的 SHA-256 为 `88dc7bb0130bd9b79b3733dbc440f210789556d1a0adcd125e4ddac0254754e2`。便携程序可单独加载同一资源包。
 
-本机提供的 Live2D 合集通过可选的 `DigWriter-Avatars.dwpack` 加载。专用预览包保留用户提供的 `js/live2d.js`、`live2d_3/js/live2dcubismcore.min.js`、`live2d_3/js/live2dcubismframework.js` 以及模型数据。资源归原作者或对应权利人所有。随附集合说明限制商业使用，请勿将个人资源包随软件公开分发。该文件不加入代码仓库或普通安装包。
+- Tororo、Chitose、Izumi、Shizuku 使用 [Live2D 官方样本数据](https://www.live2d.com/en/learn/sample/model-terms/)。This content uses sample data owned and copyrighted by Live2D Inc. 本内容按 Live2D Inc. 规定的条款使用其样本，由作者自主制作。
+- Cleveland 来自《碧蓝航线》。Live2D 模型及配套的 `live2d.js`、`live2dcubismcore.min.js` 和 `live2dcubismframework.js` 整理自 [imuncle/live2d](https://github.com/imuncle/live2d)。参阅 [Live2D SDK 授权说明](https://www.live2d.com/en/sdk/license/)。
+- Lumi (New) 的分层贴图与定位数据来自 PixTV 的 `Lumi_New_standalone.html`（`evolink-live2d/v1`），使用 DigWriter 本地绘制代码。
 
-仅在用户首次通过单独导入器应用外部 Cubism 2 模型时，程序从 unpkg.com 读取 [live2d-widget 3.1.4](https://www.npmjs.com/package/live2d-widget/v/3.1.4) 的两个运行文件，按固定摘要校验后在隔离页面加载。参见 [L2Dwidget 上游项目](https://github.com/xiazeyu/live2d-widget.js) 和 [Live2D SDK 授权说明](https://www.live2d.com/en/sdk/license/)。应用安装包不内置该运行库或外部 Cubism 2 模型，模型使用和分发授权需按来源单独确认。
+角色、模型数据和第三方运行库的权利归相应权利人。DigWriter 的代码许可不改变这些素材和运行库的授权范围。另行使用、修改或分发时，请核对各自适用的授权。其他个人模型不会随安装包分发。
+
+用户自行导入其他 Cubism 2 模型时，导入器首次启用可能从 unpkg.com 获取 [live2d-widget 3.1.4](https://www.npmjs.com/package/live2d-widget/v/3.1.4) 的两个运行文件，按固定摘要校验后在隔离环境加载。参见 [L2Dwidget 上游项目](https://github.com/xiazeyu/live2d-widget.js)。使用已预载的角色不需此下载。
 
 ## 桌面 WebView
 

@@ -37,7 +37,7 @@ flowchart TD
 
 - 本轮以 Windows x64 的 MSVC Rust 工具链和 WebView2 验证。开发机需要 C++ 构建工具、Windows SDK、Rust 和 Cargo。实测 Rust / Cargo 1.100.1、Node.js 24.22.3。这些是复现环境版本。
 - `ui/` 是桌面资源目录。新克隆需要按[设计器与库资源](../engineering/EDA资源.md)准备 ZiroEDA 的构建产物。先确认 `ui/vendor/`、`src-tauri/resources/` 和 `remote-proto/`、`remote-server/` 和 `vendor/portable-pty/` 完整。首次构建需要获取锁定的依赖，在离线机器上应预先准备缓存。桌面与远端终端使用同一份受版本管理的 PTY 源码，补丁来源和更新步骤位于 `vendor/portable-pty/README.md`。
-- 打包安装版另需 Inno Setup 7。Python 和 Pillow 用于[重建品牌图标](../engineering/品牌资产.md)。要测可选的本机 Slang，把 `DIGWRITE_SLANG` 指向可信的程序路径。
+- 打包安装版另需 Inno Setup 7。首次构建时，`tools/installer-avatars.cjs` 校验并暂存[精选离线包](https://github.com/xydd945/TechWrite/releases/download/v3.7.0/DigWriter-Avatars.dwpack)。离线构建可将环境变量 `DW_INSTALLER_AVATAR_PACK` 指向已下载的文件。发布流程只接受固定 SHA-256 对应的资源，安装和使用时无需下载。Python 和 Pillow 用于[重建品牌图标](../engineering/品牌资产.md)。要测可选的本机 Slang，把 `DIGWRITE_SLANG` 指向可信的程序路径。
 
 ```powershell
 Get-PSDrive -PSProvider FileSystem

@@ -36,7 +36,7 @@ powershell -ExecutionPolicy Bypass -File tools\release.ps1
 | `-SkipPublish` | 只做测试/构建/打包/文档/站点数据并生成待发布资料，不提交、不推送、不发 Release |
 | `-Resume` | 续跑：版本须与当前 `Cargo.toml` 一致，复用已构建产物与 `tools\release-notes.json`（修复中途失败后用） |
 | `-SkipTests` / `-SkipBuild` / `-SkipInno` | 按需复用结果。`-SkipInno` 和 `-Resume` 均校验安装包的内部名称与文件版本。 |
-| `-NoPruneOld` | 不清理旧版本 Release / 标签（默认清理，两平台只保留当前版本） |
+| `-NoPruneOld` | 保留旧版本 Release 和标签（默认）。Windows 安装版依赖 v3.7.0 发布页的固定摘要模型包 |
 | `-TokenFile <path>` | 指定 Gitee 令牌文件（默认环境变量或 `..\ai-info\仓库信息.txt`） |
 
 发布前确认：`gh auth status` 已登录 xydd945；`git status` 干净（本轮要发布的代码先提交/纳入）；Inno Setup 7 ISCC 可用；Node 24、Python 3.12+Pillow 可用；工作区目录完整性 Medium（否则 cargo 链接 D8050，见 `diagnose-windows-integrity-level` 技能）。
@@ -54,7 +54,7 @@ powershell -ExecutionPolicy Bypass -File tools\release.ps1
 - **6 首次提交**　在 main 分支显式暂存代码、测试、配置、文档和站点。提交版本发布记录并建立对应的轻量标签，跳过 `dist/`。
 - **7 双平台发布**　推送两端 main 与标签。GitHub 保持完整安装版、便携包、校验清单三项。安装程序超过 100 MiB 时，Gitee 镜像改用 `tools/split-installer.cjs` 生成的有序分卷。便携包和原始校验清单保持不变。用 `tools/verify-gitee-downloads.cjs` 流式核验每个公开下载和完整安装程序，发布说明列出合并步骤与各卷摘要。分卷场景的本地输入位于 `dist/gitee-v<版本>/`。
 - **8 回填**　`release-docs.mjs publish` 核对附件清单及摘要，填写发布记录，开启下载页直链。分卷下载支持在本地浏览器校验并合并。运行站点检查，二次提交发布说明和站点，再同步两端说明正文。
-- **9 收敛旧版**：删除两平台旧 Release 与旧 tag（GitHub `gh release delete <tag> --yes --cleanup-tag`；本地 tag `git tag -d`；远端 tag `git push <remote> :refs/tags/<tag>`；Gitee `gitee-release.mjs prune <owner/repo> <keepTag>`），只保留当前版本；最后清理本轮专属的 `.tmp-build/release-<随机编号>/` 中的临时元数据，保留其他回归记录和已有文件。
+- **9 保留发布历史**　默认保留已有标签与发布页，尤其是 v3.7.0 的 `DigWriter-Avatars.dwpack`。安装器构建时由 `tools/installer-avatars.cjs` 取得并核对该文件。离线构建通过 `DW_INSTALLER_AVATAR_PACK` 指定已核对的本地文件。旧的显式清理模式会删除两平台旧 Release 与旧 tag（GitHub `gh release delete <tag> --yes --cleanup-tag`；本地 tag `git tag -d`；远端 tag `git push <remote> :refs/tags/<tag>`；Gitee `gitee-release.mjs prune <owner/repo> <keepTag>`），只保留当前版本；最后清理本轮专属的 `.tmp-build/release-<随机编号>/` 中的临时元数据，保留其他回归记录和已有文件。
 - **兜底**：任一步失败即停止并打印 `[FAIL]/[ERROR]`；`finally` 清理临时目录。修完问题后用 `-Resume` 续跑（版本保持当前 Cargo.toml 版本）；如失败发生在 tag 已推之后，确认远端状态后再决定是否手工 `prune`。
 
 ## 3 `release-docs.mjs` 与站点数据约定

@@ -12,8 +12,8 @@ Windows 10 / 11 x64 需要 Microsoft Edge WebView2 运行时。离线部署可�
 
 |场景|选择与操作|
 |---|---|
-|长期使用、从已有安装升级或需要随附 X Server|下载以 `_x64-setup.exe` 结尾的安装版。关闭正在保存的编辑器后再运行|
-|免安装使用，开发机已有自己的环境|解压以 `_x64-portable.zip` 结尾的完整目录，保留 `resources` 并运行 `dig-writer.exe`。轻量便携包不带 X Server|
+|长期使用、从已有安装升级或需要随附 X Server 和离线精灵|下载以 `_x64-setup.exe` 结尾的安装版。关闭正在保存的编辑器后再运行。安装后可直接右键精灵切换五个 Live2D 角色|
+|免安装使用，开发机已有自己的环境|解压以 `_x64-portable.zip` 结尾的完整目录，保留 `resources` 并运行 `dig-writer.exe`。轻量便携包不带 X Server，精灵可[单独安装模型包](assistant.md#本机预载模型包)|
 |免安装运行远端 Vivado 等 GUI 工具|有 `_x64-portable-x11.zip` 时解压整个目录，保留 `resources/xserver` 和 `resources/xorg`。见 [X11 图形终端](terminals.md#使用图形转发)|
 |要使用本分支的面板、标签和工程工具更新|使用本次构建或按[开发指南](development.md)从相同提交编译|
 

@@ -1,6 +1,8 @@
 # 本机精灵资源包
 
-可选的 `DigWriter-Avatars.dwpack` 存放在专用预览版的可执行文件旁。普通发行版、代码仓库和离线手册不携带用户的模型资源。使用前确认来源和授权。以下步骤只处理本地提供的文件，不下载角色或执行来源目录中的网页。
+Windows 安装版从 3.8.0 起只收录已批准的五角色精选包及 Lumi。构建器 `tools/installer-avatars.cjs` 校验[固定版本附件](https://github.com/xydd945/TechWrite/releases/download/v3.7.0/DigWriter-Avatars.dwpack)的 SHA-256 `88dc7bb0130bd9b79b3733dbc440f210789556d1a0adcd125e4ddac0254754e2`、资源索引、贴图和运行库，再由安装引擎写入 `resources/avatars/`。在离线构建环境中可通过 `DW_INSTALLER_AVATAR_PACK` 指定输入文件。保留 v3.7.0 发布页上的独立附件，便携版用户仍可下载。
+
+应用优先使用程序旁的 `DigWriter-Avatars.dwpack`。个人包和全量素材不会加入安装清单或代码仓库。下列工具仅处理自行提供的本地资源，用于开发与测试。
 
 ## 文件组织
 
