@@ -9,7 +9,7 @@ const files={
   'Receiver.sv':'module receiver;\n  wire ready;\nendmodule',
   'Script.py':'# setup\nprint("ok")\n'
 };
-module.exports=async({page,ev,wait,shot})=>{
+module.exports=async({page,ev,wait,shot,native=false})=>{
   page.setDefaultTimeout(10500);
   const viewMenu=page.locator('.mb-btn:visible').filter({hasText:/^视图$/}).first();
   const opts=page.locator('[data-item="view-wysiwyg"]:visible,[data-item="view-source"]:visible,[data-item="view-split"]:visible');
@@ -63,6 +63,10 @@ module.exports=async({page,ev,wait,shot})=>{
       }
     }
     for(const name of ['Example.mdown','Review.MARKDOWN']){await open(name);await check(true);}
+    if(native){
+      await open('Board.pdf');assert.equal(await check(false),'pdf');
+      await open('Timing.html');assert.equal(await check(false),'html');
+    }
     for(const name of ['README','archive.txt','remote.md']){
       // In-memory remote payload, no network connection.
       await page.evaluate(n=>SF.appActions.openRemoteDoc({sessionId:'offline-fixture',remotePath:'/example/'+n,content:'# literal',label:'Fixture'}),name);

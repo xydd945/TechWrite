@@ -97,10 +97,14 @@ module.exports=async function({page,ev,shot,wait,native=false}){
     assert(!await ev('testHit() ;function testHit(){const b=document.querySelector("#assistant-ball"),r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+2,r.y+3))}'));
     assert(!await ev('document.querySelector(".dw-live-frame").contentDocument'));
     await page.mouse.move(55,50);await wait(350);
-    assert.equal(await ball.evaluate(b=>getComputedStyle(b).opacity),'0.8');
+    const solid=async()=>{
+      assert.equal(await ball.evaluate(b=>getComputedStyle(b).opacity),'1');
+      assert(await frame.evaluate(()=>['live2d-widget','live2dcanvas'].every(id=>getComputedStyle(document.getElementById(id)).opacity==='1')));
+    };
+    await solid();
     await shot('studio-live-mask');
     await page.mouse.move(box.x+60,box.y+150);await wait(350);
-    assert.equal(await ball.evaluate(b=>getComputedStyle(b).opacity),'0.2');
+    await solid();
     await page.mouse.down();await page.mouse.move(box.x-100,box.y+100,{steps:5});await page.mouse.up();await wait(300);
     assert(!await ev('SF.orb.visible()'));
     assert((await ball.boundingBox()).x<box.x-120);

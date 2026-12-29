@@ -21,6 +21,16 @@ async function make(label){
   assert.equal(cfg.identifier,'com.digwriter.'+identity.toLowerCase());assert.equal(cfg.version,version);
   const code=load('src-tauri/src/main.rs').toString();
   assert(code.includes('DigWriter.'+identity)&&code.includes('DigWriter-'+identity)&&!code.includes('    migrate_legacy_app_dirs();'));
+  if(preview.prefix==='wavepreview'){
+    // Reproduce just the three identity changes made by dual-build. Reject
+    // a stale binary even when the only change is in early WebView startup.
+    const expected=read('src-tauri/src/main.rs').toString()
+      .replace('DigWriter.SingleInstance','DigWriter.'+identity)
+      .replace('    migrate_legacy_app_dirs();','    // Preview uses a private profile. Do not migrate production data.')
+      .replace('home.join("Documents").join("DigWriter");','home.join("Documents").join("DigWriter-'+identity+'");');
+    const textHash=value=>digest(Buffer.from(value.replaceAll('\r\n','\n')));
+    assert.equal(textHash(code),textHash(expected),'Rebuild for src-tauri/src/main.rs');
+  }
   const extra=preview.prefix!=='fsdbpreview'?['ui/js/chat-diagram.js','ui/js/chat-markdown.js','ui/css/chat-markdown.css','ui/js/code-block-input.js',
     'ui/js/ai-chat.js','ui/js/ai-context.js','ui/js/agent.js','ui/js/app.js','ui/js/automd.js','ui/js/markdown.js','ui/css/workbench.css']:[];
   if(preview.prefix==='wavepreview')extra.push('ui/js/hdl.js','ui/js/hdl-wave.js','ui/js/scope.js',
@@ -33,6 +43,7 @@ async function make(label){
     'ui/js/pdfview.js','ui/js/hdl-workflow.js','ui/js/remote-workspace.js','ui/js/remote.js','ui/js/workspace.js',
     'ui/css/layout-studio.css','ui/css/tasks.css','ui/css/wave-analytics.css','ui/vendor/editor/source.js',
     'ui/js/mermaid.js','ui/js/diagram-zoom.js','ui/css/diagram-zoom.css',
+    'ui/js/dock.js','ui/js/assistant-gallery.js','ui/js/setup-preferences.js','src-tauri/src/setup_preferences.rs',
     'src-tauri/src/wave_service.rs','src-tauri/src/wave_service/spectrum.rs',
     'wave-core/src/spectrum.rs','wave-core/src/spectrum/plot.rs');
   for(const file of [...extra,'ui/js/assistant-menu.js','ui/js/assistant-pack.js','ui/js/layout-studio.js','ui/index.html','ui/js/assistant-live2d.js','ui/js/assistant-orb.js','ui/js/assistant-bounds.js',

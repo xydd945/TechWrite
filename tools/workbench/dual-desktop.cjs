@@ -63,6 +63,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const scripted=['load-profile','tui-check','wave-dense','wave-tools','window-check','wave-large','avatar-surface','mermaid-zoom','motion-policy','markdown-only'].includes(process.env.DW_DUAL_CHECK);
  if(scripted){
    if(process.env.DW_DUAL_CHECK==='markdown-only'){
+     fs.writeFileSync(path.join(root,'Timing.html'),'<html><h1>Atlas · timing report</h1></html>',{flag:'wx'});
      for(const [file,text] of Object.entries(require('./markdown-only.cjs').files))fs.writeFileSync(path.join(root,file),text,{flag:'wx'});
    }
    if(process.env.DW_DUAL_CHECK==='mermaid-zoom')fs.writeFileSync(path.join(root,'Mermaid.md'),require('./mermaid-zoom.cjs').fixture,{flag:'wx'});
