@@ -29,8 +29,16 @@
     const cw=onSide?Math.min(width,Math.max(limitsBox.minW,Math.max(leftSpace,rightSpace))):width;
     const ch=onSide?height:Math.min(height,Math.max(limitsBox.minH,Math.max(aboveSpace,belowSpace)));
     const dx=preference?.dx||0,dy=preference?.dy||0;
-    const x=side==='left'?orb.left-cw-gap:side==='right'?orb.left+orb.width+gap:orb.left+(orb.width-cw)/2;
-    const y=side==='above'?orb.top-ch-gap:side==='below'?orb.top+orb.height+gap:orb.top+(orb.height-ch)/2;
+    // Map the avatar's travel to the free travel of the larger dialog.
+    // Centering and clamping leaves a dead zone near either screen edge.
+    const along=(position,extent,screen,start,end,size)=>{
+      const fraction=clamp(position/Math.max(1,screen-extent),0,1);
+      return start+fraction*Math.max(0,end-start-size);
+    };
+    const x=side==='left'?orb.left-cw-gap:side==='right'?orb.left+orb.width+gap:
+      along(orb.left,orb.width,w,limitsBox.margin,limitsBox.right,cw);
+    const y=side==='above'?orb.top-ch-gap:side==='below'?orb.top+orb.height+gap:
+      along(orb.top,orb.height,h,limitsBox.top,limitsBox.bottom,ch);
     const placed=fit(w,h,{left:x+(preference?.side===side?dx:0),top:y+dy,width:cw,height:ch});
     // Manual header drags may change the gap, but auto placement should
     // not cover the avatar on a monitor where both fit.
