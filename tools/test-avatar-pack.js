@@ -27,6 +27,7 @@ vm.runInNewContext(reader,{window:{SF},TextDecoder,crypto:crypto.webcrypto});
   await Promise.all([lib.catalog(),lib.catalog()]);
   assert.equal(calls.length,1);assert.equal(lib.lookUp(id).name,'Fixture');
   assert.equal(lib.quick().length,0);
+  assert.deepEqual(Array.from(lib.switchList(),r=>r.id),[id],'first use lists the installed models');
   lib.remember(id);lib.favorite(id);lib.remember(id);
   assert.equal(lib.quick().length,1);assert.equal(lib.saved().selected,id);
   assert.equal(calls.length,1,'Opening menus read model data');

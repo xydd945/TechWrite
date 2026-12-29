@@ -109,8 +109,18 @@
       const item=(id,label,glyph,action,extra={})=>({id:'assistant.'+id,label,glyph,action:handle(action),...extra});
       const importModel=item('live2d','导入 Live2D 模型…','down',()=>settings('live2d'));
       const gallery=item('catalog','预载模型库…','figures',openPack,{count:installed?.rows.length});
+      const packed=pack.switchList();
+      const available=records.length+(installed?.rows.length||0);
+      const missing=item('packHelp','加载预载模型包…','files',()=>{
+        const help=modal('加载预载 Live2D 模型',{text:'离线模型包需要与当前运行的 dig-writer.exe 放在同一目录。'});
+        help.body.append(note('把本机的 DigWriter-Avatars.dwpack 放到程序旁，再次打开精灵的右键菜单即可。资源包与个人导入的模型分开保存。'));
+        help.show();
+      });
       const choices=[
-        ...(installed?[{title:'预载模型',items:[gallery,...pack.quick().map(r=>item('pack.'+r.id,r.name,'agent',()=>useModel(r.id),{checked:r.id===active,title:r.config}))]}]:[]),
+        {title:'预载 Live2D',items:installed?[
+          ...packed.map(r=>item('pack.'+r.id,r.name,'agent',()=>useModel(r.id),{checked:r.id===active,title:r.config})),
+          ...(installed.rows.length>packed.length?[gallery]:[])
+        ]:[missing]},
         {title:'本地 Live2D',items:records.map(r=>item('model.'+r.id,r.name,'agent',()=>useModel(r.id),{checked:r.id===active,title:r.file}))},
         ...(installed?.lumi!=null?[{title:'本机模型',items:[item('style.lumi','Lumi (New)','agent',()=>setStyle('lumi'),{checked:ball.dataset.style==='lumi'})]}]:[]),
         {title:'内置外观',items:builtin.map(([id,name])=>item('style.'+id,name,'agent',()=>setStyle(id),{checked:ball.dataset.style===id}))}
@@ -122,7 +132,7 @@
           item('new','新会话','plus',()=>{SF.agent.open();SF.agent.newSession()})
         ]},
         {items:[
-          {id:'assistant.switch',label:'切换模型',glyph:'figures',childrenGroups:choices,count:records.length},
+          {id:'assistant.switch',label:'切换模型',glyph:'figures',childrenGroups:choices,count:available},
           ...(installed?[gallery]:[]),
           importModel,item('library','管理模型…','files',()=>manage()),
           ...(!installed?[item('catalog','模型目录…','outline',()=>manage(true))]:[])

@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {attach,fit,resize,limits}=require('../ui/js/assistant-bounds.js');
+const {attach,fit,resize,limits,follow}=require('../ui/js/assistant-bounds.js');
 for(const [w,h] of [[172,144],[320,240],[620,490],[782,620],[1370,910],[3440,1480]]){
   const {top,bottom,margin,right,minW,minH}=limits(w,h);
   const inside=b=>{
@@ -36,4 +36,14 @@ for(const size of [{width:46,height:46},{width:180,height:240}]){
   const placed=tops.map(top=>attach(...screen,{left:1280,top,...size},dialog));
   for(let i=1;i<placed.length;i++)assert(placed[i].top>placed[i-1].top,'no dead zone while moving up or down');
 }
-console.log('PASS avatar placement, window bounds and all eight resize grips');
+for(const [width,height] of [[46,46],[180,240]]){
+  const gap={x:6,y:6,bottom:30};
+  const panel={left:550,top:120,width:496,height:610};
+  const at=(x,y)=>follow(1500,946,{...panel,left:x,top:y},{left:x+505,top:y+350,width,height},gap);
+  assert.deepEqual(at(470,90),{left:975,top:440});
+  const edge=at(980,270);
+  assert(edge.left+width<=980&&edge.top+height<=916);
+  const tiny=follow(240,250,{left:8,top:10,width:224,height:225},{left:500,top:480,width:86,height:118},gap);
+  assert(tiny.left+86<=234&&tiny.top+118<=220);
+}
+console.log('PASS bidirectional avatar placement, window bounds and all eight resize grips');

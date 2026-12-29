@@ -48,6 +48,27 @@
     }
     return {...placed,side};
   }
+  // Keep a dragged pair together. The title bar stays under the pointer.
+  // If clamping would hide the avatar behind the chat, move it to the
+  // closest free side. On very small windows keep the avatar on screen.
+  function follow(w,h,dialog,orb,margin){
+    const gap=9,x0=margin.x,y0=margin.y;
+    const x1=Math.max(x0,w-orb.width-margin.x),y1=Math.max(y0,h-orb.height-margin.bottom);
+    const left=clamp(orb.left,x0,x1),top=clamp(orb.top,y0,y1);
+    const west=dialog.left-orb.width-gap,east=dialog.left+dialog.width+gap;
+    const north=dialog.top-orb.height-gap,south=dialog.top+dialog.height+gap;
+    if(left<=west||left>=east||top<=north||top>=south)return {left,top};
+    const slots=[];
+    if(west>=x0)slots.push({left:west,top});
+    if(east<=x1)slots.push({left:east,top});
+    // Prefer to stay beside a full conversation when crossing an edge.
+    if(slots.length&&(orb.left<=west+.5||orb.left>=east-.5))
+      return slots.length===1||orb.left<=west+.5?slots[0]:slots[1];
+    if(north>=y0)slots.push({left,top:north});
+    if(south<=y1)slots.push({left,top:south});
+    const distance=p=>Math.hypot(p.left-left,p.top-top);
+    return slots.sort((a,b)=>distance(a)-distance(b))[0]||{left,top};
+  }
   function resize(w,h,rect,edge,dx,dy){
     const b=limits(w,h);
     let {left,top}=rect,right=left+rect.width,bottom=top+rect.height;
@@ -57,7 +78,7 @@
     if(edge.includes('s'))bottom=clamp(bottom+dy,top+b.minH,b.bottom);
     return {left,top,width:right-left,height:bottom-top};
   }
-  const api={limits,fit,attach,resize};
+  const api={limits,fit,attach,follow,resize};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.SF.assistantBounds=api;
 })(globalThis);

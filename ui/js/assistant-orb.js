@@ -65,7 +65,7 @@
    const top=gap.y+(prefs.y??1)*Math.max(0,h-bh-gap.y-gap.bottom);
    // An edge-snapped assistant should not intercept the marker lane. Leave
    // saved coordinates and manually positioned or locked avatars untouched.
-   if(!ball.hidden&&!prefs.positionLocked&&(prefs.x??1)===1){
+   if(!ball.hidden&&!prefs.positionLocked&&!activeDrag&&!(shown&&prefs.offset)&&(prefs.x??1)===1){
      left=SF.mapRail?.clearance(owner(),left,top,bw,bh)??left;
    }
    Object.assign(ball.style,{left:left+'px',top:top+'px',width:bw+'px',height:bh+'px'});
@@ -118,7 +118,11 @@
      const a=moving.getBoundingClientRect(),startX=e.clientX,startY=e.clientY;
      const b=ball.getBoundingClientRect(),w=doc.documentElement.clientWidth,h=doc.documentElement.clientHeight;
      const gap=margins(ball.classList.contains('avatar-packed')?'lumi':ball.dataset.style);
-     let frame=0,last=null,box;
+     let frame=0,last=null,box,orb=b;
+     function position(left,top){
+       prefs.x=clamp((left-gap.x)/Math.max(1,w-b.width-2*gap.x),0,1);
+       prefs.y=clamp((top-gap.y)/Math.max(1,h-b.height-gap.y-gap.bottom),0,1);
+     }
      activeDrag=kind;
      node.setPointerCapture(e.pointerId);
      function update(){
@@ -126,8 +130,7 @@
        if(!last)return;
        const dx=last.clientX-startX,dy=last.clientY-startY;
        if(kind==='ball'){
-         prefs.x=clamp((a.left+dx-gap.x)/Math.max(1,w-a.width-2*gap.x),0,1);
-         prefs.y=clamp((a.top+dy-gap.y)/Math.max(1,h-a.height-gap.y-gap.bottom),0,1);
+         position(a.left+dx,a.top+dy);
          if(quick&&!pinned){quick=false;anchor=null;panel.classList.remove('quick')}
          place();
        }else{
@@ -137,6 +140,13 @@
          }else{
            box=bounds.fit(w,h,{left:a.left+dx,top:a.top+dy,width:a.width,height:a.height});
            if(quick)anchor={x:box.left,y:box.top};
+         }
+         if(!pinned&&!prefs.positionLocked&&!ball.hidden){
+           const left=kind==='panel'?b.left+box.left-a.left:b.left;
+           const top=kind==='panel'?b.top+box.top-a.top:b.top;
+           orb=bounds.follow(w,h,box,{left,top,width:b.width,height:b.height},gap);
+           position(orb.left,orb.top);
+           ball.style.left=orb.left+'px';ball.style.top=orb.top+'px';
          }
          drawPanel(box);
        }
@@ -154,7 +164,7 @@
            if(kind==='resize'){prefs.width=Math.round(box.width);prefs.height=Math.round(box.height)}
            if(pinned)fixed=box;
            else if(!quick){
-             prefs.offset={x:Math.round(box.left-b.left),y:Math.round(box.top-b.top)};
+             prefs.offset={x:box.left-orb.left,y:box.top-orb.top};
            }
          }
          remember();
@@ -196,7 +206,10 @@
  function settings(choice){
    const packed=SF.avatarPack.lookUp(live?.current());
    const selected=ball.dataset.style||'core';
-   const style=field('外观',choice==='live2d'?'live2d':selected,[['live2d',packed?'预载 · '+packed.name:'Live2D · 本地模型'],...SF.assistantMenu.skins.filter(([id])=>id!=='lumi'||lumi?.ready()||SF.avatarPack.hasLumi())]);
+   const models=SF.avatarPack.switchList();
+   const style=field('外观',choice==='live2d'?'live2d':packed?.id||selected,[
+     ...models.map(r=>[r.id,'预载 · '+r.name]),['live2d','Live2D · 本地模型'],
+     ...SF.assistantMenu.skins.filter(([id])=>id!=='lumi'||lumi?.ready()||SF.avatarPack.hasLumi())]);
    const diameter=field('尺寸基准（46 为原始大小）',prefs.diameter,null,{type:'number',min:30,max:92});
    const opacity=field('透明度（%）',prefs.opacity,null,{type:'number',min:25,max:100});
    const delay=field('闲置吸附（秒，0 关闭）',prefs.snap,null,{type:'number',min:0,max:1800});
@@ -221,26 +234,37 @@
    imports.append(current,label(archive),label(folder),privacy,erase);
    archive.onchange=()=>{if(archive.files.length)folder.value=''};
    folder.onchange=()=>{if(folder.files.length)archive.value=''};
-   style.onchange=()=>{imports.hidden=style.value!=='live2d';upload.parentElement.hidden=style.value==='live2d'};
+   style.onchange=()=>{
+     imports.hidden=style.value!=='live2d';
+     upload.parentElement.hidden=!imports.hidden||SF.avatarPack.isPack(style.value);
+   };
    const dialog=modal('助手外观和快捷键',{submit:async()=>{
-     if(style.value==='live2d'){
+     const preset=SF.avatarPack.isPack(style.value);
+     if(preset)await live.load(null,style.value);
+     else if(style.value==='live2d'){
        if(!live)throw Error('Live2D 组件未载入，请重新打开应用');
        const files=archive.files.length?archive.files:folder.files;
-       if(files.length||!live.ready()){
+       if(files.length||!live.ready()||packed){
          current.textContent='正在校验资源并等待模型首帧…';
-         try{await live.load(files)}
+         try{
+           if(!files.length){
+             const local=await SF.assistantModel.list();
+             if(!local.active)throw Error('请选择要导入的本地模型目录或 ZIP');
+             await live.load(null,local.active);
+           }else await live.load(files);
+         }
          catch(e){current.textContent='未更改已有模型。';throw e}
        }
      }
      const file=upload.files[0];
-     if(file&&style.value!=='live2d'){
+     if(file&&!preset&&style.value!=='live2d'){
        if(file.size>1024*1024||!['image/png','image/webp','image/gif'].includes(file.type))throw Error('请选择不超过 1 MiB 的 PNG、WebP 或 GIF');
        const reader=new FileReader();
        prefs.image=await new Promise((ok,no)=>{reader.onload=()=>ok(reader.result);reader.onerror=no;reader.readAsDataURL(file)});
        style.value='custom';
      }
      if(style.value==='custom'&&!prefs.image)throw Error('请先选择本地图片');
-     Object.assign(prefs,{diameter:clamp(+diameter.value,30,92),opacity:clamp(+opacity.value,25,100),snap:clamp(+delay.value,0,1800),style:style.value,motion:+motion.value,hotkey:key.value});
+     Object.assign(prefs,{diameter:clamp(+diameter.value,30,92),opacity:clamp(+opacity.value,25,100),snap:clamp(+delay.value,0,1800),style:preset?'live2d':style.value,motion:+motion.value,hotkey:key.value});
      updateIcon();setVisible(!hidden.checked);state(phase);wake();
    }});
    dialog.body.append(row(label(style),label(motion)),row(label(diameter),label(opacity)),label(delay),label(key),label(upload),imports,label(hidden),

@@ -45,7 +45,8 @@
   async function catalog(){
     if(!SF.api.available)return null;
     if(!request)request=read([]).then(bytes=>{
-      if(!bytes.length)return null;
+      // A user may add the optional sidecar while the app is open.
+      if(!bytes.length){request=null;return null}
       check(bytes.length<=8*1024*1024);
       library=validate(JSON.parse(new TextDecoder().decode(bytes)));
       return library;
@@ -104,11 +105,24 @@
     const p=saved();
     return Array.from(new Set([p.selected,...p.favorites||[],...p.recent||[]])).map(lookUp).filter(Boolean).slice(0,6);
   }
+  // The office pack fits in one menu. Keep its order stable even when a
+  // new favorite is selected. Larger collections have their own gallery.
+  function switchList(){
+    const rows=library?.rows||[];
+    if(rows.length<=6)return rows;
+    const list=quick(),seen=new Set(list.map(r=>r.folder));
+    for(const row of rows){
+      if(list.length>=6)break;
+      if(row.missing?.length||seen.has(row.folder))continue;
+      list.push(row);seen.add(row.folder);
+    }
+    return list;
+  }
   async function nativeLumi(){
     const toc=await catalog();
     if(toc?.lumi==null)return null;
     const bytes=(await fetchParts([toc.lumi])).get(toc.lumi);
     return JSON.parse(new TextDecoder().decode(bytes));
   }
-  SF.avatarPack={catalog,hasLumi:()=>library?.lumi!=null,nativeLumi,prepare,fetchParts,isPack,saved,remember,favorite,quick,lookUp,validate};
+  SF.avatarPack={catalog,hasLumi:()=>library?.lumi!=null,nativeLumi,prepare,fetchParts,isPack,saved,remember,favorite,quick,switchList,lookUp,validate};
 })(window.SF);
