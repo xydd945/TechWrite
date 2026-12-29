@@ -530,5 +530,40 @@
     "height": 946,
     "bytes": 160983,
     "sha256": "063cf3d69dee88c603c39158259ae563bb033fe48bd26bf80c436a51594a9d40"
+  },
+  {
+    "name": "map-hdl.png",
+    "width": 1440,
+    "height": 940,
+    "bytes": 255130,
+    "sha256": "18e7420f266752dae420d0b5c0e2fc167c7934e6eb070379ebc8aa7d5b34bcbd"
+  },
+  {
+    "name": "map-markdown.png",
+    "width": 1440,
+    "height": 940,
+    "bytes": 214994,
+    "sha256": "8fa04968a2b4b02cc3b0c1d31c723c30efcf5ecc097e4bbe64a48798307c2f0f"
+  },
+  {
+    "name": "map-pair.png",
+    "width": 1440,
+    "height": 940,
+    "bytes": 296995,
+    "sha256": "5bb6679113fd683ebf3ad3b416dbb19697e7c930814e3e1c6a6c192450b27891"
+  },
+  {
+    "name": "map-log.png",
+    "width": 1440,
+    "height": 940,
+    "bytes": 262020,
+    "sha256": "e3a1efbd1ac455062201750b85ec5baa9b604b248f5fd5e121f87b48ed2ee3e1"
+  },
+  {
+    "name": "map-pdf.png",
+    "width": 1440,
+    "height": 940,
+    "bytes": 148926,
+    "sha256": "3f683f8438978fd43f094a38e3843a101ccf696ff60212904bfc4563a1c9d7f9"
   }
 ]

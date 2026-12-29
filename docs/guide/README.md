@@ -2,9 +2,11 @@
 
 # DigWriter 使用手册
 
+[文件树和大纲 · 缩略图、标尺、分屏与日志定位](../engineering/document-map.md)
+
 [统一工作台 · 18 套预设、HDL 验证、SSH 与悬浮精灵](../engineering/unified-studio.md)
 
-[3.3.0 双工作台 · 布局切换、波形草稿与跨工程运行](dual-workbench.md)
+[旧版参考 · 3.3.0 双工作台 · 布局切换、波形草稿与跨工程运行](dual-workbench.md)
 
 [产品首页](../../README.md) · [安装及第一次使用](getting-started.md) · [快捷键](shortcuts.md) · [故障排查](troubleshooting.md) · [开发者指南](development.md)
 

@@ -1,0 +1,280 @@
+{
+  "date": "2026-12-29",
+  "version": "3.5.0",
+  "environment": {
+    "os": "Windows 10 19045",
+    "logicalCpus": 8,
+    "memoryGiB": 16,
+    "renderer": "Edge Headless 159",
+    "viewport": [
+      1500,
+      946
+    ],
+    "dpr": 1
+  },
+  "test": "node tools/workbench/dual-browser.cjs --overview-bench",
+  "method": "Four fresh processes per group. Rows are run values in milliseconds. p50 is their median rounded to 0.1 ms. Each scroll run has 50 next-frame samples. Each code run also has 16 edits. Split edit metrics are inapplicable. Zero long task means none reported.",
+  "baseline": "Before the document-map changes, same generated inputs, editor methods and viewport.",
+  "comparison": {
+    "before-code": {
+      "open": {
+        "rows": [
+          217.3,
+          230.4,
+          224.5,
+          239.8
+        ],
+        "p50": 227.5
+      },
+      "opening": {
+        "rows": [
+          70,
+          79,
+          76,
+          80
+        ],
+        "p50": 77.5
+      },
+      "scrollP50": {
+        "rows": [
+          27.8,
+          29.4,
+          28.7,
+          30
+        ],
+        "p50": 29.1
+      },
+      "scrollP95": {
+        "rows": [
+          57.7,
+          50.8,
+          55.3,
+          49.9
+        ],
+        "p50": 53.1
+      },
+      "scrollLongest": {
+        "rows": [
+          61.3,
+          99.1,
+          112.8,
+          69.4
+        ],
+        "p50": 84.3
+      },
+      "scrollLongTask": {
+        "rows": [
+          58,
+          81,
+          95,
+          55
+        ],
+        "p50": 69.5
+      },
+      "editP50": {
+        "rows": [
+          45.8,
+          44.2,
+          49.1,
+          54.3
+        ],
+        "p50": 47.5
+      },
+      "editP95": {
+        "rows": [
+          66.1,
+          74.5,
+          86,
+          84.6
+        ],
+        "p50": 79.6
+      }
+    },
+    "before-split": {
+      "open": {
+        "rows": [
+          1820,
+          1790.1,
+          1658.3,
+          1906.1
+        ],
+        "p50": 1805.1
+      },
+      "opening": {
+        "rows": [
+          1729,
+          1712,
+          1575,
+          1803
+        ],
+        "p50": 1720.5
+      },
+      "scrollP50": {
+        "rows": [
+          21.4,
+          21,
+          20.7,
+          21.7
+        ],
+        "p50": 21.2
+      },
+      "scrollP95": {
+        "rows": [
+          43.2,
+          54.4,
+          49.5,
+          57.3
+        ],
+        "p50": 52
+      },
+      "scrollLongest": {
+        "rows": [
+          52.6,
+          86.1,
+          52.2,
+          155
+        ],
+        "p50": 69.4
+      },
+      "scrollLongTask": {
+        "rows": [
+          53,
+          101,
+          51,
+          114
+        ],
+        "p50": 77
+      }
+    },
+    "after-code": {
+      "open": {
+        "rows": [
+          211.9,
+          248.3,
+          236.9,
+          207.2
+        ],
+        "p50": 224.4
+      },
+      "opening": {
+        "rows": [
+          66,
+          76,
+          89,
+          64
+        ],
+        "p50": 71
+      },
+      "scrollP50": {
+        "rows": [
+          29.6,
+          31.2,
+          29.9,
+          30.2
+        ],
+        "p50": 30.1
+      },
+      "scrollP95": {
+        "rows": [
+          52.9,
+          51.9,
+          57.8,
+          49.4
+        ],
+        "p50": 52.4
+      },
+      "scrollLongest": {
+        "rows": [
+          67.7,
+          56.5,
+          60.4,
+          58.3
+        ],
+        "p50": 59.4
+      },
+      "scrollLongTask": {
+        "rows": [
+          56,
+          51,
+          58,
+          0
+        ],
+        "p50": 53.5
+      },
+      "editP50": {
+        "rows": [
+          49.9,
+          54.3,
+          39.2,
+          50.3
+        ],
+        "p50": 50.1
+      },
+      "editP95": {
+        "rows": [
+          67.8,
+          86.6,
+          67.3,
+          68.1
+        ],
+        "p50": 67.9
+      }
+    },
+    "after-split": {
+      "open": {
+        "rows": [
+          1009.3,
+          1044.2,
+          985.6,
+          982.9
+        ],
+        "p50": 997.5
+      },
+      "opening": {
+        "rows": [
+          234,
+          190,
+          183,
+          187
+        ],
+        "p50": 188.5
+      },
+      "scrollP50": {
+        "rows": [
+          22.7,
+          24.8,
+          21.8,
+          23.5
+        ],
+        "p50": 23.1
+      },
+      "scrollP95": {
+        "rows": [
+          46.4,
+          56.4,
+          43.6,
+          46
+        ],
+        "p50": 46.2
+      },
+      "scrollLongest": {
+        "rows": [
+          53.1,
+          67.7,
+          48.1,
+          49.4
+        ],
+        "p50": 51.3
+      },
+      "scrollLongTask": {
+        "rows": [
+          52,
+          77,
+          0,
+          0
+        ],
+        "p50": 26
+      }
+    }
+  }
+}

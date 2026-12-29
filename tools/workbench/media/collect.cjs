@@ -51,7 +51,7 @@ const captureSet={
 
 // These RGB captures come from the browser and desktop tests, separate from
 // WebView2 capture runs. Never auto-discover other images in the directory.
-const deskScreens=['dual-layout.png','dual-narrow.png','wave-box-zoom.png','html-report.png','verification-matrix.png','studio-preview.png','studio-companion.png','studio-quick.png'];
+const deskScreens=['dual-layout.png','dual-narrow.png','wave-box-zoom.png','html-report.png','verification-matrix.png','studio-preview.png','studio-companion.png','studio-quick.png','map-hdl.png','map-markdown.png','map-pair.png','map-log.png','map-pdf.png'];
 function dimensions(bytes,name) {
   if(bytes.toString('hex',0,8)==='89504e470d0a1a0a') {
     assert.equal(bytes.toString('ascii',12,16),'IHDR');
