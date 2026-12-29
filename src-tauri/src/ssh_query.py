@@ -66,6 +66,15 @@ def name(path):
 
 def git_request():
     root=git('rev-parse','--show-toplevel',optional=True)
+    if action=='git_line_hunks':
+        if not root:return []
+        target=name(args['path'])
+        patch=git('diff','--no-color','--no-ext-diff','--no-textconv','--no-renames','--unified=0','HEAD','--',target,optional=True)
+        if not patch:
+            status=git('status','--porcelain=v1','--untracked-files=normal','--',target,optional=True)
+            if status.startswith(('??','A')):return [[1,0,4294967295]]
+        return [[int(start),int(old or 1),int(new or 1)] for old,start,new in
+            re.findall(r'^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@',patch,re.M)]
     if action=='git_repo_info':
         if not root:return dict(isRepo=False)
         upstream=git('rev-parse','--abbrev-ref','@{u}',optional=True)

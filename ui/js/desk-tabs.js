@@ -4,7 +4,7 @@
   'use strict';
   const d=SF.dock,app=SF.appActions,{btn,el}=SF.workbench;
   const categories=[
-    ['阅读','outline figures annot terms annex refs','outline'],
+    ['阅读','figures annot terms annex refs','outline'],
     ['运行','lab-make-output lab-simulation lab-debug lab-verification','run'],
     ['分析','lab-measure lab-transactions lab-spectrum lab-memory lab-fsm','scopeMeasure'],
     ['设备','lab-serial lab-network lab-pcie','remote'],

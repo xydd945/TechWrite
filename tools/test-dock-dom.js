@@ -604,7 +604,7 @@ async function main() {
     snap = dw.SF.dock.getLayoutSnapshot();
     assert.strictEqual(snap.floats.length, 0, '重置后仍有浮动组：' + snap.floats.length);
     assert.strictEqual(snap.groups.length,3);
-    assert.deepEqual(Array.from(snap.panels).sort(),['editor','files','kb','outline','refs']);
+    assert.deepEqual(Array.from(snap.panels).sort(),['editor','files','kb','refs']);
     assert(snap.panels.every(id=>!snap.hidden.includes(id)));
   });
 

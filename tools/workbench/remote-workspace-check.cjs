@@ -17,6 +17,9 @@ module.exports=async function({page,ev,wait,shot}){
        return sample[dir].map(n=>({name:n.replace(/\/$/,''),isDir:n.endsWith('/'),mtime:1000,size:55}));
      };
      api.sshReadFile=async(id,file)=>({content:file.endsWith('Makefile')?'TEST ?= smoke\nsim:\n\techo run\n':'// '+id+'\nmodule atlas_top; endmodule\n',mtime:1000,size:55,revision:'rev1'});
+     const read=api.sshReadFile;
+     window.mapReads=[];window.mapQueries=[];
+     api.sshReadFile=(id,file)=>{window.mapReads.push([id,file]);return read(id,file)};
      const invoke=api.invoke;
      api.invoke=async(cmd,args)=>{
        if(cmd==='ssh_workspace_edit'){
@@ -26,6 +29,7 @@ module.exports=async function({page,ev,wait,shot}){
        if(cmd==='ssh_workspace_query'){
          if(args.operation==='files')return ['rtl/Top.sv','rtl/top.sv','README.md'];
          if(args.operation==='search')return {files:[{name:'Top.sv',path:'rtl/Top.sv',matches:[{line:2,text:'module atlas_top;',mark:7,column:7,width:9}]}],total:1,filesScanned:3};
+         if(args.operation==='git_line_hunks'){window.mapQueries.push(args);return [[2,1,1]]}
          if(args.operation==='git_repo_info')return {isRepo:false};
        }
        return invoke(cmd,args);
@@ -38,6 +42,12 @@ module.exports=async function({page,ev,wait,shot}){
    await click('#file-tree .tree-row[data-path$="/Top.sv"]');
    await wait(220);
    assert.equal(await ev('SF.appActions.activeDocument()'),'remote://A/work/Atlas/rtl/Top.sv');
+   await page.waitForFunction(()=>SF.overview.visible().some(r=>r.name==='code'&&r.markers.some(m=>m.kind==='modified')));
+   const query=await ev('window.mapQueries.at(-1)');
+   assert.equal(query.sessionId,'A');assert.equal(query.directory,'/work/Atlas');assert.deepEqual(query.args,{path:'rtl/Top.sv'});
+   assert.equal(await ev('window.mapReads.filter(a=>a[1].endsWith("/Top.sv")).length'),1);
+   assert(await page.locator('#file-outline [data-symbol=module]').count());
+   console.log('PASS remote file opened once, only hunk ranges requested and remote module outlined');
    await click('#file-tree .tree-row[data-path$="/top.sv"]');
    assert.equal(await ev('SF.appActions.activeDocument()'),'remote://A/work/Atlas/rtl/top.sv');
    await shot('remote-unified');

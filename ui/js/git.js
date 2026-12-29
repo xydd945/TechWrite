@@ -700,6 +700,7 @@ window.SF.git = (function () {
       ]);
       if(id!==request)return;
       state.status=results[0]||[];
+      document.dispatchEvent(new CustomEvent('sf:git-refreshed'));
       state.log=results[1]||[];
       state.branches=results[2]||[];
       state.stashes=results[3]||[];

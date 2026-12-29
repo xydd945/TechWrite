@@ -16,7 +16,7 @@ async function main(){
     dock.openPanel('outline');
     const names=dock.abilityList();
     assert.equal(names.length,dock.panelList().length);
-    assert(!names.some(p=>p.id==='agent'||p.id==='remote'));
+    assert(!names.some(p=>p.id==='agent'||p.id==='remote'||p.id==='outline'));
     assert.equal(panelOptions.open('files'),true);
     const choice=$('#po-panel');
     for(const {id} of names){
@@ -32,7 +32,10 @@ async function main(){
     $('#panel-options [data-tone="rose"]').click();
     assert.equal(host('files').dataset.dwDensity,'compact');
     assert.equal(host('files').style.getPropertyValue('--panel-font-size'),'15px');
-    assert.equal(host('outline').dataset.dwTone,'theme');
+    assert.equal(host('outline'),null);
+    assert.equal($('#outline-panel').closest('[data-panel-id]'),host('files'));
+    assert.equal(host('files').dataset.dwTone,'rose');
+    assert.equal(host('editor').dataset.dwTone,'theme');
     assert.equal(panelOptions.step('files'),-3);
     assert.deepEqual(state(),{});
     field('files.refresh').click();field('files.new-doc').click();

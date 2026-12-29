@@ -87,7 +87,7 @@ class Issue extends GutterMarker {
   }
 }
 const diagnostics=StateEffect.define();
-const issues=StateField.define({
+export const issues=StateField.define({
   create:()=>RangeSet.empty,
   update(previous,tr) {
     for (const effect of tr.effects) if (effect.is(diagnostics)) return effect.value;
@@ -186,7 +186,7 @@ class Breakpoint extends GutterMarker {
   }
 }
 const updateBreakpoints=StateEffect.define();
-const points=StateField.define({
+export const points=StateField.define({
   create:()=>RangeSet.empty,
   update(prev,tr){
     for(const e of tr.effects)if(e.is(updateBreakpoints))return e.value;

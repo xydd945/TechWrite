@@ -1879,6 +1879,7 @@
       restoreViewAnchor(viewAnchor, mode);
       settleViewAnchor(viewAnchor, mode);
     }
+    SF.documentIndex?.refresh();
     if (!opts.restoreScroll && panelVisible('figures')) renderFiguresPanel();
     if (!opts.force && kbMap && isEditable()) scheduleNodeGraph(40,true);
   }
@@ -2093,7 +2094,7 @@
     // existing annotation order when there are stored ranges to reanchor.
     var elements=html?.__dwHeadings;
     var collapseOptions={collapsed:previewCollapsedKeys,keyPrefix:owner.path||''};
-    var prepared=!!(elements?.length>=480 && SF.previewCollapse?.prepare &&
+    var prepared=!!((elements?.length>=480 || elements?.length>=64 && md.length>=96000) && SF.previewCollapse?.prepare &&
       !items.length && !(SF.notes && SF.notes.hasInline(md)));
     if (prepared) {
       numberHeadings(html,headingNumbering,headingSkipH1,true,elements);
@@ -2122,6 +2123,11 @@
     decorateCitations(doc);
     renderedMd = md;
     previewMd = null;
+    // A freshly sanitized, unchanged reading surface can provide a static
+    // preview without another renderer pass. This flag belongs to its owner,
+    // never to a path or to a tab brought back from a different workspace.
+    owner.previewOrigin = !owner.edit && md.length>=96000 ?
+      {key:previewConfigKey(),native:!!html.nativeMarkdown} : null;
     var inlineNotes = SF.notes && SF.notes.hasInline(md);
     var failed = 0;
     if (inlineNotes) annotations.loadFromDom();
@@ -2160,12 +2166,31 @@
   function previewConfigKey() {
     return [current.path, headingNumbering, headingSkipH1, markdownCacheKey('')].join('\u0000');
   }
+  function copyReadingPreview(owner,md,key) {
+    if(!owner.previewOrigin||owner.previewOrigin.key!==key||owner.edit||dirty||mdDirty||
+       renderedMd!==md||!doc.firstElementChild||annotations?.getList().length||terms.length||
+       !SF.previewCollapse?.adopt||!SF.previewIndex?.index)return false;
+    // Dynamic nodes own listeners and object URLs. Only block text, headings
+    // and their non-interactive inline markup are safe to clone. Any live
+    // decoration or plugin output falls back to a new sanitized render.
+    if(doc.querySelector(':not(p,h1,h2,h3,h4,h5,h6,section.sf-collapse,div.sf-collapse-body,div.dw-page-block,button.sf-collapse-toggle,em,strong,del,ul,ol,li,br,blockquote,hr,code,pre)'))return false;
+    const range=doc.ownerDocument.createRange();
+    range.selectNodeContents(doc);
+    SF.regmap?.releaseViewport?.(preview);
+    preview.replaceChildren(range.cloneContents());
+    SF.previewCollapse.adopt(preview,{collapsed:previewCollapsedKeys,keyPrefix:owner.path||''});
+    SF.previewIndex.index(preview,md,{key,native:owner.previewOrigin.native});
+    previewMd=md;
+    scheduleEditorScrollbar();
+    return true;
+  }
   async function renderPreview() {
     var seq = ++previewRenderSeq;
     var owner = current;
     var md = owner.md;
     var stale = function () { return seq !== previewRenderSeq || current !== owner || md !== current.md; };
     var key = previewConfigKey();
+    if(copyReadingPreview(owner,md,key))return;
     if (SF.previewIndex && await SF.previewIndex.update(preview, md, {key:key,stale:stale,patch:patchPreviewBody})) {
       previewMd = md;
       scheduleEditorScrollbar();
@@ -2628,6 +2653,7 @@
     refreshTermHighlights();
     if (!isEditable()) hideStickyHead();
     if (!isEditable()) updateRegistersFor(null);
+    SF.documentIndex?.refresh();
     scheduleEditorScrollbar();
   }
   var showTabSeq = 0;
@@ -3346,6 +3372,7 @@
       if (!active || current.kind !== 'pdf' || current.path !== tab.path || !viewer) return;
       pdfViewer = viewer;
       pdfViewerPath = tab.path;
+      SF.fileOutline?.pdf(viewer,tab.path);
       if (SF.schematicOutline) SF.schematicOutline.setContext(tab.path,viewer);
     }
     layer.__release = release;
@@ -3402,12 +3429,14 @@
           if (!pdfOutline) return;
           if (!current || current.kind !== 'pdf' || current.path !== tab.path) return;
           pdfOutline.setActivePage(page);
+          SF.fileOutline?.pdf(viewer,tab.path);
         };
         /* 实例先建好、文档后解析完：解析完成后再补一次书签读取，
            否则这一轮读到的是空文档（表现为「没有书签」而不是报错）。 */
         viewer.onDocumentReady = function () {
           if (SF.viewerPersist && layer.parentNode) SF.viewerPersist.trim(layer.parentNode);
           if (!viewer || !active || !current || current.kind !== 'pdf' || current.path !== tab.path) return;
+          SF.fileOutline?.pdf(viewer,tab.path);
           if (SF.schematicOutline) SF.schematicOutline.setContext(tab.path,viewer);
           if (pdfOutline && pdfOutline.getState() === 'empty') loadPdfOutline(tab.path);
         };
@@ -4181,6 +4210,7 @@
         document.dispatchEvent(new CustomEvent('sf:source-committed',{detail:{path}}));
       }
       if (code && !owner.remote) document.dispatchEvent(new CustomEvent('sf:source-saved',{detail:{path}}));
+      if (!code) document.dispatchEvent(new CustomEvent('sf:markdown-saved',{detail:{path}}));
       if (SF.localDrafts && !owner.remote) SF.localDrafts.remove(owner);
       if (!code && !owner.remote) {
         refreshKbAfterSave(path, md);
@@ -15154,7 +15184,7 @@
   }
   /* 面板级右键操作跟随面板节点，不依赖位置和浮动状态。 */
   var CTX_PANEL_IDS = [
-    ['files-panel', 'files'], ['outline-panel', 'outline'], ['figures-panel', 'figures'],
+    ['outline-panel', 'outline'], ['files-panel', 'files'], ['figures-panel', 'figures'],
     ['annot-panel', 'annot'], ['terms-panel', 'terms'], ['registers-panel', 'registers'],
     ['annex-panel', 'annex'], ['refs-panel', 'refs'], ['kb-panel', 'kb'],
     ['remote-panel', 'remote'], ['terminal-panel', 'terminal'],
@@ -17639,6 +17669,12 @@
       if(index>=0)await SF.appActions.openDocAtLine(tab.path,index,{kind:'hdl',column:lines[index].indexOf(token),width:token.length});
     },
     activeDocument:()=>current.path,
+    mapContext:()=>({path:current.path||'',kind:current.kind,view,remote:!!current.remote,
+      ext:current.path?SF.extname(current.path):'',lang:current.kind==='code'?codeLangOf(current.path):'markdown',
+      tab:findTab(current.path)||current,source,codeSource,doc,preview,outline,pdf:pdfViewerPath===current.path?pdfViewer:null,
+      jumpPage(page){return withVisibleEditor(()=>pdfViewer?.goToPage(page))},
+      jumpElement(node){return withVisibleEditor(()=>scrollToElement(node))},
+      withEditor:withVisibleEditor}),
     documentLanguage:path=>codeLangOf(path),
     async comparisonText(path){
       const t=findTab(path);

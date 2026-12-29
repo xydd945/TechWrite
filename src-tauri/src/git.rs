@@ -648,6 +648,83 @@ pub async fn git_commit(
     })
 }
 
+// Minimap needs only zero-context hunk locations, never a second copy of
+// the file. Work relative to the opened directory, even in a nested repo.
+fn hunk_ranges(diff: &str) -> Vec<[usize; 3]> {
+    diff.lines()
+        .filter_map(|s| {
+            let mut fields = s.strip_prefix("@@ -")?.split_ascii_whitespace();
+            let old = fields.next()?;
+            let new = fields.next()?.strip_prefix('+')?;
+            if fields.next()? != "@@" {
+                return None;
+            }
+            let size = |span: &str| {
+                span.split_once(',')
+                    .map_or(Some(1), |(_, n)| n.parse::<usize>().ok())
+            };
+            let line = new.split(',').next()?.parse::<usize>().ok()?;
+            Some([line, size(old)?, size(new)?])
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub async fn git_line_hunks(
+    path: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<[usize; 3]>, String> {
+    let workspace = canonical_workspace(&state)?;
+    let file = crate::ensure_inside(Path::new(&path), &state)?;
+    if !file.starts_with(&workspace) || !file.is_file() {
+        return Ok(Vec::new());
+    }
+    let rel = clean_relative(&relative_to(&workspace, &file))?;
+    let options = [
+        "-c",
+        "core.fsmonitor=false",
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        "--unified=0",
+        "HEAD",
+        "--",
+        &rel,
+    ];
+    let patch = run_git_at(&workspace, &options, 8).await;
+    let lines = match patch {
+        Ok(ref result) if !result.stdout.is_empty() => hunk_ranges(&result.stdout),
+        _ => {
+            // Untracked and staged files on an unborn branch have no HEAD.
+            let status = run_git_at(
+                &workspace,
+                &[
+                    "--no-optional-locks",
+                    "-c",
+                    "core.fsmonitor=false",
+                    "status",
+                    "--porcelain=v1",
+                    "--untracked-files=normal",
+                    "--",
+                    &rel,
+                ],
+                8,
+            ).await?;
+            if status.stdout.starts_with("??") || status.stdout.starts_with('A') {
+                vec![[1, 0, u32::MAX as usize]]
+            } else {
+                Vec::new()
+            }
+        }
+    };
+    if workspace != canonical_workspace(&state)? {
+        return Err("工作区已切换".into());
+    }
+    Ok(lines)
+}
+
 #[tauri::command]
 pub async fn git_diff(
     target: Option<GitTarget>,
@@ -1508,6 +1585,11 @@ pub async fn git_conflict_abort(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn overview_hunks_do_not_include_file_contents() {
+        let patch = "@@ -1 +1,3 @@ method\n+secret\n@@ -6,0 +9 @@\n@@ -11,3 +14,0 @@\n@@ not a hunk\n";
+        assert_eq!(super::hunk_ranges(patch), vec![[1, 1, 3], [9, 0, 1], [14, 3, 0]]);
+    }
     #[test]
     fn nested_git_workspaces_require_an_exact_scope() {
         let root = Path::new("board");

@@ -92,6 +92,7 @@ window.SF.find = (function () {
       if (watching) el.removeEventListener('input',inputChanged);
       watching=false;
       snapshot=hits=pattern=null;
+      window.SF.overview?.search(el,null);
       queuedSteps=0;
       el.editor?.clearMatch?.();
     }
@@ -139,6 +140,7 @@ window.SF.find = (function () {
         if (snapshot!==result.value && pattern) return execute();
       }
       hits={count:result.count,index:result.index,pages:result.pages};
+      window.SF.overview?.search(el,hits,core.range);
       if (hits.count) {
         hits.index=((hits.index+queuedSteps)%hits.count+hits.count)%hits.count;
         // Source edits refresh the count only. A delayed query must never
@@ -158,6 +160,7 @@ window.SF.find = (function () {
       el.editor?.clearMatch?.();
       queuedSteps=0;
       hits=null;
+      window.SF.overview?.search(el,null);
       const job={source:pattern.re.source,flags:pattern.re.flags,edit};
       if (passive) job.startAt=el.selectionStart||0;
       if (listener && window.Worker && (pattern.regex || snapshot.length>=128*1024)) {
@@ -335,6 +338,7 @@ window.SF.find = (function () {
             if ((ranges.length & 63) === 0 && Date.now() > budget) { capped = true; break; }
           }
         }
+        window.SF.overview?.search(el,ranges.map(r=>offsetToPoint(r.map,r.start)?.node).filter(Boolean));
         if (ranges.length) index = 0;
         paint();
         target.reveal(index);
@@ -370,6 +374,7 @@ window.SF.find = (function () {
         if (box && box.scrollIntoView) box.scrollIntoView({ block:'center',behavior:slot?'instant':SF.motion?.behavior?.()||'auto' });
       },
       clear: function () {
+        window.SF.overview?.search(el,null);
         ranges = [];
         index = -1;
         el.querySelector('.regmap-find-active')?.classList.remove('regmap-find-active');

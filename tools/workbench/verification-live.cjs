@@ -20,6 +20,36 @@ async function run({page,ev,pause}){
   await page.waitForFunction(()=>SF.remote.sessionInfo().connected,null,{timeout:20000});
   const id=await ev('SF.remote.currentSessionId()');
   try{
+    if(process.env.DW_VERIFY_MAP==='1'){
+      await page.evaluate(async folder=>{
+        const sf=SF,read=sf.api.sshReadFile,invoke=sf.api.invoke;
+        window.counts={reads:0,queries:0};
+        sf.api.sshReadFile=(session,path,...rest)=>{
+          if(path===folder+'/capture.sv')counts.reads++;
+          return read(session,path,...rest);
+        };
+        sf.api.invoke=async (cmd,opts)=>{
+          const result=await invoke(cmd,opts);
+          if(cmd==='ssh_workspace_query'&&opts.operation==='git_line_hunks'){
+            if(opts.directory!==folder||opts.args.path!=='capture.sv')throw Error('Unexpected Git path');
+            counts.queries++;counts.hunks=result;
+          }
+          return result;
+        };
+        if(sf.remoteWorkspace.primary()?.root!==folder)await sf.remoteWorkspace.mount(sf.remote.sessionInfo(),folder);
+      },folder);
+      await page.locator('#file-tree .tree-row[data-path$="/capture.sv"]').first().click();
+      await page.waitForFunction(()=>window.counts.queries>0&&SF.overview.visible().some(v=>v.name==='code'&&v.markers.some(m=>m.kind==='modified')),null,{timeout:12500});
+      await page.locator('#outline-filter').fill('adc_data');
+      await page.locator('#outline-rows [data-symbol=input]').first().click();
+      await pause(330);
+      const result=await ev('({...counts,selection:(h=>h.value.slice(h.selectionStart,h.selectionEnd))(SF.appActions.codeState().host)})');
+      assert.equal(result.reads,1);
+      assert.equal(result.selection,'adc_data');
+      assert.deepEqual(result.hunks,[[1,1,1],[14,0,1]]);
+      console.log('PASS real SSH public-key check, SFTP, HDL symbol & Git hunk navigation',JSON.stringify(result));
+      return;
+    }
     await ev('SF.dock.selectDesk("hdl")');
     await pause(400);
     await page.evaluate(path=>SF.hdlWorkflow.loadRemote(SF.remote.sessionInfo(),path),folder+'/Makefile');

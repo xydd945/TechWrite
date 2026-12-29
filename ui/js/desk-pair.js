@@ -58,7 +58,8 @@
     if(text==null||token!==epoch||path===app.activeDocument())return;
     const entry=mount('doc',path,target.title,side,()=>documentPair(app.activeDocument(),side));
     if(!entry)return;
-    const body=el('div','pair-source');entry.surface.append(body);
+    const body=el('div','pair-source'),wrap=el('div','paired-map-body');
+    wrap.append(body);entry.surface.append(wrap);
     const starts=[0],lang=app.documentLanguage(path);
     // Only line offsets are kept. Chunk the scan for very large source files.
     let at=0;
@@ -80,7 +81,8 @@
       });
       return row;
     },23);
-    entry.dispose=()=>list.dispose();list.set(starts.length,true);
+    const release=SF.overview?.pair(wrap,body,text,starts,target.kind==='md'?'markdown':lang);
+    entry.dispose=()=>{release?.();list.dispose()};list.set(starts.length,true);
   });
   function waveform(id,side='right'){
     const recording=SF.traceNative.compare(id);

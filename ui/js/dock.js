@@ -70,7 +70,6 @@ window.SF.dock = (function () {
   /* ---------- 面板与分组蓝图（B.2：PANELS 里的面板一个不少） ---------- */
   var PANELS = [
     { id: 'files', title: '文件', node: 'files-panel', group: 'nav' },
-    { id: 'outline', title: '大纲', node: 'outline-panel', group: 'nav' },
     { id: 'figures', title: '图表', node: 'figures-panel', group: 'nav' },
     { id: 'annot', title: '标注', node: 'annot-panel', group: 'nav' },
     { id: 'terms', title: '术语', node: 'terms-panel', group: 'data' },
@@ -132,7 +131,7 @@ window.SF.dock = (function () {
 
   const external=id=>!!SF.screens?.has(id);
   const isRail=id=>id==='remote'&&(!!state.contentReturn||!!SF.layoutStudio)&&!!SF.terminalRail&&!external(id);
-  const panelOpen=id=>isRail(id)?SF.terminalRail.shown():external(id)||!!panelOf(id)&&!state.hidden[id];
+  const panelOpen=id=>id==='outline'?panelOpen('files')&&!!SF.fileOutline?.expanded():isRail(id)?SF.terminalRail.shown():external(id)||!!panelOf(id)&&!state.hidden[id];
   function publicPanels() {
     return PANELS.filter(function (d) { return d.closable !== false&&(!SF.layoutStudio||!['agent','remote','lab-make-output'].includes(d.id)); }).map(function (d) {
       return { id:d.id,title:isRail(d.id)?'远程侧栏':d.title,hidden:!panelOpen(d.id) };
@@ -145,7 +144,7 @@ window.SF.dock = (function () {
   }
 
   var GROUPS = {
-    nav: { label: '导航', panels: ['files', 'outline', 'figures', 'annot'] },
+    nav: { label: '导航', panels: ['files', 'figures', 'annot'] },
     data: { label: '数据', panels: ['terms', 'registers', 'annex', 'refs'] },
     editor: { label: '编辑区', panels: ['editor'] },
     term: { label: '终端', panels: ['terminal', 'remote'] },
@@ -251,7 +250,7 @@ window.SF.dock = (function () {
     },
     proof: {
       label: '校对', left: 340, right: 300, term: 120, moves: { annot: 'data' },
-      active: { nav: 'outline', data: 'annot', editor: 'editor', term: 'terminal', tools: 'agent', assets: 'kb' }
+      active: { nav: 'files', data: 'annot', editor: 'editor', term: 'terminal', tools: 'agent', assets: 'kb' }
     },
     coding: {
       label: '编码', left: 320, right: 320, term: 320, moves: { git: 'tools' },
@@ -268,14 +267,14 @@ window.SF.dock = (function () {
        「电路仿真」就在 HDL IDE 里（电路图页与波形页），不再单开一个面板。 */
     rtl: {
       label: 'RTL 设计', left: 360, right: 480, term: 200,
-      moves: { agent: 'nav', outline: 'data' },
-      active: { nav: 'agent', data: 'outline', editor: 'editor', term: 'terminal', tools: 'hdl', assets: 'kb' }
+      moves: { agent: 'nav' },
+      active: { nav: 'agent', data: 'registers', editor: 'editor', term: 'terminal', tools: 'hdl', assets: 'kb' }
     },
     /* 波形验证：右列放宽给 HDL IDE（波形页占地方），左列回到大纲，数据组给寄存器。 */
     verif: {
       label: '波形验证', left: 320, right: 540, term: 220,
       moves: { agent: 'nav' },
-      active: { nav: 'outline', data: 'registers', editor: 'editor', term: 'terminal', tools: 'hdl', assets: 'kb' }
+      active: { nav: 'files', data: 'registers', editor: 'editor', term: 'terminal', tools: 'hdl', assets: 'kb' }
     }
   };
   var PRESET_ORDER = ['writing', 'proof', 'coding', 'hw', 'rtl', 'verif'];
@@ -919,6 +918,7 @@ window.SF.dock = (function () {
   }
   function sanitizeGrid(grid, hidden) {
     if (!grid || typeof grid !== 'object' || !grid.grid || !grid.grid.root) return null;
+    grid=SF.layoutModel?.mergeLegacyOutline?.(grid)||grid;
     var panels = grid.panels || {};
     for(const id of Object.keys(panels)) if(!defOf(id)) SF.workbench?.materialize(id);
     var known = 0;
@@ -1017,6 +1017,7 @@ window.SF.dock = (function () {
     return panel && (panel.group || panel.api?.group);
   }
   function isPanelVisible(id) {
+    if(id==='outline')return isPanelVisible('files')&&!!SF.fileOutline?.expanded();
     if(id==='agent'&&SF.orb)return SF.orb.visible();
     if(isRail(id))return SF.terminalRail.shown()&&isPanelVisible('terminal');
     if(external(id))return true;
@@ -1032,6 +1033,7 @@ window.SF.dock = (function () {
   }
   // 定位保留浮窗，用户显式选了另一个分组时才退出最大化。
   function revealPanel(id) {
+    if(id==='outline')return SF.fileOutline?.reveal()??revealPanel('files');
     if(id==='agent'&&SF.orb)return SF.orb.open();
     if(isRail(id))return SF.terminalRail.open();
     if(external(id)){SF.screens.focus(id);return true;}
@@ -1158,6 +1160,7 @@ window.SF.dock = (function () {
     return true;
   }
   function openPanel(id, placement) {
+    if(id==='outline')return SF.fileOutline?.reveal()??openPanel('files',placement);
     if(id==='agent'&&SF.orb)return SF.orb.open();
     if(isRail(id))return SF.terminalRail.open();
     if(external(id)){SF.screens.focus(id);return true;}
@@ -1191,6 +1194,7 @@ window.SF.dock = (function () {
     return true;
   }
   function closePanel(id) {
+    if(id==='outline'){SF.fileOutline?.collapse(true);return true}
     if(id==='agent'&&SF.orb)return SF.orb.close();
     if(isRail(id))return SF.terminalRail.hide();
     if(external(id)){SF.screens.collect(id);return true;}
@@ -2756,7 +2760,8 @@ window.SF.dock = (function () {
     ensureAllPanels();
     syncPanelTitles();                       /* B.6.2/L7：缺面板按 hidden 补齐，保留用户布局 */
     PANEL_ORDER.forEach(function (id) { if (panelOf(id)) delete state.hidden[id]; });
-    state.maximized = rec && rec.maximized && panelOf(rec.maximized) ? rec.maximized : null;
+    const restoredMax=rec?.maximized==='outline'?'files':rec?.maximized;
+    state.maximized = restoredMax&&panelOf(restoredMax)?restoredMax:null;
     if (state.maximized) {
       try { api.maximizeGroup(panelOf(state.maximized)); } catch (err) { state.maximized = null; }
     }

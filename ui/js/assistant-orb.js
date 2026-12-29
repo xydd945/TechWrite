@@ -55,8 +55,13 @@
    const {width:baseW,height:baseH}=style==='lumi'||packed?SF.lumi:cfg?.display||{width:120,height:300};
    const scale=Math.max(.1,Math.min(prefs.diameter/46,(w-2*gap.x)/baseW,(h-gap.y-gap.bottom)/baseH));
    const bw=companion?baseW*scale:prefs.diameter,bh=companion?baseH*scale:prefs.diameter;
-   const left=gap.x+(prefs.x??1)*Math.max(0,w-bw-2*gap.x);
+   let left=gap.x+(prefs.x??1)*Math.max(0,w-bw-2*gap.x);
    const top=gap.y+(prefs.y??1)*Math.max(0,h-bh-gap.y-gap.bottom);
+   // An edge-snapped assistant should not intercept the marker lane. Leave
+   // saved coordinates and manually positioned or locked avatars untouched.
+   if(!ball.hidden&&!prefs.positionLocked&&(prefs.x??1)===1){
+     left=SF.mapRail?.clearance(owner(),left,top,bw,bh)??left;
+   }
    Object.assign(ball.style,{left:left+'px',top:top+'px',width:bw+'px',height:bh+'px'});
    ball.style.setProperty('--orb-alpha',String(prefs.opacity/100));
    ball.dataset.style=style;ball.dataset.motion=String(prefs.motion);
@@ -341,7 +346,7 @@
    if(!ball.contains(owner().elementFromPoint(event.clientX,event.clientY)))return false;
    ask(waveData(sig));return true;
  }
- SF.orb={open,close,dropSignal,settings,ask,quickAsk,group,suggestions,waveData,desktop,state,visible:()=>shown,enabled:()=>!prefs.hidden,
+ SF.orb={place,open,close,dropSignal,settings,ask,quickAsk,group,suggestions,waveData,desktop,state,visible:()=>shown,enabled:()=>!prefs.hidden,
    toggleVisible:()=>setVisible(!!prefs.hidden),slot:()=>({host:home,body:home,title:'DigWriter AI',close:()=>{}}),
    rehome(){home.append(holder);if(chat&&chat.parentElement!==panel)panel.insertBefore(chat,panel.lastChild);place()},inWindow(win,signal){win.addEventListener('keydown',keydown,{capture:true,signal});place()}};
  document.addEventListener('DOMContentLoaded',build);

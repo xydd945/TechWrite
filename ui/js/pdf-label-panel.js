@@ -24,7 +24,7 @@ SF.schematicOutline=(function() {
     const {running,settling,ready,done,count,empty,total,ocr,error,warning,tile}=value;
     if(running&&session&&!job){
       const owner=session;
-      job=SF.jobs?.start({title:'原理图标签',file:SF.basename(file),panel:'outline',owner:'pdf.labels',
+      job=SF.jobs?.start({title:'原理图标签',file:SF.basename(file),panel:'files',owner:'pdf.labels',
         unit:'页',cancel:()=>{if(owner===session&&owner.stats().running)owner.cancel();},
         retry:()=>{if(owner===session&&!owner.stats().running)return owner.scan(el('ocr').checked);}});
     }
@@ -96,7 +96,7 @@ SF.schematicOutline=(function() {
     await paint();
   }
   function layout() {
-    rowHeight=Math.max(30,Math.ceil((parseFloat(getComputedStyle(results).fontSize)||12)*2.6))+(SF.panelOptions?.step('outline')||0);
+    rowHeight=Math.max(30,Math.ceil((parseFloat(getComputedStyle(results).fontSize)||12)*2.6))+(SF.panelOptions?.step('files')||0);
     // A compressed scrollbar also works past Chromium's physical height limit.
     stride=Math.min(rowHeight,16000000/Math.max(1,length));
     spacer.style.height=Math.ceil(length*stride)+'px';
@@ -247,7 +247,7 @@ SF.schematicOutline=(function() {
   function select(value) {
     selected=value && !!file;
     el('panel').hidden=!selected;
-    for(const b of el('tabs').children) b.setAttribute('aria-pressed',(b.dataset.sheet==='labels')===selected);
+    for(const b of el('tabs').children)b.setAttribute('aria-pressed',b.dataset.sheet===(selected?'labels':'bookmarks'));
     if(selected) start();else stop();
   }
   function setContext(path,v) {
@@ -279,7 +279,11 @@ SF.schematicOutline=(function() {
     for(const b of el('mode').children) b.setAttribute('aria-pressed',b.dataset.mode===mode);
     refresh().catch(handle);
   }
-  el('tabs').addEventListener('click',e=>{if(e.target.dataset.sheet)select(e.target.dataset.sheet==='labels');});
+  el('tabs').addEventListener('click',e=>{
+    if(!e.target.dataset.sheet)return;
+    select(e.target.dataset.sheet==='labels');
+    SF.fileOutline?.sheet(e.target.dataset.sheet);
+  });
   el('mode').addEventListener('click',e=>{if(e.target.dataset.mode)changeMode(e.target.dataset.mode);});
   el('fold').onclick=()=>{closed.clear();collapsed=!collapsed;foldTitle();refresh(false).catch(handle);};
   el('scan').onclick=()=>{
@@ -316,7 +320,7 @@ SF.schematicOutline=(function() {
   el('dismiss').onclick=()=>{edit=null;el('edit').hidden=true;};
   results.addEventListener('scroll',schedule,{passive:true});
   document.addEventListener('sf:panel-options',e=>{
-    if(e.detail?.id!=='outline'||!session)return;
+    if(e.detail?.id!=='files'||!session)return;
     const index=results.scrollTop/stride;
     layout();
     results.scrollTop=index*stride;

@@ -36,7 +36,16 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  fs.mkdirSync(other);fs.writeFileSync(path.join(other,'Atlas.md'),'# Orion');
  fs.writeFileSync(path.join(other,'Makefile'),'build:\n\t@echo Orion\n');
  const large=path.join(root,'board1g.vcd');
- if(['verification','verification-live','studio'].includes(process.env.DW_DUAL_CHECK)){
+ if(process.env.DW_DUAL_CHECK==='overview'){
+   const fixtures=require('./overview-fixtures.cjs');
+   for(const [file,text] of Object.entries(fixtures))fs.writeFileSync(path.join(root,file),text,{flag:'wx'});
+   const buffer=path.join(root,'lanes.sv');
+   const git=(...args)=>cp.execFileSync('git',['-c','user.name=Atlas','-c','user.email=atlas@example.invalid','-c','core.autocrlf=false',...args],{cwd:root,windowsHide:true,env});
+   git('init','-q','-b','main');
+   fs.writeFileSync(buffer,fixtures['lanes.sv'].replace('module lane_0','module old_lane').replace('module lane_9 ','module prior_lane '));
+   git('add','--','lanes.sv');git('commit','-qm','Fixture');
+   fs.writeFileSync(buffer,fixtures['lanes.sv']);
+ }else if(['verification','verification-live','studio'].includes(process.env.DW_DUAL_CHECK)){
    require('./verification-check.cjs').fixtures(root);
    if(process.env.DW_DUAL_CHECK==='studio'&&process.env.DW_STUDIO_STRESS==='1'){
      fs.linkSync(path.resolve('.tmp-workbench/wave-fixtures-v1/board1g.vcd'),large);
@@ -83,6 +92,11 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const info=await ev('({viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,ua:navigator.userAgent})');
  const report={label,pid:run.pid,info,startedMs:Math.round(performance.now()-start),errors};
  const switchTo=folder=>page.evaluate(p=>SF.appActions.switchWorkspace(p),folder);
+ if(process.env.DW_DUAL_CHECK==='overview'){
+   const shot=async name=>{await pause(320);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
+   await require('./overview-check.cjs')({page,ev,shot,wait:pause,native:true});
+   assert.deepEqual(errors,[]);return;
+ }
  if(process.env.DW_DUAL_CHECK==='avatar-pack'){
    const shot=async name=>{await pause(400);await page.screenshot({path:path.join(output,name+'.png'),scale:'css'})};
    await require('./pack-check.cjs').exercise({page,ev,wait:pause,shot,native:true});

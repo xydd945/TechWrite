@@ -1296,9 +1296,9 @@ window.SF.markdown = (function () {
     if (SF.math) text = SF.math.protect(text);
     return preprocessFootnotes(text);
   }
-  function renderMarked(footnotes,windowed) {
+  function renderMarked(footnotes,windowed,preparedHtml) {
     if (typeof marked === 'undefined') throw new Error('Markdown 解析库未加载');
-    var html = marked.parse(footnotes.text, { gfm: true, breaks: false });
+    var html = preparedHtml ?? marked.parse(footnotes.text, { gfm: true, breaks: false });
     var holder = document.createElement('div');
     putMarkdownHtml(holder, html);
     appendFootnotes(holder, footnotes);
@@ -1324,8 +1324,8 @@ window.SF.markdown = (function () {
     if (window.scheduler && window.scheduler.yield) return window.scheduler.yield();
     return new Promise(function (resolve) { setTimeout(resolve,0); });
   }
-  async function decorateNative(html, source, footnotes, stale,windowed,plan) {
-    var parts=SF.previewIndex && SF.previewIndex.batches(source,html);
+  async function decorateParsed(html, source, footnotes, stale,windowed,plan,segments) {
+    var parts=segments || (SF.previewIndex && SF.previewIndex.batches(source,html));
     var output=document.createElement('div');
     var counters={image:0,table:0,index:0};
     var slices=parts || [html];
@@ -1350,7 +1350,7 @@ window.SF.markdown = (function () {
     output.__dwHeadings=ensureHeadingIds(output);
     if(windowed && source.indexOf('/ref{')<0) collectFigureRefs(output,true);
     else numberFigures(output);
-    output.nativeMarkdown=true;
+    output.nativeMarkdown=!segments;
     return output;
   }
   async function renderRoot(source, options) {
@@ -1364,7 +1364,7 @@ window.SF.markdown = (function () {
     if (api && api.available && native) {
       try {
         var html = await api.renderMarkdown(text);
-        holder = await decorateNative(html, source, footnotes, options && options.stale, options && options.windowed,plan);
+        holder = await decorateParsed(html, source, footnotes, options && options.stale, options && options.windowed,plan);
         if (!holder) return null;
       } catch (e) { holder = null; }
     }
@@ -1374,7 +1374,18 @@ window.SF.markdown = (function () {
         // Ambiguous marker placement gets a fresh parse from the real text.
         return renderRoot(source,{...options,unshielded:true});
       }
-      holder = renderMarked(footnotes, options && options.windowed);
+      // The browser fallback gets the same bounded decoration and
+      // sanitization work as the desktop renderer. Parse exactly once:
+      // source boundaries must agree with independently parsed headings.
+      let html,segments;
+      if(source.length>=96000&&SF.previewIndex&&typeof marked!=='undefined'){
+        html=marked.parse(footnotes.text,{gfm:true,breaks:false});
+        segments=SF.previewIndex.batches(source,html);
+      }
+      if(segments){
+        holder=await decorateParsed(html,source,footnotes,options?.stale,options?.windowed,null,segments);
+        if(!holder)return null;
+      }else holder=renderMarked(footnotes,options?.windowed,html);
     }
     if (SF.mermaid && SF.mermaid.hydrate) await SF.mermaid.hydrate(holder);
     return holder;

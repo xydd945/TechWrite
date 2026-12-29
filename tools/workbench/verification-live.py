@@ -45,9 +45,11 @@ def main():
     parser.add_argument('--port',type=int,default=22)
     parser.add_argument('--fsdb',action='store_true')
     parser.add_argument('--tree',action='store_true')
+    parser.add_argument('--overview',action='store_true',help='Only open a generated file over SFTP and verify line ranges')
     args=parser.parse_args()
-    if not re.fullmatch(r'reports[a-z0-9-]+',args.label):
-        raise ValueError('Expected an isolated reports preview')
+    profile=r'(?:avatarpack350|overview)[a-z0-9-]+' if args.overview else r'reports[a-z0-9-]+'
+    if not re.fullmatch(profile,args.label) or args.overview and (args.tree or args.fsdb):
+        raise ValueError('Expected an isolated preview for this test')
     if shutil.disk_usage(ROOT).free<28*1024**3:
         raise RuntimeError('Insufficient disk reserve')
     password=getpass.getpass('Verified SSH: ')
@@ -69,7 +71,8 @@ def main():
             raise RuntimeError('Invalid private directory')
         try:
             with client.open_sftp() as ftp:
-                for filename in ('Makefile','rtl.f','capture_gate.sv','capture.sv','tb.sv','tiny.vcd'):
+                files=('capture.sv',) if args.overview else ('Makefile','rtl.f','capture_gate.sv','capture.sv','tb.sv','tiny.vcd')
+                for filename in files:
                     contents=VCD if filename=='tiny.vcd' else (ROOT/'tools'/'workbench'/'vcs'/filename).read_bytes().replace(b'\r\n',b'\n')
                     if filename=='Makefile':
                         contents+=b'\nSEED ?= 1\ntrace:\n\tvcd2fsdb tiny.vcd -o tiny.fsdb\n\t@echo "DW_ARTIFACT tiny.fsdb"\n'
@@ -82,8 +85,15 @@ def main():
                         target.write((ROOT/'docs/example/Atlas/Board.pdf').read_bytes())
             if args.tree:
                 run('cd '+shlex.quote(folder)+' && git -c init.templateDir= init --quiet')
+            if args.overview:
+                run('cd '+shlex.quote(folder)+' && export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null HOME="$PWD"'
+                    ' && git -c init.templateDir= init --quiet && git add -- capture.sv'
+                    ' && git -c user.name=Atlas -c user.email=atlas@example.invalid commit -qm fixture')
+                with client.open_sftp() as ftp:
+                    with ftp.open(folder+'/capture.sv','wb') as target:
+                        target.write(contents.replace(b'WIDTH = 16',b'WIDTH = 24')+b'// local test marker\n')
             payload=json.dumps(dict(host=args.host,port=args.port,user=args.user,password=password,folder=folder,keys=keys))
-            env=dict(os.environ,DW_DUAL_CHECK='verification-live',DW_VERIFY_TREE='1' if args.tree else '0',DW_VERIFY_FSDB='1' if args.fsdb else '0')
+            env=dict(os.environ,DW_DUAL_CHECK='verification-live',DW_VERIFY_MAP='1' if args.overview else '0',DW_VERIFY_TREE='1' if args.tree else '0',DW_VERIFY_FSDB='1' if args.fsdb else '0')
             subprocess.run([shutil.which('pwsh') or 'powershell','-NoProfile','-File','tools/workbench/dual-desktop.ps1',args.label],
                            cwd=ROOT,input=payload.encode(),env=env,check=True)
         finally:

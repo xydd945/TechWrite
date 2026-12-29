@@ -198,8 +198,9 @@
     if(!results)return;
     const records=history(),job=current(),oldTop=body.scrollTop;
     buttons.forEach((b,i)=>{b.setAttribute('aria-pressed',String(tab===i));b.textContent=tabNames[i]+(i===0&&records.length?' '+records.length:'')});
-    body.replaceChildren();
     if(tab===2&&SF.runLog?.has(owner())){SF.runLog.render(body,owner(),follow);return}
+    SF.runLog?.detach?.(body);
+    body.replaceChildren();
     if(!job){
       const hint=el('div','vf-empty');
       hint.append(el('strong','','暂无运行记录'),note('从 Makefile 选择目标，确认后运行。已有波形可直接打开。'),

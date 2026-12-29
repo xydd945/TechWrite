@@ -1,5 +1,5 @@
 /* Local Evolink v1 rig for the supplied Lumi (New). The HTML is not hosted
-   or evaluated. The WebP layers and landmarks live in assets/assistant/lumi.json.
+   or evaluated. The WebP layers and landmarks are read from an optional local pack.
    Transform the static grids in the vertex shader, including the eye mask. */
 (function(SF){
   'use strict';

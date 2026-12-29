@@ -44,10 +44,15 @@ window.SF = window.SF || {};
         { id: 'view-source', label: '源码视图', title: 'Markdown 源码（Ctrl+E 切回渲染）', enabled: editorOpen, run: function () { setView('source'); } },
         { id: 'view-split', label: '并排视图', title: '源码 + 预览', enabled: editorOpen, run: function () { setView('split'); } },
         { sep: true },
+        {id:'map-visible',label:'全局缩略图',glyph:'figures',run:()=>SF.overview?.actions()[0].run()},
+        {id:'map-ruler',label:'概览标尺',glyph:'outline',run:()=>SF.overview?.actions()[1].run()},
+        {id:'map-style',label:'缩略图样式',glyph:'tune',sub:()=>SF.overview?.actions()[2].sub().concat({sep:true},...SF.overview.actions().slice(3))||[]},
+        {sep:true},
         { id: 'theme', label: '主题', sub: themeItems },
         {id:'zoom-more',label:'放大界面',title:'Ctrl++',run:()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'=',ctrlKey:true,bubbles:true}))},
         {id:'zoom-less',label:'缩小界面',title:'Ctrl+-',run:()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'-',ctrlKey:true,bubbles:true}))},
         {id:'fullscreen',label:'全屏专注',run:()=>clickId('desk-focus')},
+        {id:'reveal-outline',label:'定位到文件大纲',glyph:'outline',run:()=>SF.fileOutline?.reveal()},
         {id:'show-ai',label:'显示 AI 悬浮球',run:()=>SF.orb?.toggleVisible()},
         {id:'ai-options',label:'助手外观和快捷键…',run:()=>SF.orb?.settings()}
       ]
@@ -232,6 +237,8 @@ window.SF = window.SF || {};
         count:it.count,checked:it.check,action:it.run,del:it.del,
         disabled:(typeof it.enabled==='function'?it.enabled():it.enabled)===false};
       if(id.startsWith('theme-'))button.checked=it.id==='theme-'+document.documentElement.dataset.theme;
+      if(id==='map-visible')button.checked=SF.mapRail?.prefs.map;
+      if(id==='map-ruler')button.checked=SF.mapRail?.prefs.ruler;
       if(id==='show-ai')button.checked=SF.orb?.enabled();
       if(id.startsWith('view-'))button.checked=it.id==='view-'+SF.appActions?.getView?.();
       if(id.startsWith('reveal-'))button.glyph=it.id.slice(7);
@@ -670,6 +677,7 @@ window.SF = window.SF || {};
 
   /* v1.45.0 D.1-B：按精确 id 调用命令（含插件命令），不懒创建 #cmd-palette。 */
   function runCommandById(id) {
+    if(/(^|\.)(panel|reveal)-outline$/.test(id))return SF.fileOutline?.reveal()||false;
     if (typeof id !== 'string' || !id) return false;
     var hit = null;
     try { hit = commandById(id); } catch (e) { hit = null; }

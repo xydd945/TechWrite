@@ -27,17 +27,15 @@
     state.layouts[current]=layout;state.current=current;save(scope,state);
   }
   function validate(value,strict=false){
-    const allowed=new Set(panels().keys()),seen=new Set();
-    const tree=model.normalize(value.tree,allowed,strict,seen);
+    const allowed=new Set(panels().keys());
+    const {tree,floats:groups,maximized}=model.normalizeGroups(value,allowed,strict);
     if(!tree)throw Error('布局中没有可用面板');
     const floats=[];
-    for(const entry of value.floats||[]){
-      const n=model.normalize(entry,allowed,strict,seen);
-      if(!n?.ids)continue;
-      const p=entry.position||{},width=Math.max(260,Math.min(innerWidth,+p.width||540)),height=Math.max(170,Math.min(innerHeight,+p.height||340));
+    for(const n of groups){
+      const p=n.position||{},width=Math.max(260,Math.min(innerWidth,+p.width||540)),height=Math.max(170,Math.min(innerHeight,+p.height||340));
       floats.push({...n,position:{width,height,left:Math.max(0,Math.min(innerWidth-width,+p.left||0)),top:Math.max(0,Math.min(innerHeight-height,+p.top||0))}});
     }
-    return {tree,floats,maximized:seen.has(value.maximized)?value.maximized:null};
+    return {tree,floats,maximized};
   }
   function migrate(){
     if(state.migrated)return;

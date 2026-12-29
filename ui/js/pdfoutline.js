@@ -21,7 +21,7 @@ window.SF.pdfOutline = (function () {
      拖动/伸缩面板时浏览器每帧都要重排整棵书签树（数千个节点），实测帧间隔 60ms+。
      超过阈值后改为窗口化渲染：只生成视口附近的行，上下用占位撑出滚动条。 */
   var VIRTUAL_THRESHOLD = 300;
-  const rowSize=()=>32+(SF.panelOptions?.step('outline')||0);
+  const rowSize=()=>32+(SF.panelOptions?.step('files')||0);
   var PAD_TOP = 8;
   var OVERSCAN = 8;
 
@@ -287,7 +287,7 @@ window.SF.pdfOutline = (function () {
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('resize', onScroll);
       window.document?.addEventListener?.('sf:panel-options',e=>{
-        if(e.detail?.id!=='outline'||ROW_H===rowSize())return;
+        if(e.detail?.id!=='files'||ROW_H===rowSize())return;
         const old=ROW_H;
         ROW_H=rowSize();
         if(!virtualMode || !scrollHost || nav.getAttribute(CTX_ATTR)!=='pdf')return;
@@ -415,6 +415,7 @@ window.SF.pdfOutline = (function () {
     }
 
     function setActivePage(page) {
+      if(SF.fileOutline?.following()===false)return;
       var index = activeForPage(flat, page);
       var bk = index >= 0 ? keyOf(flat[index]) : '';
       if (bk === activeBk) return;
@@ -459,9 +460,9 @@ window.SF.pdfOutline = (function () {
       link.classList.add('active');
       expandAncestors(nav, link);
       var row = link.getBoundingClientRect();
-      var box = nav.getBoundingClientRect();
+      var box = nav.parentNode.getBoundingClientRect();
       if (row.top < box.top || row.bottom > box.bottom) {
-        nav.scrollTop += (row.top + row.height / 2) - (box.top + box.height / 2);
+        nav.parentNode.scrollTop += (row.top + row.height / 2) - (box.top + box.height / 2);
       }
     }
 

@@ -2916,6 +2916,7 @@ fn main() {
             git::git_status,
             git::git_stage,
             git::git_commit,
+            git::git_line_hunks,
             git::git_diff,
             git::git_show,
             git::git_log,

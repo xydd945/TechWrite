@@ -249,7 +249,9 @@ async function main() {
     assert.ok(gridThumb && gridThumb.style.getPropertyValue('--sf-thumb').indexOf('../assets/panel-patterns/grid.svg') >= 0,
       '纹理缩略图路径应相对于 /css/ 解析');
     const rows = doc.querySelectorAll('#panel-bg-panels .panel-bg-panel-row');
-    assert.ok(rows.length >= 17, '面板透明度行不全：' + rows.length);
+    assert.ok(rows.length >= 16, '面板透明度行不全：' + rows.length);
+    assert.ok(doc.querySelector('#panel-bg-panels input[data-panel="files"]'));
+    assert.equal(doc.querySelector('#panel-bg-panels input[data-panel="outline"]'),null);
     assert.strictEqual(doc.querySelector('#panel-bg-panels input[data-panel="editor"]').value, '20');
 
     gallery.querySelector('button[data-preset="fpga-die"]').click();

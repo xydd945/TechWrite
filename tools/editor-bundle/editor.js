@@ -2,10 +2,10 @@
 import {EditorState, EditorSelection, StateEffect, StateField} from '@codemirror/state';
 import {EditorView, Decoration, lineNumbers, highlightActiveLine, highlightActiveLineGutter, keymap} from '@codemirror/view';
 import {defaultKeymap, history, historyKeymap, undo, redo, undoDepth, redoDepth} from '@codemirror/commands';
-import {HighlightStyle, syntaxHighlighting, bracketMatching} from '@codemirror/language';
-import {tags} from '@lezer/highlight';
+import {HighlightStyle, syntaxHighlighting, bracketMatching, syntaxTree, foldedRanges} from '@codemirror/language';
+import {tags,tagHighlighter,highlightTree} from '@lezer/highlight';
 import {markdown, markdownLanguage} from '@codemirror/lang-markdown';
-import {hdl,codeExtensions,languageFor,setDiagnostics,policy,inputPolicy,insertSnippet,codeActions,setBreakpoints} from './code-view.js';
+import {hdl,codeExtensions,languageFor,setDiagnostics,policy,inputPolicy,insertSnippet,codeActions,setBreakpoints,issues,points} from './code-view.js';
 import {mountPatch} from './patch-view.js';
 const colors = HighlightStyle.define([
   {tag:tags.heading, color:'var(--accent)', fontWeight:'650'},
@@ -43,7 +43,18 @@ const mdExtensions=[
   syntaxHighlighting(colors)
 ];
 
+// Read the parser's existing tree without forcing parsing past its budget.
+const mapColors=tagHighlighter([
+  {tag:[tags.meta,tags.processingInstruction,tags.separator,tags.labelName],class:'blue'},
+  {tag:[tags.comment,tags.lineComment,tags.blockComment],class:'comment'},
+  {tag:[tags.keyword,tags.tagName,tags.heading],class:'keyword'},
+  {tag:[tags.number,tags.bool,tags.atom],class:'number'},
+  {tag:[tags.string,tags.regexp,tags.character,tags.quote],class:'string'},
+  {tag:[tags.typeName,tags.className,tags.attributeName,tags.monospace],class:'type'},
+  {tag:[tags.special(tags.variableName),tags.invalid],class:'error'}
+]);
 function mount(parent, input, select, {code=false}={}) {
+  const signal=(type,detail)=>parent.dispatchEvent(new CustomEvent(type,{detail}));
   let language='';
   let muted = 0;
   let value = '';
@@ -51,6 +62,17 @@ function mount(parent, input, select, {code=false}={}) {
   // Histories follow the tab object. Closing a tab releases its state without a path cache.
   const states = new WeakMap();
   const extensions = [common,EditorView.updateListener.of(update=>{
+    if(update.docChanged){
+      let from=update.startState.doc.length,end=0;
+      update.changes.iterChangedRanges((a,b)=>{from=Math.min(from,a);end=Math.max(end,b)});
+      const before=update.startState.doc;
+      signal('dw:edit',{from:before.lineAt(from).number-1,to:before.lineAt(end).number,
+        delta:update.state.doc.lines-before.lines,changes:update.changes});
+    }
+    if(foldedRanges(update.startState)!==foldedRanges(update.state)||
+      (code&&(update.startState.field(issues)!==update.state.field(issues)||update.startState.field(points)!==update.state.field(points))))
+      signal('dw:markers');
+    if(muted&&update.selectionSet)signal('dw:cursor');
     if (muted) return;
     if (update.docChanged) {
       // Compute just the changed spans. CM offsets, the bridge and JS strings all use UTF-16.
@@ -90,6 +112,7 @@ function mount(parent, input, select, {code=false}={}) {
     owner = tab;
     value = text;
     silent(()=>view.setState(next));
+    signal('dw:bound');
     if (code && cached) setDiagnostics(view,[]);
     view.requestMeasure();
   }
@@ -161,6 +184,28 @@ function mount(parent, input, select, {code=false}={}) {
     configure(style){if(code)view.dispatch({effects:inputPolicy.reconfigure(policy(style))});},
     action(id){if(!code||!Object.hasOwn(codeActions,id))return false;view.focus();return codeActions[id](view);},
     snippet(text){if(code)insertSnippet(view,text);},
+    get textDocument(){return view.state.doc;},
+    mapTokens(index,maxChars){
+      const state=view.state;
+      if(index<0||index>=state.doc.lines)return [];
+      const line=state.doc.line(index+1),tree=syntaxTree(state),result=[];
+      if(line.from>=tree.length)return result;
+      highlightTree(tree,mapColors,(a,b,cls)=>result.push([a-line.from,b-line.from,cls.split(' ')[0]]),
+        line.from,Math.min(line.to,line.from+maxChars));
+      return result;
+    },
+    mapMarkers(){
+      const {state}=view,doc=state.doc,out=[];
+      const line=pos=>doc.lineAt(pos).number-1;
+      foldedRanges(state).between(0,doc.length,(a,b)=>{out.push({kind:'fold',line:line(a),end:line(b),message:'折叠区域'})});
+      if(code){
+        state.field(issues).between(0,doc.length,(a,_,i)=>{
+          out.push({kind:i.severity==='error'?'error':'warning',line:line(a),message:i.title})});
+        state.field(points).between(0,doc.length,(a,_,p)=>{
+          out.push({kind:'bookmark',line:line(a),message:p.current?'当前执行位置':'断点'})});
+      }
+      return out;
+    },
     get ranges(){return view.state.selection.ranges;},
     get tabSize(){return view.state.tabSize;},
     breaks(lines,verified,paused){if(code)setBreakpoints(view,lines,verified,paused);},
@@ -175,6 +220,15 @@ function mount(parent, input, select, {code=false}={}) {
       return true;
     },
     lineOf:pos=>view.state.doc.lineAt(clamp(pos)).number-1,
+    mapWindow(){
+      const top=view.scrollDOM.scrollTop,doc=view.state.doc;
+      function row(y){
+        if(y>=view.contentHeight)return doc.lines;
+        const block=view.lineBlockAtHeight(Math.max(0,y));
+        return doc.lineAt(block.from).number-1+Math.max(0,Math.min(1,(y-block.top)/Math.max(1,block.height)));
+      }
+      return [row(top),row(top+view.scrollDOM.clientHeight)];
+    },
     topLine(){
       const top=offsetAtTop();
       return view.state.doc.lineAt(top.pos).number - 1 + top.ratio;
@@ -199,7 +253,7 @@ function mount(parent, input, select, {code=false}={}) {
     reset(text){
       binding++;
       value=String(text??'').replace(/\r\n?/g,'\n');
-      silent(()=>view.setState(make(value)));
+      silent(()=>view.setState(make(value)));signal('dw:bound');
     },
     destroy(){view.destroy();owner=null;value='';}
   };

@@ -89,6 +89,14 @@ async function main() {
       assert.equal(r.querySelector('script,iframe,[onclick]'),null);
     };
     verify(await markdown.renderRoot(markup));
+    const sections=Array.from({length:100},(_,k)=>'## Lane '+k+'\n\n'+'Here **rtl** is sampled. '.repeat(47)+'\n\n').join('');
+    const large=await markdown.renderRoot(sections,{native:false});
+    assert.equal(large.querySelectorAll('h2').length,100);
+    assert(!large.nativeMarkdown);
+    assert.equal(normalize(large),markdown.render(sections).replace(/>\s+</g,'><').trim());
+    let checked=0;
+    assert.equal(await markdown.renderRoot(sections,{native:false,stale:()=>++checked>2}),null);
+    assert(checked>2,'stale batch stopped before attachment');
     w.SF.api={available:true,renderMarkdown:async()=>markup};
     const native=await markdown.renderRoot('native',{native:true});
     assert.equal(native.nativeMarkdown,true);
