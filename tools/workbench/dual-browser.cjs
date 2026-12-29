@@ -9,7 +9,7 @@ try{
  await page.route('**/*',route=>{const u=new URL(route.request().url()),base=path.resolve('ui'),file=path.resolve(base,'.'+decodeURIComponent(u.pathname));
  if(u.host!=='localhost'||!file.startsWith(base+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.abort();return route.fulfill({path:file})});
  if(process.argv.includes('--avatar-pack')||process.env.DW_AVATAR_PACK)await require('./pack-check.cjs').mock(page,process.env.DW_AVATAR_PACK);
- const mdCheck=process.argv.includes('--markdown')?require('./markdown-check.cjs'):null;
+ const mdCheck=process.argv.some(s=>['--markdown','--interactions'].includes(s))?require('./markdown-check.cjs'):null;
  await page.addInitScript(({files,many,pack})=>{
  // The test bridge belongs to the desktop page only. Playwright also
  // runs init scripts in every child frame unless explicitly scoped.
@@ -18,7 +18,7 @@ try{
  const sidecars=new Map();
  const root='C:/test/Atlas',names=['atlas_top.sv','atlas_csr.sv','capture_lane.sv','Atlas.md','Makefile'];
  names.push('Board.pdf','Power.pdf','Interfaces.pdf','index.html','other.htm');
- if(files['Blocks.md'])names.push('Blocks.md','Boundary.md','LongBlock.md');
+ if(files['Blocks.md'])names.push('Blocks.md','Boundary.md','LongBlock.md','Prose.md');
  if(many)for(let i=0;i<10000;i++)names.push('test_'+String(i).padStart(5,'0')+'.sv');
  window.__TAURI__={core:{invoke:async (c,args)=>{
  if(c==='assistant_pack_read'&&pack)return (await fetch('/pack-data',{method:'POST',body:JSON.stringify(args.parts)})).arrayBuffer();
@@ -30,15 +30,18 @@ try{
  if(c==='git_line_hunks'&&args.path?.endsWith('lanes.sv'))return [[2,1,1],[200,0,3],[314,1,0]];
  if(c==='write_doc'){
    window.__writes.push({path:args.path,stack:new Error().stack});
-   if(files['Blocks.md']&&/\/(?:Blocks|Boundary|LongBlock)\.md$/.test(args.path))files[args.path.split('/').at(-1)]=args.content;
+   if(files['Blocks.md']&&/\/(?:Blocks|Boundary|LongBlock|Prose)\.md$/.test(args.path))files[args.path.split('/').at(-1)]=args.content;
  }
  if(c==='list_dir')return names.map(name=>({name,path:root+'/'+name,is_dir:false,mtime:1234,size:471}));
  return ({set_workspace:root,workspace_root:root,choose_workspace:root,open_workspace:root,read_doc:files[args?.path?.split('/').at(-1)]||'# Atlas',read_text_file:'module atlas_top;\nendmodule',app_version:'3.1.0',profile_get:{},ssh_profile_list:[],refs_list:[],refs_libraries:[],git_repo_info:{isRepo:false},write_doc:args?.path})[c]??null;
  }},event:{listen:async(name,listener)=>{if(name==='agent-event')window.__mdAgent=listener;return ()=>{}}},convertFileSrc:p=>p,dialog:{open:async()=>null,save:async()=>null},window:{getCurrentWindow:()=>({setTitle:async()=>{},isMaximized:async()=>false})}};
- },{pack:process.argv.includes('--avatar-pack')||!!process.env.DW_AVATAR_PACK,many:process.argv.includes('--tabs'),files:{...(mdCheck?{'Blocks.md':mdCheck.fixture,'Boundary.md':mdCheck.boundary,'LongBlock.md':mdCheck.longBlock}:{}),...(process.argv.some(s=>['--overview','--panel-find'].includes(s))?require('./overview-fixtures.cjs'):{}),...Object.fromEntries(['atlas_top.sv','atlas_csr.sv','capture_lane.sv'].map(n=>[n,fs.readFileSync('docs/example/Atlas/rtl/'+n,'utf8')]))}});
+ },{pack:process.argv.includes('--avatar-pack')||!!process.env.DW_AVATAR_PACK,many:process.argv.includes('--tabs'),files:{...(mdCheck?{'Blocks.md':mdCheck.fixture,'Boundary.md':mdCheck.boundary,'LongBlock.md':mdCheck.longBlock,'Prose.md':require('./interaction-check.cjs').prose}:{}),...(process.argv.some(s=>['--overview','--panel-find'].includes(s))?require('./overview-fixtures.cjs'):{}),...Object.fromEntries(['atlas_top.sv','atlas_csr.sv','capture_lane.sv'].map(n=>[n,fs.readFileSync('docs/example/Atlas/rtl/'+n,'utf8')]))}});
  const wait=(n=430)=>page.waitForTimeout(n),ev=s=>page.evaluate(s),shot=async n=>{await wait();await page.screenshot({path:'.tmp-workbench/results/dual-ui/'+n+'.png'})};
  await page.goto('http://localhost/index.html');await page.waitForFunction('!!window.SF?.dock?.isActive()',{},{timeout:10000});await wait(700);
 
+if(process.argv.includes('--interactions')){
+ await require('./interaction-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
+}
 if(process.argv.includes('--chat-markdown')){
  await require('./chat-markdown-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
 }

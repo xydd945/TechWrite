@@ -2,6 +2,25 @@
 
 本目录只生成测试副本，在本机的 Tauri + WebView2 Release 应用中运行。测试入口、截图命令与内部控制接口不会链接到正式程序。不启动调试服务器。仅在本地生成的 AtlasProject 工作区操作，测试用户目录、写入和输出均位于仓库下被忽略的 `.tmp-workbench`。需要本仓库的 Windows 编译环境、WebView2、Node 及已下载的 Cargo 依赖。
 
+## 助手跟随、Tab 输入与终端预设
+
+`node tools/workbench/dual-browser.cjs --interactions` 在 Edge 隔离页面中测试窗口拖动、模型入口、正文 Tab 与模拟 SSH 目录。无资源包时检查缺包提示。测试五角色菜单前，在本机设置 `DW_AVATAR_PACK` 为可用的精选包绝对路径，并设置 `DW_OFFICE_PACK=1`。不要提交模型文件或带有私人资源的截图。
+
+桌面复测使用独立 `uxpreview` 构建。例如在具备本机桌面依赖和运行时文件的仓库根目录执行以下命令。构建标签需为尚未使用的名称。
+
+```powershell
+$env:CARGO_TARGET_DIR = Join-Path (Get-Location) '.tmp-build/dual-target'
+node tools/workbench/dual-build.cjs uxpreviewcheck
+$env:DW_DUAL_CHECK = 'interactions'
+./tools/workbench/dual-desktop.ps1 -Label uxpreviewcheck
+$env:DW_DUAL_CHECK = 'preset-sftp'
+./tools/workbench/dual-desktop.ps1 -Label uxpreviewcheck
+```
+
+桌面脚本为测试程序分配独立配置和仅绑定回环地址的 WebView2 调试端口。第二项测试需要 `python -I` 可导入 Paramiko。临时服务只监听 127.0.0.1，生成一次性主机密钥和测试凭据，客户端核对指纹。服务提供内存中的目录，Shell 只记录收到的字节数，不能执行系统命令。检查初次挂载和通过目录选择器切换 alpha、beta、alpha 的全过程，预期只有一个连接、一个 Shell，既无预设切换也无终端输入。该测试不涉及用户主机或远端工作区服务。
+
+还可以用 `follow`、`markdown` 和 `chat-markdown` 作为 `DW_DUAL_CHECK` 的值，验证调整窗口尺寸、代码块退出和模拟聊天响应。设置 `DW_VERIFY_PREVIEW_PACKAGE=1` 后会先校验试用包中的程序与构建副本哈希一致，再直接测试交付目录。
+
 ## 统一远程工作区验收
 
 从仓库根目录执行 `node tools/workbench/dual-browser.cjs --remote-workspace`，使用两个模拟会话验证同路径标签、大小写、混合目录、远端搜索、创建文件与本地恢复。真实主机检查只在已明确授权的新临时目录中运行。预先核对 OpenSSH known_hosts 里的主机身份，准备隔离的 reportsremote 前缀构建，再执行 `python tools/workbench/verification-live.py reportsremotefinal --host 主机 --user 账户 --tree`。仅通过密码提示输入，禁止在命令行或文件中传递密码。测试会启动临时工作区服务、创建独立 Git 仓库、读写测试文件、运行测试目标、断开重连并清理。服务复用策略需另行授权验证。
