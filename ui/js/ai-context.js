@@ -57,7 +57,7 @@
     const nodes=[];
     const walker=document.createTreeWalker(host,NodeFilter.SHOW_TEXT);
     for(let node=walker.nextNode();node;node=walker.nextNode()){
-      if(!node.parentElement.closest('code, pre, button, a') && /\[\d+\]/.test(node.data)) nodes.push(node);
+      if(!node.parentElement.closest('code, pre, button, a, .chat-math, .chat-notes, .chat-diagram') && /\[\d+\]/.test(node.data)) nodes.push(node);
     }
     for(const node of nodes){
       const body=document.createDocumentFragment();

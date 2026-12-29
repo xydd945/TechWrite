@@ -1,5 +1,5 @@
-/* A single active text request. Stream plain Text nodes and parse Markdown once,
- * after completion. Only a finished, locally committed turn enters history. */
+/* One active request. Stream stable Markdown blocks and reparse finalized
+ * output once for cross-block references. Persist only committed turns. */
 (function(SF) {
   'use strict';
   const refs=SF.assistantRefs;
@@ -11,7 +11,7 @@
       const container=node('div','agent-msg '+author);
       const meta=node('div','agent-msg-meta',author==='assistant'?'助手':'你');
       const bubble=node('div','agent-bubble');
-      if(text)bubble.textContent=text;
+      if(text)bubble.append(render(text,{compact:author==='user'}));
       container.append(meta,bubble);
       return {container,meta,bubble};
     }
@@ -30,7 +30,9 @@
       turn.frame=0;
       const end=pinned();
       if(turn.pending){
-        turn.body.appendData(turn.pending);
+        turn.raw+=turn.pending;
+        if(turn.preview)turn.preview.append(turn.pending);
+        else turn.body.appendData(turn.pending);
         turn.pending='';
       }
       turn.meta.textContent='助手 · '+turn.phase;
@@ -46,17 +48,33 @@
         case 'delta': SF.orb?.state('stream');turn.phase='正在回答';turn.pending+=data.text||'';break;
         default:return;
       }
-      if(!turn.frame)turn.frame=requestAnimationFrame(()=>paint(turn));
+      if(!turn.frame&&!turn.timer){
+        const delay=turn.preview?Math.max(0,turn.nextPaint-performance.now()):0;
+        const enqueue=()=>{
+          turn.timer=0;
+          if(still(turn))turn.frame=requestAnimationFrame(()=>{
+            paint(turn);turn.nextPaint=performance.now()+80;
+          });
+        };
+        if(delay)turn.timer=setTimeout(enqueue,delay);
+        else enqueue();
+      }
     }
     function finish(turn) {
-      cancelAnimationFrame(turn.frame);
+      clearTimeout(turn.timer);cancelAnimationFrame(turn.frame);
+      turn.preview=turn.body=null;turn.raw=turn.pending='';
       active=null;
       setBusy(false);
     }
     function interrupted(turn,reason) {
       if(!still(turn))return;
       const wasPinned=pinned();
-      paint(turn);
+      clearTimeout(turn.timer);cancelAnimationFrame(turn.frame);
+      if(turn.preview){
+        const raw=turn.raw+turn.pending;
+        if(raw)turn.bubble.replaceChildren(format(raw,turn.items));
+        else turn.bubble.replaceChildren();
+      }else paint(turn);
       turn.meta.textContent='助手 · 未加入历史';
       turn.container.classList.remove('streaming');
       turn.container.classList.add('ai-interrupted');
@@ -134,9 +152,10 @@
       const user=append('user',question,null,true);
       if(items.length)user.append(refs.chips(items));
       const turn=active={...row('assistant'),root,requestId,id,question,items,destination,
-        body:document.createTextNode(''),pending:'',phase:'整理上下文',frame:0};
+        body:document.createTextNode(''),preview:SF.chatMarkdown?.stream(el.log.ownerDocument),
+        pending:'',raw:'',phase:'整理上下文',frame:0,timer:0,nextPaint:0};
       turn.container.classList.add('streaming');
-      turn.bubble.append(turn.body);
+      turn.bubble.append(turn.preview?.host||turn.body);
       el.log.append(turn.container);
       state.requestStartedAt=state.stepStartedAt=Date.now();
       turn.meta.textContent='助手 · '+turn.phase;
@@ -152,8 +171,10 @@
         const answer=await SF.api.invoke('agent_prompt',{sessionId:id,chat,text});
         if(!still(turn))return;
         if(answer?.kind==='partial'){
-          turn.body.data=answer.text||'';
-          turn.pending='';
+          if(answer.text){
+            turn.body.data=turn.raw=answer.text;
+            turn.pending='';
+          }
           interrupted(turn,answer.warning);
           return;
         }
