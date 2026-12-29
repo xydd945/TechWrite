@@ -1,12 +1,13 @@
 
 'use strict';
 const assert=require('node:assert/strict');
+const sample=path=>require('node:fs').readFileSync('docs/example/Atlas/'+path,'utf8').replaceAll('\r\n','\n');
 const files={
-  'View.md':'# Atlas\n\n## 接口约束\n\n时钟采样与数据有效对齐。',
+  'View.md':sample('Atlas.md'),
   'Example.mdown':'# 图表',
   'Review.MARKDOWN':'# 审阅',
   'Timing.txt':'# keep this literal\n\n**not markdown**\n\tend',
-  'Receiver.sv':'module receiver;\n  wire ready;\nendmodule',
+  'Receiver.sv':sample('rtl/capture_lane.sv').replace('module capture_lane','module receiver'),
   'Script.py':'# setup\nprint("ok")\n'
 };
 module.exports=async({page,ev,wait,shot,native=false})=>{
@@ -41,8 +42,9 @@ module.exports=async({page,ev,wait,shot,native=false})=>{
   }
   try{
     await open('View.md');await check(true,true);
+    await shot('document-and-avatar');
     await ev("SF.appActions.setView('wysiwyg')");
-    await page.locator('#doc').click();await page.keyboard.press('Control+e');await wait(180);
+    await page.locator('#doc').focus();await page.keyboard.press('Control+e');await wait(180);
     assert.equal(await ev('SF.appActions.getView()'),'source');
     for(const name of ['Timing.txt','Receiver.sv','Script.py']){
       await open(name);assert.equal(await check(false,name==='Receiver.sv'),'code');

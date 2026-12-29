@@ -119,3 +119,34 @@ cargo test --offline --release --locked --manifest-path wave-core/Cargo.toml --l
 - `DigWriter-3.8.0-Wave-Preview-r3.zip` 的 SHA-256 为 `fe4657712408ab2bc710596860bfd82fade184f2b9dbf7ad9b2414543de1ed70`。
 - `dig-writer.exe` 的 SHA-256 为 `8d2d81223d232a4a47e3ca19e1da1f373901ec8f8978f7f7782b4dd154fce0c4`。
 - 测试入口为 `tools/workbench/dual-browser.cjs --mermaid-zoom` 和 `--avatar-surface`。后者使用已校验的 `DW_AVATAR_PACK`，通过 `DW_SCHEME` 与 `DW_SCALE` 指定系统配色和缩放。桌面测试使用 `DW_DUAL_CHECK=mermaid-zoom` 或 `avatar-surface`。打包、安装复测和校验共用 `DW_WAVE_PREVIEW_REVISION=r3`。
+
+## r4 · 人物不透明、动效控制、Markdown 视图与安装选项
+
+应用源代码见 `a3c3e19`、`4526c4c` 和 `bc8a95c`，打包校验见 `8c8ac92`。本地构建 `wavepreview380i` 使用原波形试用版标识，安装时可以在原目录更新。未签名，未公开发布。使用隔离的测试配置和 Atlas 教学数据，没有清除真实用户配置，没有连接真实远端主机或模型服务。
+
+|检查项|实测结果与边界|
+|---|---|
+|人物不透明|移除默认 80%、悬停 20% 和闲置淡出，旧透明度偏好不再生效。Edge 在 100%、150%、225% 缩放下检查深浅背景、悬停和键盘焦点。打包后的 WebView2 在 150% 缩放下用固定画面取样，四种情况下衣服同一点均为 `#A6524A`，轮廓外六个采样点与底色一致，边缘未遮住分隔线，透明区域可点击。|
+|系统减弱动效|开启系统减弱动效时，旧版画面停止而菜单仍显示「暂停动效」。新版菜单与实际状态一致，右键选择「开启动效（仅精灵）」后，打包版 Izumi 的眼球 X 参数写入从 0 次恢复到观察期间的 60 次。重启保留选择。主动暂停、恢复、跟随系统和运行时改变减弱动效均已验证。未在报障的其他电脑上复现，无法确认每台机器的具体原因。|
+|逐模型复核|Tororo、Chitose、Izumi、Shizuku、Cleveland 五个预载模型均通过 WebView2 首帧和动作检查。测试时固定人物位置，排除真实鼠标事件与自动输入交错的影响，向隔离窗口发送左上和右下两个位置的指针事件，读取实际 Cubism 2 或 3 参数。五个模型的水平分量均由负变正，垂直分量均由正变负。导入模型的独立测试使用真实控件与 WebGL 几何测试样本，未逐个验证用户自带素材。|
+|文档视图|桌面程序检查 `.md`、`.mdown`、`.MARKDOWN`、`.txt`、SystemVerilog、Python、PDF、HTML 和模拟远端内容。Markdown 的视图菜单、命令面板、工具条分别提供三种模式。其他格式不显示这三项，普通文本和代码不再接管 Ctrl+E。原文、代码块退出、Tab 缩进、Mermaid 放大和独立窗口回归通过。|
+|安装卡片|选项默认关闭，勾选后在原卡片内确认，按 Esc 取消。测试安装包内嵌的页面和模拟 IPC，150% 缩放下检查普通和窄窗口。安装失败、取消授权和预览模式均不能发起重置。|
+|配置保护|只有交互安装成功后，原用户进程才在对应产品的本地应用目录写入一次性 UUID。常规主窗口在加载主题前按明确的键和字段清单重置偏好。测试覆盖正式版与试用版隔离、错误令牌、未知文件保护、写失败回滚、重复加载、保留命名预设、个人图片、凭据相关设置及草稿。原生标记读写与应用启动分层验证，未在真实用户配置上执行清除。|
+|构建与安装|前端回归 140/140。桌面 Rust 242 项通过、13 项忽略。正式版和试用版安装器单测分别通过 12、13 项，各忽略 1 项。独立无注册表安装样本验证初装、只读阻止、重装、内置模型修复、卸载、原日志和个人包保留，比对 2,214 项文件哈希。另核对本地安装包内嵌安装引擎与卡片原文。|
+
+### 复验入口
+
+- `tools/workbench/dual-browser.cjs` 可分别传入 `--avatar-surface`、`--motion-policy`、`--avatar-tracking`、`--markdown-only`、`--preferences-startup`。角色测试需要已校验的 `DW_AVATAR_PACK` 和 `DW_OFFICE_PACK=1`。
+- 打包与安装检验使用 `DW_WAVE_PREVIEW_REVISION=r4`。运行 `tools/workbench/dual-desktop.ps1 wavepreview380i` 前设置 `DW_VERIFY_PREVIEW_PACKAGE=1`，`DW_DUAL_CHECK` 可选 `avatar-surface`、`motion-policy`、`avatar-tracking`、`markdown-only`、`avatar-pack`、`mermaid-zoom`。预载模型全量首帧测试另设 `DW_OFFICE_PACK=1` 和 `DW_PACK_SWEEP=1`。
+- `tools/test-installer.js`、`tools/test-setup-preferences.js` 与 `tools/workbench/installer-smoke.ps1 -WavePreview` 分别检查安装卡片、重置清单与独立安装样本。对比图见本机构建目录 `dist/DigWriter-3.8.0-Wave-Preview-r4-screens/index.html`。
+
+### 本地交付校验
+
+|文件|字节|SHA-256|
+|---|---:|---|
+|`DigWriter_3.8.0_Wave-Preview-r4_x64-setup.exe`|134352384|`ea5de38c78f514268c33bf4a5c93fbf8b2bcde1e8d467c36290038c9f4af7bab`|
+|`DigWriter-3.8.0-Wave-Preview-r4.zip`|136612340|`f32b60c45694fd610a961f57d63be1b15cd67d9b64d9b15a42e0a2c8b456b056`|
+|`dig-writer.exe`|105675264|`3f32fe5ff7b80ca3b4b492fc47193bf2bd47e382b871fd3d8e0255cf9c270d6d`|
+|`DigWriter-Avatars.dwpack`|17322499|`88dc7bb0130bd9b79b3733dbc440f210789556d1a0adcd125e4ddac0254754e2`|
+
+安装包内置五个角色、Lumi 和运行库。本机解压目录另附同一模型包，便携 ZIP 沿用独立模型包方式。

@@ -82,6 +82,9 @@ if(process.argv.includes('--panel-find')){
 if(process.argv.includes('--follow')){
  await require('./assistant-follow.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
 }
+if(process.argv.includes('--avatar-tracking')){
+ await require('./avatar-tracking.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
+}
 if(process.argv.includes('--motion-policy')){
  await require('./motion-policy.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
 }
