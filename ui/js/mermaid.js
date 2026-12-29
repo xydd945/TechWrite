@@ -38,7 +38,8 @@ window.SF.mermaid = (function () {
     var naturalH = parseFloat(svgEl.getAttribute('data-sf-mermaid-h') || '') || 0;
     if (!(naturalW > 0) || !(naturalH > 0)) return;
     var zoom = editorScale();
-    var viewH = Math.max(280, Math.min(window.innerHeight * 0.62, 620)) * zoom;
+    var owner=svgEl.ownerDocument?.defaultView||window;
+    var viewH = Math.max(280, Math.min(owner.innerHeight * 0.62, 620)) * zoom;
     var capW = fitCap(naturalW, naturalH, viewH) * zoom;
     svgEl.style.width = 'min(100%, ' + Math.max(1, Math.round(capW)) + 'px)';
     svgEl.style.height = 'auto';
@@ -195,6 +196,8 @@ window.SF.mermaid = (function () {
       var svgEl = canvas.querySelector('svg');
       if (svgEl) {
         svgEl.setAttribute('role', 'img');
+        canvas.tabIndex=0;
+        canvas.setAttribute('aria-label','Mermaid 图，Ctrl 加滚轮缩放，拖动平移，双击展开大图');
         /* flowchart 的描边不吃 nodeBorder，渲染后用主题线色补一遍，否则节点跟底色糊在一起。 */
         var nodeLine = cssVar('--line', '#3c3c3c');
         Array.prototype.forEach.call(

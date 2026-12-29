@@ -14752,6 +14752,9 @@
         if (hasCaption) figItems.push(ctxItem('删除题注', function () { removeFigureCaption(docFig); }, { icon: '⌫', danger: true }));
       }
       if (figEl.classList && figEl.classList.contains('sf-mermaid')) {
+        const viewport=figEl.querySelector('.sf-mermaid-canvas');
+        if(viewport?.querySelector('svg'))figItems.push(ctxItem('展开 Mermaid 大图',()=>SF.diagramZoom.open(viewport),
+          {id:'mermaid.expand',glyph:'zoom',hint:'双击图表'}));
         figItems.push(ctxItem('复制 Mermaid 源码', function () {
           copyText(figEl.getAttribute('data-sf-mermaid-src') || '', '已复制 Mermaid 源码');
         }, { icon: '⧉' }));

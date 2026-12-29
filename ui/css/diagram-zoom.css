@@ -1,0 +1,49 @@
+/* The viewport stays in normal flow. The zoomed layer is composited
+   separately and its controls never become editor or export content. */
+article figure.sf-mermaid .sf-mermaid-canvas[tabindex],
+#agent-panel .chat-diagram[data-diagram=mermaid],
+.diagram-stage{overflow:clip;cursor:zoom-in;touch-action:pan-y;isolation:isolate}
+article figure.sf-mermaid .sf-mermaid-canvas[tabindex]:focus-visible,
+#agent-panel .chat-diagram[data-diagram=mermaid]:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+article figure.sf-mermaid .sf-mermaid-canvas>svg,
+#agent-panel .chat-diagram[data-diagram=mermaid] img,
+.diagram-stage>img{transform-origin:center;transform-box:border-box;user-select:none;-webkit-user-drag:none}
+#agent-panel .chat-diagram[data-diagram=mermaid] img{min-width:0}
+.diagram-controls{display:inline-flex;align-items:center;gap:2px;user-select:none;color:var(--ink)}
+.diagram-float{position:fixed;z-index:1130;padding:3px;border:1px solid var(--line);border-radius:9px;
+  background:var(--paper-2);box-shadow:0 3px 12px #0002}
+.diagram-float.diagram-chat-tools{padding:1px;gap:0;box-shadow:none}
+.diagram-controls.diagram-chat-tools button{min-width:24px;height:24px;padding:3px}
+.diagram-controls button,.diagram-reader header>button{border:0;outline-offset:1px;background:transparent;
+  color:inherit;display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;padding:4px;
+  cursor:pointer;border-radius:6px;font:500 12px/1 var(--interface,system-ui);box-sizing:border-box}
+.diagram-controls button:disabled{opacity:.35;cursor:default}
+.diagram-controls button:hover:not(:disabled),.diagram-reader header>button:hover{background:var(--accent-bg);color:var(--accent-link)}
+.diagram-controls button:focus-visible,.diagram-reader header>button:focus-visible{outline:2px solid var(--accent)}
+.diagram-controls button[data-diagram-action=fit]{min-width:48px;font-family:var(--font-mono,monospace);font-variant-numeric:tabular-nums}
+.diagram-controls button[data-diagram-action=expand]{margin-left:3px}
+dialog.diagram-reader{width:calc(100vw - 48px);max-width:none;height:calc(100dvh - 48px);max-height:none;
+  overflow:hidden;border-radius:12px;box-shadow:var(--dialog-shadow);border:1px solid var(--line);
+  color:var(--ink);background:var(--paper);padding:0;margin:auto;box-sizing:border-box}
+dialog.diagram-reader[open]{display:flex;flex-direction:column}
+.diagram-reader::backdrop{background:#050c16aa}
+.diagram-reader header{display:flex;flex:none;align-items:center;gap:14px;min-height:43px;
+  background:var(--paper-2);border-bottom:1px solid var(--line-soft);padding:0 10px 0 16px;
+  font:13px/1.5 var(--interface,system-ui)}
+.diagram-reader header>span{color:var(--ink-soft);font-size:12px}
+.diagram-reader .diagram-controls{margin-left:auto}
+.diagram-stage{display:grid;place-items:center;flex:1;min-height:0;min-width:0;outline:none;
+  background-image:radial-gradient(color-mix(in srgb,var(--ink-soft) 14%,transparent) .7px,transparent .9px);
+  background-size:16px 16px;touch-action:none;cursor:grab}
+.diagram-stage.diagram-paper{background:#fff}
+.diagram-stage>img{display:block;max-width:none;max-height:none;pointer-events:none}
+.diagram-stage:active,.sf-mermaid-canvas[tabindex]:active{cursor:grabbing}
+@media(max-width:620px){
+ dialog.diagram-reader{width:calc(100vw - 12px);height:calc(100dvh - 12px)}
+ .diagram-reader header{gap:6px;padding-inline:8px}
+ .diagram-reader header>span{display:none}
+}
+@media print{
+ .diagram-controls,.diagram-reader{display:none!important}
+ article figure.sf-mermaid .sf-mermaid-canvas>svg{transform:none!important}
+}

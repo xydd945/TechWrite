@@ -129,7 +129,11 @@
         img.alt=name+' 图表';img.title='单击切换原始大小';
         img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
         await img.decode();
-        img.onclick=()=>img.classList.toggle('expanded');
+        if(name==='mermaid'&&SF.diagramZoom){
+          view.dataset.diagram='mermaid';view.tabIndex=0;img.draggable=false;
+          img.title='Ctrl 加滚轮缩放，拖动平移，单击切换原始大小，双击展开大图';
+          view.onclick=e=>SF.diagramZoom.toggleActual(view,e);
+        }else img.onclick=()=>img.classList.toggle('expanded');
         const log=view.closest('.agent-log');
         const pinned=log&&log.scrollHeight-log.clientHeight-log.scrollTop<60;
         view.replaceChildren(img);if(pinned)log.scrollTop=log.scrollHeight;

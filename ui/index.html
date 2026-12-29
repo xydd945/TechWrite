@@ -72,6 +72,7 @@
 <link rel="stylesheet" href="css/assistant-orb.css">
 <link rel="stylesheet" href="css/assistant-character.css">
 <link rel="stylesheet" href="css/assistant-gallery.css">
+<link rel="stylesheet" href="css/diagram-zoom.css">
 <link rel="stylesheet" href="css/document-map.css">
 <link rel="stylesheet" href="css/vscode-themes.css">
 </head>
@@ -2125,7 +2126,8 @@
       <tr><td>图注</td><td><code>![图](pic.png)</code> 下一行 <code>*图 1 说明*</code>，导出时保留题注。</td></tr>
       <tr><td>引用</td><td><code>&gt; 引用段落</code>；跨文档引用用 <code>[[文档#标题]]</code> 语法插入锚点链接。</td></tr>
       <tr><td>表格</td><td>标准 Markdown 表格；<kbd class="help-kbd">Alt + Shift + F</kbd> 一键对齐列宽；右键可增删行列。</td></tr>
-      <tr><td>图表</td><td>mermaid 代码块、寄存器图（regmap 表）、WaveDrom 时序图（时钟 / 握手模板见正文右键菜单）。</td></tr>
+      <tr><td>图表</td><td>Mermaid 流程图、寄存器图（regmap 表）、WaveDrom 时序图（时钟 / 握手模板见正文右键菜单）。</td></tr>
+      <tr><td>Mermaid 缩放</td><td>在图上按住 Ctrl 滚轮缩放，放大后拖动平移。双击展开大图，滚轮缩放，双击或按 0 恢复适配，Esc 返回。</td></tr>
       <tr><td>标注 / 术语</td><td>划词后可建动态笔记与静态锚点；术语表整篇替换与引用需在渲染视图操作。</td></tr>
     </table>
   </div>
@@ -2875,6 +2877,7 @@
 <script src="js/register-space.js"></script>
 <script src="js/wavedrom.js"></script>
 <script src="js/mermaid.js"></script>
+<script src="js/diagram-zoom.js"></script>
 <script src="js/outline.js"></script>
 <script src="js/figure-panel.js"></script>
 <script src="js/pdfoutline.js"></script>
