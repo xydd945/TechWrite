@@ -102,3 +102,20 @@ cargo test --offline --release --locked --manifest-path wave-core/Cargo.toml --l
 - 正式版安装器的 10 项和试用版安装器的 11 项单元测试均通过。另用原有正式版入口编译安装引擎，产品名、版本和说明与原 3.8.0 引擎一致。
 
 构建入口为 `tools/workbench/build-wave-setup.ps1`，使用当前版本已校验的试用版目录、独立 SHA-256 清单、Inno Setup 7 和锁定的 Rust 依赖。通过 `tools/workbench/installer-smoke.ps1 -WavePreview` 运行隔离检验，正式版继续使用原有发布流程。
+
+## r3 · Live2D 透明背景与 Mermaid
+
+本地修订 r3 以 `0081f85` 的应用代码构建，延用原波形试用版的应用标识。测试打包后的程序时使用独立窗口、临时配置和生成的本地样例，未连接 SSH 主机或远程模型。版本号仍显示 3.8.0。安装器未签名，未公开发布。
+
+|项目|结果|
+|---|---|
+|黑底复现|系统深色模式下，旧的嵌入页与宿主配色不一致。虽然 CSS 背景报告为透明，实际截图中角色画布仍压暗底色和分隔线。|
+|背景修复|沙箱内外使用同一固定配色，仅作用于角色画布。Edge 在系统浅色和深色分别测试 100%、150%、225% 缩放，共六种组合。逐行检查画布两边，分隔线的颜色和外侧一致。225% 时画布为 405 × 540 物理像素。|
+|预载与交互|桌面 WebView2 在系统深色模式下复验透明区域。五个预载模型均渲染了首帧，验证了切换、重启恢复、悬停、焦点提示和眼球跟随。|
+|Mermaid|横向流程图、长竖图、分屏预览、独立编辑器窗口和 AI 回复均可独立缩放。验证了鼠标锚点、平移、恢复适配、大图查看、关闭后的焦点、正文不滚动及源码和题注不变。AI 回复中的原始大小切换仍然可用。|
+|安装与回归|139 组前端回归通过。隔离安装复验了初次安装、只读保护、重装修复、卸载和 2,214 项文件哈希。|
+
+- `DigWriter_3.8.0_Wave-Preview-r3_x64-setup.exe` 共 134,334,976 字节，SHA-256 为 `5a5c839f3c35747df22b96965733c0b5e1f486cb974c061d7b501750263e539f`。
+- `DigWriter-3.8.0-Wave-Preview-r3.zip` 的 SHA-256 为 `fe4657712408ab2bc710596860bfd82fade184f2b9dbf7ad9b2414543de1ed70`。
+- `dig-writer.exe` 的 SHA-256 为 `8d2d81223d232a4a47e3ca19e1da1f373901ec8f8978f7f7782b4dd154fce0c4`。
+- 测试入口为 `tools/workbench/dual-browser.cjs --mermaid-zoom` 和 `--avatar-surface`。后者使用已校验的 `DW_AVATAR_PACK`，通过 `DW_SCHEME` 与 `DW_SCALE` 指定系统配色和缩放。桌面测试使用 `DW_DUAL_CHECK=mermaid-zoom` 或 `avatar-surface`。打包、安装复测和校验共用 `DW_WAVE_PREVIEW_REVISION=r3`。
