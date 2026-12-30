@@ -14,8 +14,9 @@ module.exports=label=>{
   const [prefix,kind,name,guide]=match;
   // A local revision gets new output filenames, but shares the original
   // installer identity, settings and upgrade path.
-  const revision=prefix==='wavepreview'?(process.env.DW_WAVE_PREVIEW_REVISION||''):'';
-  if(revision&&!/^r[1-9][0-9]{0,5}$/.test(revision))throw Error('Expected a wave revision such as r2');
+  const revision=prefix==='wavepreview'?(process.env.DW_WAVE_PREVIEW_REVISION||''):
+    prefix==='rtlpreview'?(process.env.DW_RTL_PREVIEW_REVISION||''):'';
+  if(revision&&!/^r[1-9][0-9]{0,5}$/.test(revision))throw Error('Expected a preview revision such as r2');
   const suffix=revision?'-'+revision:'';
   return {
     prefix,suffix,identity:kind+'Preview',binary:'digwriter-'+kind.toLowerCase()+'-preview',

@@ -286,6 +286,43 @@ fn room(dir: &Path, reserve: u64) -> Result<u64, String> {
     }
     Ok(n)
 }
+// Windows can access a long file but still reject the same path as a
+// process working directory (ERROR_DIRECTORY). Keep an isolated job folder
+// on the configured cache volume, without falling back to the system drive.
+fn extraction_directory(base: &Path, local: bool) -> Result<PathBuf, String> {
+    let leaf = format!("fsdb-{}", uuid::Uuid::new_v4().simple());
+    let dir = base.join(&leaf);
+    #[cfg(windows)]
+    if local {
+        use std::os::windows::ffi::OsStrExt;
+        let fits = |p: &Path| p.join("window.vcd").as_os_str().encode_wide().count() < 260;
+        if !fits(&dir) {
+            // policy() owns <folder>/DigWriterWaves/<project SHA-256>.
+            // Only omit the hash segment when it is a plain child. Never
+            // walk above the cache root or follow a project junction.
+            let error = "FSDB 转换工作目录过长，请在「波形缓存与磁盘余量」中选择较短的目录";
+            let parent = base
+                .parent()
+                .filter(|p| p.ends_with("DigWriterWaves"))
+                .ok_or(error)?;
+            let key = base
+                .file_name()
+                .and_then(|s| s.to_str())
+                .filter(|s| s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit()))
+                .ok_or(error)?;
+            if base.canonicalize().map_err(|_| error)?
+                != parent.canonicalize().map_err(|_| error)?.join(key)
+            {
+                return Err(error.into());
+            }
+            let short = parent.join(leaf);
+            return fits(&short).then_some(short).ok_or_else(|| error.into());
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = local;
+    Ok(dir)
+}
 pub(super) async fn convert(
     import: Import,
     input: &Path,
@@ -307,9 +344,7 @@ pub(super) async fn convert(
         builder.mode(0o700);
         builder
     };
-    let dir = policy
-        .directory
-        .join(format!("fsdb-{}", uuid::Uuid::new_v4().simple()));
+    let dir = extraction_directory(&policy.directory, import.session_id.is_none())?;
     builder.create(&dir).map_err(|e| e.to_string())?;
     let temp = Temp { dir };
     let budget = room(&temp.dir, policy.reserve_bytes)?.min(policy.disk_bytes);
@@ -492,6 +527,26 @@ mod tests {
             .starts_with("exec env HISTFILE=/dev/null bash -ic "));
         import.program = Some("fsdb2vcd -x".to_string());
         assert!(remote_command(&args, 4 * MIB, &import).is_err());
+    }
+    #[cfg(windows)]
+    #[test]
+    fn long_local_paths_keep_temp_on_the_configured_cache_volume() {
+        use std::os::windows::ffi::OsStrExt;
+        let root = std::env::temp_dir().join(format!("dw-test-{}", uuid::Uuid::new_v4().simple()));
+        let folder = root
+            .join("x".repeat(157usize.saturating_sub(root.as_os_str().encode_wide().count())))
+            .join("DigWriterWaves");
+        let base = folder.join("a".repeat(64));
+        std::fs::create_dir_all(&base).unwrap();
+        let long = extraction_directory(&base, false).unwrap();
+        assert!(long.starts_with(&base));
+        assert!(long.as_os_str().encode_wide().count() > 258);
+        let short = extraction_directory(&base, true).unwrap();
+        assert_eq!(short.parent(), Some(folder.as_path()));
+        assert!(short.join("window.vcd").as_os_str().encode_wide().count() < 260);
+        assert_ne!(short, extraction_directory(&base, true).unwrap());
+        assert!(extraction_directory(&base.join("unknown"), true).is_err());
+        std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn fsdb_filters_and_quoting() {
