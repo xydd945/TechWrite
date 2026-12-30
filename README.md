@@ -24,7 +24,7 @@
 DigWriter 面向 FPGA、数字电路和嵌入式团队。可以先在 PDF 定位网络名，沿实例走到信号定义，在寄存器表里核对偏移，再把仿真波形和命令结果写进评审记录。文档和源码仍放在你的项目文件夹里，可以用 Git 审阅和交付。常用阅读、编辑、图谱、离线识别与 HDL 分析均在本机运行。SSH 和模型服务按需连接。
 
 <!-- digwriter-version -->
-当前版本 **v3.9.0**。 从流程面板运行内置 Yosys，先看 RTL，再查看完整门级图。支持远端文件夹拖放上传、标签排序、多语言高亮和变量悬浮提示，修复跳转历史被遮挡的问题。同步改进波形、频谱、查找替换、独立终端和 Live2D 模型预览。 TechWrite 是仓库名，应用沿用 DigWriter 产品身份。 [发布页](https://github.com/xydd945/TechWrite/releases/tag/v3.9.0) · [变更记录](CHANGELOG.md)
+当前版本 **v3.10.0**。 RTL 文件可按模块生成例化代码，批量调整参数和端口连接，预览后插入或复制。FSDB 提取改为后台任务，支持查看进度、取消和失败重试，等待时可以继续编辑。 TechWrite 是仓库名，应用沿用 DigWriter 产品身份。 [发布页](https://github.com/xydd945/TechWrite/releases/tag/v3.10.0) · [变更记录](CHANGELOG.md)
 <!-- /digwriter-version -->
 
 ## 安装和启动
