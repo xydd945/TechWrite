@@ -120,8 +120,11 @@ def serve():
         except OSError:return
         t=ssh.Transport(c);t.add_server_key(key)
         t.set_subsystem_handler('sftp',ssh.SFTPServer,Files)
+        # A first-use host-key prompt closes the provisional connection.
+        # On Windows a peer abort can surface as WinError 10053 instead of
+        # EOF. Keep listening for the new connection after confirmation.
         try:t.start_server(server=Peer())
-        except (EOFError,ssh.SSHException):t.close()
+        except (EOFError,ConnectionError,ssh.SSHException):t.close()
 threading.Thread(target=serve,daemon=True).start()
 fp='SHA256:'+base64.b64encode(hashlib.sha256(key.asbytes()).digest()).decode().rstrip('=')
 print(json.dumps({'fingerprint':fp,'port':server.getsockname()[1],'secret':secret}),flush=True)
