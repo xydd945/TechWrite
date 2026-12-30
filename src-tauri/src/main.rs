@@ -2810,6 +2810,7 @@ fn main() {
         .manage(studio_tools::Services::default())
         .manage(hdl_tasks::Runs::default())
         .manage(file_import::Imports::default())
+        .manage(ssh::tree::Uploads::default())
         .manage(device_archive::Archives::default())
         .manage(AppState {
             workspace: Mutex::new(cwd),
@@ -2889,6 +2890,12 @@ fn main() {
             ssh::workspace::open_workspace_window,
             ssh::workspace::workspace_intent,
             ssh::workspace::ssh_workspace_edit,
+            ssh::tree::ssh_tree_plan,
+            ssh::tree::ssh_tree_remove,
+            ssh::tree::ssh_tree_copy,
+            ssh::tree::ssh_tree_upload_start,
+            ssh::tree::ssh_tree_upload_chunk,
+            ssh::tree::ssh_tree_upload_finish,
             ssh::workspace::ssh_workspace_range,
             ssh::workspace::ssh_workspace_job,
             ssh::workspace::ssh_workspace_query,

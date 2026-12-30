@@ -7,7 +7,7 @@ use russh::{
 };
 use russh_sftp::protocol::{self as ftp, FileAttributes, SftpHandle, SftpString, StatusCode};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{
         atomic::{AtomicUsize, Ordering},
         Arc, Mutex,
@@ -22,6 +22,8 @@ pub(crate) struct Lab {
     pub logins: Arc<AtomicUsize>,
     pub peers: Arc<Mutex<Vec<server::Handle>>>,
     pub files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    pub dirs: Arc<Mutex<HashSet<String>>>,
+    pub links: Arc<Mutex<HashMap<String, String>>>,
     pub failure: Arc<AtomicUsize>,
     stop: Arc<tokio::sync::Notify>,
 }
@@ -41,6 +43,8 @@ impl Lab {
                 "/lab/Atlas.md".into(),
                 "# Atlas remote\n\nADC 与时钟约束\n".as_bytes().to_vec(),
             )]))),
+            dirs: Arc::new(Mutex::new(HashSet::from(["/lab".into(), "/".into()]))),
+            links: Default::default(),
             failure: Default::default(),
         };
         let config = Arc::new(server::Config {
@@ -202,6 +206,17 @@ struct Files {
 impl Files {
     fn attrs(&self, path: &str) -> Result<FileAttributes, StatusCode> {
         let mut attrs = FileAttributes::dummy();
+        attrs.mtime = Some(1760000000);
+        if self.lab.dirs.lock().unwrap().contains(path) {
+            attrs.permissions = Some(0o40755);
+            attrs.size = Some(0);
+            return Ok(attrs);
+        }
+        if let Some(target) = self.lab.links.lock().unwrap().get(path) {
+            attrs.permissions = Some(0o120777);
+            attrs.size = Some(target.len() as u64);
+            return Ok(attrs);
+        }
         attrs.size = Some(
             self.lab
                 .files
@@ -211,7 +226,6 @@ impl Files {
                 .ok_or(StatusCode::NoSuchFile)?
                 .len() as u64,
         );
-        attrs.mtime = Some(1760000000);
         attrs.permissions = Some(0o100644);
         Ok(attrs)
     }
@@ -238,7 +252,9 @@ impl russh_sftp::server::Handler for Files {
     }
     async fn realpath(&mut self, id: u32, path: SftpString) -> Result<ftp::Name, Self::Error> {
         let value = path.to_string();
+        let links = self.lab.links.lock().unwrap();
         let actual = match value.as_str() {
+            p if links.contains_key(p) => &links[p],
             "." | "" => "/lab",
             "/lab/report/escape.css" => "/unrelated/escape.css",
             p => p,
@@ -255,15 +271,69 @@ impl russh_sftp::server::Handler for Files {
             handle: path.into(),
         })
     }
-    async fn readdir(&mut self, id: u32, _: SftpHandle) -> Result<ftp::Name, Self::Error> {
+    async fn mkdir(
+        &mut self,
+        id: u32,
+        path: SftpString,
+        _: FileAttributes,
+    ) -> Result<ftp::Status, Self::Error> {
+        if self.attrs(&path).is_ok() {
+            return Err(StatusCode::Failure);
+        }
+        self.lab.dirs.lock().unwrap().insert(path.to_string());
+        Ok(Self::ok(id))
+    }
+    async fn rmdir(&mut self, id: u32, path: SftpString) -> Result<ftp::Status, Self::Error> {
+        let name = path.to_string();
+        let prefix = format!("{name}/");
+        if self
+            .lab
+            .files
+            .lock()
+            .unwrap()
+            .keys()
+            .any(|p| p.starts_with(&prefix))
+            || self
+                .lab
+                .links
+                .lock()
+                .unwrap()
+                .keys()
+                .any(|p| p.starts_with(&prefix))
+        {
+            return Err(StatusCode::Failure);
+        }
+        let mut dirs = self.lab.dirs.lock().unwrap();
+        if dirs.iter().any(|p| p.starts_with(&prefix)) || !dirs.remove(&name) {
+            return Err(StatusCode::Failure);
+        }
+        Ok(Self::ok(id))
+    }
+    async fn readdir(&mut self, id: u32, handle: SftpHandle) -> Result<ftp::Name, Self::Error> {
         if self.finished {
             return Err(StatusCode::Eof);
         }
         self.finished = true;
-        Ok(ftp::Name {
-            id,
-            files: vec![ftp::File::new("Atlas.md", self.attrs("/lab/Atlas.md")?)],
-        })
+        let prefix = format!(
+            "{}/",
+            String::from_utf8_lossy(handle.as_bytes()).trim_end_matches('/')
+        );
+        let mut children: Vec<_> = self.lab.files.lock().unwrap().keys().cloned().collect();
+        children.extend(self.lab.dirs.lock().unwrap().iter().cloned());
+        children.extend(self.lab.links.lock().unwrap().keys().cloned());
+        let mut files = Vec::new();
+        for path in children {
+            if let Some(name) = path
+                .strip_prefix(&prefix)
+                .filter(|n| !n.is_empty() && !n.contains('/'))
+            {
+                files.push(ftp::File::new(name, self.attrs(&path)?));
+            }
+        }
+        if files.is_empty() {
+            return Err(StatusCode::Eof);
+        }
+        Ok(ftp::Name { id, files })
     }
     async fn stat(&mut self, id: u32, path: SftpString) -> Result<ftp::Attrs, Self::Error> {
         Ok(ftp::Attrs {
@@ -275,6 +345,9 @@ impl russh_sftp::server::Handler for Files {
         self.stat(id, path).await
     }
     async fn remove(&mut self, id: u32, name: SftpString) -> Result<ftp::Status, Self::Error> {
+        if self.lab.links.lock().unwrap().remove(&name).is_some() {
+            return Ok(Self::ok(id));
+        }
         self.lab
             .files
             .lock()
@@ -301,6 +374,28 @@ impl russh_sftp::server::Handler for Files {
                     .is_ok())
         {
             return Err(StatusCode::Failure);
+        }
+        let mut dirs = self.lab.dirs.lock().unwrap();
+        if dirs.contains(&to) {
+            return Err(StatusCode::Failure);
+        }
+        if dirs.remove(&from) {
+            let prefix = format!("{from}/");
+            dirs.insert(to.clone());
+            for path in dirs.clone().into_iter().filter(|p| p.starts_with(&prefix)) {
+                dirs.remove(&path);
+                dirs.insert(format!("{to}{}", &path[from.len()..]));
+            }
+            for path in files
+                .keys()
+                .filter(|p| p.starts_with(&prefix))
+                .cloned()
+                .collect::<Vec<_>>()
+            {
+                let data = files.remove(&path).unwrap();
+                files.insert(format!("{to}{}", &path[from.len()..]), data);
+            }
+            return Ok(Self::ok(id));
         }
         let data = files.remove(&from).ok_or(StatusCode::NoSuchFile)?;
         files.insert(to, data);

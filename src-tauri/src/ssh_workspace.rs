@@ -57,7 +57,7 @@ fn path_ok(s: &str) -> bool {
         && !s.contains(['\0', '\r', '\n'])
         && !s.split('/').any(|p| p == "." || p == "..")
 }
-fn within(base: &str, path: &str) -> bool {
+pub(super) fn within(base: &str, path: &str) -> bool {
     path_ok(base)
         && path_ok(path)
         && (path == base || path.starts_with(&(base.trim_end_matches('/').to_owned() + "/")))

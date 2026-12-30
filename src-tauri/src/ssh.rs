@@ -18,6 +18,8 @@ use std::sync::atomic::{AtomicU32, AtomicU16, Ordering};
 use zeroize::{Zeroize, Zeroizing};
 #[path = "ssh_trust.rs"]
 pub(crate) mod trust;
+#[path = "ssh_tree.rs"]
+pub(crate) mod tree;
 #[path = "ssh_workspace.rs"]
 pub(crate) mod workspace;
 #[cfg(test)]
