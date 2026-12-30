@@ -862,15 +862,25 @@
     return String(p || '').replace(/^.*[\\/]/, '');
   }
 
+  let symbolDwell=0;
+  function queueSymbol(source){
+    clearTimeout(symbolDwell);
+    if(!SF.info||SF.info.pinned())return;
+    symbolDwell=setTimeout(()=>showSymbol(source),SF.info.dwell());
+  }
   function showSymbol(source){
-    if(!SF.info || !SF.tips.enabled('hdl') || popupVisible())return;
+    if(!state.pointerInSource||!state.hoverModifierDown||!SF.info || !SF.tips.enabled('hdl') || popupVisible())return;
     const x=state.pointerX,y=state.pointerY;
     const pos=posFromPoint(source,x,y);
-    const name=pos<0?'':wordAt(source.value,pos)||wordAt(source.value,pos-1);
+    const doc=source.editor?.textDocument;
+    const from=Math.max(0,pos-512);
+    const text=doc?doc.sliceString(from,Math.min(doc.length,pos+512)):source.value;
+    const at=doc?pos-from:pos;
+    const name=pos<0?'':wordAt(text,at)||wordAt(text,at-1);
     if(!name){hideHover(true);return;}
-    showHoverAt(name,x,y);
+    showHoverAt(name,x,y,pos,doc);
   }
-  function showHoverAt(name,x,y){
+  function showHoverAt(name,x,y,pos,doc){
     const source=els().source;
     if(!source || !state.hoverModifierDown || !SF.info || !SF.tips.enabled('hdl') || popupVisible())return;
     const file=state.path;
@@ -880,7 +890,25 @@
       right:SF.clientToRectX(x+4),bottom:SF.clientToRectY(y+9)});
     SF.info.preview('hdl',anchor,()=>{
       if(!state.hoverModifierDown || popupVisible())return;
-      const info=hoverInfo(name,source.value);
+      if(doc&&doc!==source.editor?.textDocument)return;
+      const index=SF.documentIndex?.active()?.index;
+      let info;
+      // Keep the HDL project path for instances and module ports. For a
+      // local signal use the same scoped declaration as a normal hover.
+      if(doc&&index?.doc===doc&&index.done&&index.variables){
+        const line=doc.lineAt(pos);
+        const hit=SF.variableIndex.lookup(index,line.number-1,pos-line.from,true);
+        const own=hit?.name===name?SF.variableIndex.describe(index,hit):null;
+        if(own&&own.kind!=='模块'&&!state.semantic?.instances?.has(name)){
+          info={name,kind:own.kind,decl:{text:own.text,doc:own.docs?[own.docs]:[],line:own.line+1},
+            def:{path:file,line:own.line+1,col:own.col+1}};
+        }
+      }
+      if(!info){
+        const semantic=state.semantic;
+        const known=semantic&&(semantic.modules[name]||semantic.instances.has(name)||semantic.byName.has(name));
+        info=hoverInfo(name,known?'':source.value);
+      }
       if(!info){hideHover();return;}
       const node=document.createElement('div');
       node.id='slang-hover';
@@ -898,9 +926,10 @@
       return {kind:'HDL',meta:[info.kind,where].filter(Boolean).join(' · '),title:name,body:node,
         size:'wide',actions,copyText:node.querySelector('.slang-hover-code').textContent,copyLabel:'复制声明',
         onClose:()=>{node.classList.add('hidden');if(state.hoverWord===name)state.hoverWord='';}};
-    },{key:name,source,valid:()=>state.path===file});
+    },{key:name,source,delay:0,valid:()=>state.path===file&&(!doc||source.editor?.textDocument===doc)});
   }
   function hideHover(grace=false) {
+    clearTimeout(symbolDwell);
     state.hoverWord='';
     if(SF.info?.pinned())return;
     if(grace===true)SF.info?.hideSoon(undefined,'hdl');
@@ -917,7 +946,7 @@
       if(state.hoverWord)hideHover();
       return;
     }
-    showSymbol(source);
+    queueSymbol(source);
   }
 
   /* ---------- 事件 ---------- */
@@ -933,7 +962,7 @@
     window.addEventListener('keydown',function(ev){
       if(!isModifierKey(ev)||ev.repeat)return;
       state.hoverModifierDown=true;
-      if(state.pointerInSource && langOf(state.path)==='hdl')showSymbol(e.source);
+      if(state.pointerInSource && langOf(state.path)==='hdl')queueSymbol(e.source);
     });
     window.addEventListener('keyup', function (ev) {
       if (!isModifierKey(ev)) return;

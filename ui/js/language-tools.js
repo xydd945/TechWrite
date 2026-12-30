@@ -28,12 +28,13 @@
   }
   function notify(s,method,params){return s.client.notify(method,params);}
   function sync(s,state){
+    const source=state?.editor?.textDocument;
     s.sync=(s.sync||Promise.resolve()).catch(()=>{}).then(async()=>{
       if(sessions.get(s.language)!==s||!s.ready||s.root!==project())return;
       const loc=available(state)&&state.language===s.language?uri(state.path):null;
       if(s.doc&&s.doc.uri!==loc){
         await notify(s,'textDocument/didClose',{textDocument:{uri:s.doc.uri}});
-        s.doc=null;
+        s.doc=null;s.hoverSource=null;
       }
       if(!loc)return;
       const text=state.value;
@@ -60,8 +61,24 @@
         s.doc={...s.doc,text,version};
         await notify(s,'textDocument/didChange',{textDocument:{uri:loc,version},contentChanges:[change]});
       }
+      s.hoverSource=source;
     });
     return s.sync;
+  }
+  // A hover may use an explicitly connected local server only after its
+  // ordinary didOpen / didChange has finished for this immutable Text.
+  // Never sync text, read a project file or launch a server on pointer motion.
+  async function hover(ctx,pos,signal){
+    const s=sessions.get(ctx.language);
+    if(!s?.ready||!s.caps.hoverProvider||!available(ctx)||s.root!==ctx.root||signal.aborted)return null;
+    const doc=s.doc;
+    if(!doc||doc.uri!==uri(ctx.path)||s.hoverSource!==ctx.document)return null;
+    const response=await s.client.request('textDocument/hover',query(s,pos),{signal,timeout:1200});
+    if(signal.aborted||doc!==s.doc||s.hoverSource!==ctx.document||sessions.get(ctx.language)!==s)return null;
+    const parts=Array.isArray(response?.contents)?response.contents:[response?.contents];
+    const text=parts.slice(0,8).map(x=>typeof x==='string'?x:typeof x?.value==='string'?x.value:'')
+      .map(x=>x.slice(0,2048)).filter(Boolean).join('\n').trim().slice(0,4096);
+    return text?{text,title:s.title}:null;
   }
   function activate(ctx){
     clearTimeout(timer);
@@ -116,7 +133,7 @@
       const welcome=await s.client.request('initialize',{
         processId:null,clientInfo:{name:'DigWriter'},rootUri:folder.uri,rootPath:root,workspaceFolders:[folder],
         capabilities:{general:{positionEncodings:['utf-16']},workspace:{workspaceFolders:true,configuration:true,
-          workspaceEdit:{documentChanges:true}},textDocument:{synchronization:{didSave:true},
+          workspaceEdit:{documentChanges:true}},textDocument:{synchronization:{didSave:true},hover:{contentFormat:['plaintext','markdown']},
           completion:{completionItem:{snippetSupport:false}},publishDiagnostics:{versionSupport:true}}}
       },{timeout:30000});
       if(!same())throw Error('启动期间切换了工作区');
@@ -521,6 +538,6 @@
     lastError='';draw();
     if(debug?.status==='paused'&&debug.threadId!=null)safe(loadStack)(debug,debug.threadId,false);
   });
-  SF.languageTools={activate,linked,suggest,references,rename,connect,disconnect,configure,
+  SF.languageTools={activate,linked,hover,suggest,references,rename,connect,disconnect,configure,
     start,stop,move,toggleBreakpoint,state:()=>debug};
 })(window.SF);

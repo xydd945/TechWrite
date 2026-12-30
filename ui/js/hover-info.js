@@ -34,7 +34,8 @@
       notch:clamp(vertical?x-left:y-top,18,(vertical?w:height)-18)};
   }
 
-  function create({copy,context,services=window.SF}){
+  function create({copy,context,services=globalThis.SF,ownerDocument=globalThis.document}){
+    const document=ownerDocument,window=document.defaultView;
     const SF=services,card=document.getElementById('hover-card');
     const part=name=>document.getElementById('hover-card-'+name);
     const head=part('head'),title=part('title'),kind=part('kind'),meta=part('meta');
@@ -67,13 +68,13 @@
     if(card.parentNode!==document.body)document.body.append(card);
     function viewport(){
       const v=SF.layoutViewport?.()||{};
-      return {width:v.width||innerWidth,height:v.height||innerHeight,
+      return {width:v.width||window.innerWidth,height:v.height||window.innerHeight,
         sx:v.rectScaleX||1,sy:v.rectScaleY||1};
     }
     function anchorRect(item,v){
       const el=item.anchor;
       let rect=typeof el==='function'?el():el;
-      const point=item.point && {x:item.point.x*v.width/(innerWidth||v.width),y:item.point.y*v.height/(innerHeight||v.height)};
+      const point=item.point && {x:item.point.x*v.width/(window.innerWidth||v.width),y:item.point.y*v.height/(window.innerHeight||v.height)};
       if(el?.getBoundingClientRect){
         if(!el.isConnected)return null;
         if(point){
@@ -115,7 +116,7 @@
       }else{
         let pos=place(v,a,size,active.preferred);
         if(pos.height<Math.min(size.height,125) && active.point){
-          const x=active.point.x*v.width/innerWidth,y=active.point.y*v.height/innerHeight;
+          const x=active.point.x*v.width/window.innerWidth,y=active.point.y*v.height/window.innerHeight;
           pos=place(v,{left:x-5,right:x+5,top:y-6,bottom:y+6},size);
         }
         if(pos.height<size.height){
@@ -350,8 +351,8 @@
       drag.moved=true;setPinned(true);
       card.classList.add('is-dragging');
       const {v,size}=drag;
-      drag.nextX=clamp(drag.left+dx*v.width/innerWidth,margin,v.width-size.width-margin);
-      drag.nextY=clamp(drag.top+dy*v.height/innerHeight,margin,v.height-size.height-margin);
+      drag.nextX=clamp(drag.left+dx*v.width/window.innerWidth,margin,v.width-size.width-margin);
+      drag.nextY=clamp(drag.top+dy*v.height/window.innerHeight,margin,v.height-size.height-margin);
       // Only transform the composited surface during the gesture. Commit
       // left and top once after release, including the final buffered move.
       if(!drag.raf)drag.raf=requestAnimationFrame(()=>{
@@ -404,7 +405,7 @@
     document.documentElement.addEventListener('mouseleave',()=>{if(!pinned&&!drag)hideSoon();});
     window.addEventListener('blur',()=>{finishDrag();if(!pinned)hide();});
     window.addEventListener('resize',()=>{if(pinned)requestLayout();else hide();});
-    if(window.ResizeObserver)new ResizeObserver(()=>{
+    if(window.ResizeObserver)new window.ResizeObserver(()=>{
       if(!active || !active.box)return;
       const b=active.box;
       if(Math.abs(card.offsetWidth-(b.right-b.left))>1 || Math.abs(card.offsetHeight-(b.bottom-b.top))>1)requestLayout();

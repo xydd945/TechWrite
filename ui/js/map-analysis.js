@@ -78,7 +78,7 @@
     }
     return unit?K.unit:/^\s*(?:always(?:_ff|_comb|_latch)?|generate|initial|begin|case|endgenerate)\b/.test(line)?K.block:K.plain;
   }
-  function analyze(text,lang='',prior={}){
+  function analyze(text,lang='',prior={},variables=false){
     const state={...prior},symbols=[],rows=text.split('\n');
     const metrics=new Uint16Array(rows.length*3);
     const md=lang==='markdown',make=lang==='makefile',sv=hdl(lang),py=lang==='python';
@@ -169,7 +169,19 @@
       metrics[n+2]=classify(line.slice(0,16384),i,indent);
     }
     if(sv)symbols.sort((a,b)=>a.line-b.line||a.col-b.col);
-    return {state,symbols,metrics};
+    const result={state,symbols,metrics};
+    if(variables){
+      // Share the existing row split and worker message with the overview.
+      try{
+        const compiled=root.SF?.variableIndex?.compile(rows,lang,prior.variables);
+        if(compiled){state.variables=compiled.state;result.variables=compiled.data}
+      }catch(error){
+        // A malformed source must not take down the overview or outline.
+        delete state.variables;
+        console.warn('Variable index unavailable for this block',error.name);
+      }
+    }
+    return result;
   }
 
   function references(text,lang,prior,word){
@@ -200,16 +212,20 @@
   }
   function process(data){
     const {op,text,lang,prior,word}=data;
-    return op==='refs'?references(text,lang,prior,word):analyze(text,lang,prior);
+    return op==='refs'?references(text,lang,prior,word):analyze(text,lang,prior,data.variables);
   }
   const api={K,analyze,hdl,references,process};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else if(typeof document==='undefined'){
+    if(typeof importScripts==='function')importScripts('variable-index.js');
     root.onmessage=e=>{
       const {ticket}=e.data;
       try{
         const result=process(e.data);
-        root.postMessage({ticket,result},result.metrics?[result.metrics.buffer]:[]);
+        const transfer=result.metrics?[result.metrics.buffer]:[];
+        const vars=result.variables;
+        if(vars){transfer.push(vars.rows.buffer,vars.edges.buffer);if(vars.blocks)transfer.push(vars.blocks.buffer)}
+        root.postMessage({ticket,result},transfer);
       }catch(error){root.postMessage({ticket,error:String(error)})}
     };
   }else root.SF.mapAnalysis=api;

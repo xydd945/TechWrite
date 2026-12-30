@@ -336,7 +336,7 @@
     if(rail&&e.type!=='sf:git-refreshed'){rail.source.editMarks=[];rail.mark()}
     updateGit(true);
   }
-  function pair(container,scroll,text,starts,lang){
+  function pair(container,scroll,text,starts,lang,path,go){
     if(!window.ResizeObserver||!window.CanvasRenderingContext2D)return;
     const index=new SF.documentIndex.Index(SF.documentIndex.fallback(text,starts),lang);
     const adapter={index,host:scroll,count:()=>starts.length,markdown:lang==='markdown',
@@ -348,7 +348,8 @@
     };
     const rail=new Rail('comparison',container,scroll,adapter);
     const stop=index.subscribe(()=>rail.invalidate());index.start();
-    return ()=>{stop();rail.dispose()};
+    const disposeHover=path&&go?SF.variableHover?.comparison(scroll,index,path,go):null;
+    return ()=>{disposeHover?.();stop();rail.dispose()};
   }
   const visible=()=>Array.from(SF.mapRail.views,rail=>({
     name:rail.name,width:rail.width,height:rail.height,ruler:rail.rulerWidth,visible:rail.visible,

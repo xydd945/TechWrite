@@ -275,7 +275,7 @@ window.SF = (function () {
   /* ---------- 悬浮提示 ---------- */
   // Visibility preferences are shared by all information cards. Existing
   // per-kind settings keep the same storage keys.
-  var TIP_KINDS = ['term','link','note','cite','graph','register','hdl'];
+  var TIP_KINDS = ['term','link','note','cite','graph','register','variable','hdl'];
   function tipEnabled(kind) {
     if (!TIP_KINDS.includes(kind)) return false;
     try { return localStorage.getItem('sf-desk-tip-' + kind) !== '0'; } catch (e) { return true; }
@@ -284,6 +284,7 @@ window.SF = (function () {
     if (!TIP_KINDS.includes(kind)) return;
     try { localStorage.setItem('sf-desk-tip-'+kind,on?'1':'0'); } catch {}
     if (!on) hideTip(kind);
+    if (kind==='variable') window.SF.documentIndex?.refresh();
   }
   function hideTip(kind) {
     window.SF.info?.hide(kind);

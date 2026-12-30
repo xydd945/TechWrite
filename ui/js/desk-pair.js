@@ -81,7 +81,7 @@
       });
       return row;
     },23);
-    const release=SF.overview?.pair(wrap,body,text,starts,target.kind==='md'?'markdown':lang);
+    const release=SF.overview?.pair(wrap,body,text,starts,target.kind==='md'?'markdown':lang,path,where=>list.select(where.line));
     body.tabIndex=0;
     const stopFind=SF.find?.registerSurface?.(body,()=>SF.find.readonlyTarget(body,{
       kind:'comparison',text:()=>text,

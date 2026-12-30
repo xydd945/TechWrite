@@ -58,8 +58,10 @@
   function slice(doc,b){
     return doc.sliceString(doc.line(b.start+1).from,doc.line(b.start+b.size).to);
   }
+  const enabled=lang=>!!lang&&lang!=='markdown'&&lang!=='log'&&SF.tips?.enabled('variable')===true;
   class Index{
-    constructor(doc,lang){
+    constructor(doc,lang,{variables=enabled(lang)}={}){
+      this.variables=variables;
       this.doc=doc;this.lang=lang;this.blocks=partition(0,doc.lines);
       this.symbols=[];this.units=[];this.revision=0;this.subs=new Set();this.refsTicket=0;
     }
@@ -94,7 +96,7 @@
         const before=JSON.stringify(prior);
         if(!block.result||before!==block.before){
           const text=slice(this.doc,block);
-          const result=await analyze({text,lang:this.lang,prior});
+          const result=await analyze({text,lang:this.lang,prior,variables:this.variables});
           if(rev!==this.revision)return;
           block.result=result;block.before=before;block.prior=prior;
           stats.blocks++;stats.lines+=block.size;
@@ -163,7 +165,7 @@
     if(host){
       const doc=host.editor?.textDocument||fallback(host.value);
       index=cache.get(ctx.tab);
-      if(!index||index.lang!==ctx.lang||index.doc!==doc){
+      if(!index||index.lang!==ctx.lang||index.doc!==doc||index.variables!==enabled(ctx.lang)){
         index=new Index(doc,ctx.lang);cache.set(ctx.tab,index);
       }else stats.hits++;
     }

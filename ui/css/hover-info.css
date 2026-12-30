@@ -67,6 +67,14 @@
 #hover-card-title:not([hidden])+#hover-card-body:not([hidden]){margin-top:7px}
 #hover-card-body :where(p,dl,dt,dd){padding:0;margin:0}
 #hover-card-body>div{white-space:normal}
+#hover-card[data-owner="variable"] #hover-card-title{font:600 15px/1.4 var(--font-mono);overflow-wrap:anywhere}
+#hover-card .vi-content{display:grid;gap:9px;min-width:0}
+#hover-card .vi-content pre{font:12.5px/1.65 var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere;margin:0;color:var(--ink);tab-size:4}
+#hover-card .vi-code{padding:8px 11px;border-inline-start:2px solid var(--signal);background:var(--paper);border-radius:3px}
+#hover-card .vi-code mark{color:var(--signal);background:var(--tint);font-weight:650}
+#hover-card .vi-doc{white-space:pre-line;overflow-wrap:anywhere;color:var(--ink-2);line-height:1.55}
+#hover-card .vi-lsp:not(:first-child){border-top:1px solid var(--line-soft);padding-top:8px}
+#hover-card .vi-lsp small{display:block;color:var(--ink-3);padding-bottom:4px}
 #hover-card-body .hc-prose{white-space:pre-wrap;line-height:1.68;overflow-wrap:anywhere}
 #hover-card .hc-details{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;
   padding-top:10px;margin-top:11px;border-top:1px solid var(--line-soft);font-size:12px}
