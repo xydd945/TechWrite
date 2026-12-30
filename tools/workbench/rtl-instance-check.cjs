@@ -133,10 +133,6 @@ module.exports=async({page,wait,shot,ev,native=false})=>{
     await close();
     assert.equal((await editor()).trimEnd(),top);
     console.log('PASS outline selection, inactive RTL tab, latest buffer, copy text and source picker');
-    await file('broken.sv').click({button:'right'});await cmd.click();
-    await dlg.locator('.ri-status:visible').waitFor();
-    await page.waitForFunction(()=>document.querySelector('.ri-status')?.textContent.includes('没有找到'));
-    assert(await dlg.locator('.ri-copy').isDisabled());await close();
     if(!native){
       // A synthetic remote file; no host or operating-system clipboard is used.
       await page.evaluate(async lib=>{
@@ -191,6 +187,10 @@ module.exports=async({page,wait,shot,ev,native=false})=>{
     await page.keyboard.press('Control+z');await wait(220);
     assert.equal((await editor()).trimEnd(),demo.trimEnd());
     console.log('PASS packaged sample from selected text → two instances in same file → one undo');
+    await file('broken.sv').click({button:'right'});await cmd.click();
+    await dlg.locator('.ri-status:visible').waitFor();
+    await page.waitForFunction(()=>document.querySelector('.ri-status')?.textContent.includes('没有找到'));
+    assert(await dlg.locator('.ri-copy').isDisabled());await close();
     if(!native){
       const stats=await page.evaluate(async()=>{
         const ports='input logic clk, input logic [23:0] d, output logic [23:0] q';

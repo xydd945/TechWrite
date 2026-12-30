@@ -1,5 +1,5 @@
 """Disposable, local-only SFTP namespace. There is no shell or disk-backed file."""
-import base64,hashlib,json,os,posixpath as p,secrets,socket,stat,sys,threading
+import base64,hashlib,json,os,posixpath as p,secrets,socket,stat,sys,threading,time
 import paramiko as ssh
 from paramiko import SFTP_OK as ok, SFTP_NO_SUCH_FILE as missing, SFTP_FAILURE as fail, SFTP_PERMISSION_DENIED as denied
 key=ssh.ECDSAKey.generate()
@@ -8,6 +8,10 @@ root='/lab'
 data={'/lab':None,'/lab/upload':None,'/lab/reference':None,'/lab/reference/pin.txt':bytearray(b'do not touch')}
 links={'/lab/link':'/protected'}
 events=[]
+wave=sys.argv[1:]==['--wave']
+if wave:
+    data['/lab/slow.fsdb']=bytearray(b'fixture')
+    data['/lab/sample.fsdb']=bytearray(b'fixture')
 def attrs(name):
     a=ssh.SFTPAttributes()
     a.st_mtime=a.st_atime=1760000000
@@ -26,6 +30,39 @@ class Peer(ssh.ServerInterface):
         return ssh.AUTH_SUCCESSFUL if username=='atlas' and secrets.compare_digest(secret,password) else ssh.AUTH_FAILED
     def check_channel_request(self,kind,chanid):
         return ssh.OPEN_SUCCEEDED if kind=='session' else ssh.OPEN_FAILED_ADMINISTRATIVELY_PROHIBITED
+    def check_channel_exec_request(self,channel,command):
+        # No executable, shell or filesystem access. Match the fixture only,
+        # and simulate the remote frame protocol on this SSH channel.
+        if not wave:return False
+        if b'DW-FSDB-TOOL' in command:mode='probe'
+        elif b'DW-FSDB-VCD-1' in command and b'/lab/slow.fsdb' in command:mode='slow'
+        elif b'DW-FSDB-VCD-1' in command and b'/lab/sample.fsdb' in command:mode='sample'
+        else:return False
+        def respond():
+            try:
+                time.sleep(0.08)
+                if mode=='probe':
+                    channel.sendall(b'\nDW-FSDB-TOOL\tPATH\t/fixture/bin/fsdb2vcd\n')
+                else:
+                    channel.sendall(b'fixture login banner\nDW-FSDB-')
+                    time.sleep(0.05)
+                    channel.sendall(b'VCD-1\n')
+                    if mode=='slow':
+                        channel.sendall(b' ' * (256*1024))
+                        for _ in range(300):
+                            if channel.closed:
+                                events.append(['cancelled','/lab/slow.fsdb'])
+                                return
+                            time.sleep(0.05)
+                    else:
+                        channel.sendall(b'$timescale 1 ns $end\n$scope module lab $end\n$var wire 1 ! valid $end\n$upscope $end\n$enddefinitions $end\n#0\n0!\n#10\n1!\n#20\n0!\n')
+                channel.send_exit_status(0)
+            except (OSError,EOFError,ssh.SSHException):
+                pass
+            finally:
+                channel.close()
+        threading.Thread(target=respond,daemon=True).start()
+        return True
 class Handle(ssh.SFTPHandle):
     def __init__(self,path,flags):
         super().__init__(flags)

@@ -49,7 +49,13 @@ module.exports=async({page,wait,ev,shot})=>{
     await dialog.locator('[aria-label="起始时间"]').fill('12ms');
     await button.click();await wait(300);
     assert.equal(await dialog.count(),0,'slow remote probe must not trap the workbench');
-    await cancel.waitFor();await cancel.click();await wait(120);
+    await cancel.waitFor();
+    await page.locator('.job-float-fold:visible').click();
+    assert.equal(await cancel.count(),0);
+    assert.equal(await ev('fsdbQA.closed.length'),1,'fold must not stop an extraction');
+    await ev('SF.jobs.open()');
+    await page.locator('.job-card:visible').filter({hasText:'large.fsdb'}).getByRole('button',{name:'取消 large.fsdb',exact:true}).click();
+    await page.keyboard.press('Escape');await wait(120);
     await ev('fsdbQA.probes[0]({program:"/qa/fsdb2vcd",origin:"PATH"})');await wait(180);
     assert.equal(await ev('fsdbQA.requests.length'),2);
     assert.equal(await ev('fsdbQA.closed.length'),2);
@@ -58,6 +64,19 @@ module.exports=async({page,wait,ev,shot})=>{
     await button.click();await dialog.locator('[role=alert]:visible').waitFor();
     assert.equal(await ev('fsdbQA.requests.length'),2);
     await page.keyboard.press('Escape');await wait(100);
+    // Repeated opens must cancel the old request before entering the new
+    // one, and its late catalog cannot overwrite the current session.
+    const start=async()=>{
+      await ev('popupFSDB()');await local.fill('C:/tools/fsdb2vcd.exe');
+      await button.click();await wait(260);
+    };
+    await start();await start();
+    assert.equal(await ev('fsdbQA.requests.length'),4);
+    assert.equal(await ev('fsdbQA.closed.length'),3);
+    await ev('fsdbQA.requests[2].events.onmessage({kind:"catalog",count:1,seconds:1e-9,unit:"1ns"})');
+    assert.equal(await ev('SF.jobs.list().filter(j=>j.owner==="native.trace"&&j.active()).length'),1);
+    await cancel.click();await page.waitForFunction(()=>fsdbQA.closed.length===4);
+    assert.equal(await ev('new Set(fsdbQA.closed).size'),4);
     assert.deepEqual(await ev('fsdbQA.errors'),[]);
     console.log('PASS slow local/remote conversion, pending probe, backstage progress, main UI, cancel, stale response and validation');
   }catch(e){console.log(await state());await shot('fsdb-background-failure');throw e}

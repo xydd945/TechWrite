@@ -29,3 +29,43 @@ assert.throws(()=>pack({...reply,columns:[{id:0,events:[[from,'1']]},...columns.
 assert.throws(()=>pack({...reply,to:'18446744073709551616'},q,record),/时间/);
 assert.throws(()=>pack({...reply,columns:[{...columns[0],total:34},...columns.slice(1)]},q,record),/丢失/);
 console.log('PASS trace adapter versioning, 64-bit time, 129-bit payload, pagination and X/Z');
+
+// The lab modal waits for any promise returned by submit. A long reader
+// promise must never become the modal's close/cancel lock.
+(async()=>{
+  let submit,finish,ready,options,active,workspace='C:/fixture';
+  const errors=[],jumps=[],fields=new Map();
+  const lab={
+    wb:{provide(){}},project:()=>workspace,reason:e=>e.message||String(e),
+    field(name,value){const field={value};fields.set(name,field);return field},
+    modal(name,config){submit=config.submit;return {body:{append(){}},show(){}}},
+    label(){},row(){},note(){},btn(){},handle:fn=>fn
+  };
+  const SF={lab,basename:p=>p.split('/').at(-1),toast:t=>errors.push(t),
+    traceNative:{settings:()=>({disk:true}),active:()=>active,
+      open(path,opts){options=opts;return new Promise(resolve=>ready=resolve)},
+      waitComplete:()=>new Promise(resolve=>finish=resolve),
+      absoluteWindow:(...args)=>jumps.push(args)}
+  };
+  require('../ui/js/trace-adapter').mount(SF);
+  const next=()=>new Promise(r=>setImmediate(r));
+  SF.traceAdapter.convert('C:/fixture/demo.fsdb',null,null,'60');
+  fields.get('授权的 fsdb2vcd 程序').value='C:/qa/fsdb2vcd.exe';
+  fields.get('起始时间').value='1h';
+  assert.throws(()=>submit(),/整数/);
+  assert(!options);
+  fields.get('起始时间').value='1ns';
+  assert.equal(submit(),undefined);
+  assert.equal(options.fsdb.begin,'1ns');
+  const record={first:'0',progress:{last:'120'}};
+  ready(record);await next();assert(finish);
+  active={};finish();await next();
+  assert.deepEqual(jumps,[],'late completion cannot move another recording');
+  options.retry();assert.equal(fields.get('起始时间').value,'1ns');
+  assert.equal(submit(),undefined);
+  active=record;ready(record);await next();finish();await next();
+  assert.deepEqual(jumps,[['10','110']]);
+  workspace='D:/other';assert.throws(()=>options.retry(),/工程已切换/);
+  assert.deepEqual(errors,[]);
+  console.log('PASS non-modal FSDB, local validation, retry, project guard and deferred tick navigation');
+})().catch(e=>{console.error(e);process.exitCode=1});

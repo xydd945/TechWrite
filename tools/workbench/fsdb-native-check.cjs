@@ -23,7 +23,13 @@ module.exports=async({page,ev,root,shot,wait} )=>{
         else inspect(path.join(folder,item.name));
       }
     }
-    inspect(path.join(profile,'USERPROFILE','AppData'));return result;
+    const local=path.join(profile,'USERPROFILE','AppData','Local');
+    for(const item of fs.readdirSync(local,{withFileTypes:true})){
+      if(!item.isDirectory()||item.isSymbolicLink()||!item.name.startsWith('com.digwriter.'))continue;
+      const cache=path.join(local,item.name,'cache','DigWriterWaves');
+      if(fs.existsSync(cache))inspect(cache);
+    }
+    return result;
   };
   const cleaned=async()=>{
     for(let i=0;i<80;i++){if(!temps().length)return;await wait(45)}

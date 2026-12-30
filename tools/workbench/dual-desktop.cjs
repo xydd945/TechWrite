@@ -24,7 +24,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const testUser='preview'+require('node:crypto').randomBytes(6).toString('hex');
  if(secondary){
    assert.equal(env.DW_VERIFY_PREVIEW_PACKAGE,'1');
-   assert(['avatar-surface','mermaid-zoom','avatar-pack','motion-policy','markdown-only','avatar-tracking','external-models','hdl-schematic','rtl-instance-check','fsdb-native-check'].includes(env.DW_DUAL_CHECK));
+   assert(['avatar-surface','mermaid-zoom','avatar-pack','motion-policy','markdown-only','avatar-tracking','external-models','hdl-schematic','rtl-instance-check','fsdb-native-check','sftp-loopback'].includes(env.DW_DUAL_CHECK));
    env.DIGWRITER_WINDOW_REQUEST=JSON.stringify({profile:{
      name:'Atlas QA',host:'127.0.0.1',user:testUser,auth:'password',openShell:false,x11:false,x11Explicit:true,sftpOnly:true
    },directory:'/lab'});

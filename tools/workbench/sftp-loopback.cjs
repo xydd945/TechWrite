@@ -9,7 +9,8 @@ module.exports=async function({page,ev,wait}){
   assert.equal(path.normalize(await ev('SF.appActions.getWorkspaceRoot()')).replace(/^\\\\\?\\/,'').toLowerCase(),path.join(profile,'Atlas').toLowerCase());
   assert.equal(await ev('SF.remote.listSessions().length'),0);
   const host='127.0.0.1';
-  const server=cp.spawn(process.env.DW_QA_PY||'python',[path.join(__dirname,'sftp-memory.py')],{windowsHide:true,stdio:['pipe','pipe','inherit']});
+  const wave=process.env.DW_SFTP_WAVE_FIXTURE==='1';
+  const server=cp.spawn(process.env.DW_QA_PY||'python',[path.join(__dirname,'sftp-memory.py'),...(wave?['--wave']:[])],{windowsHide:true,stdio:['pipe','pipe','inherit']});
   const finished=new Promise(resolve=>{server.once('error',resolve);server.once('exit',resolve)});
   server.stdin.on('error',()=>{});
   const reply=readline.createInterface({input:server.stdout})[Symbol.asyncIterator]();
@@ -88,6 +89,32 @@ module.exports=async function({page,ev,wait}){
     assert.deepEqual(final.events.filter(e=>['rmdir','remove'].includes(e[0])),
       [['remove','/lab/upload/reference/pin.txt'],['rmdir','/lab/upload/reference']]);
     console.log('PASS loopback SFTP: collision, recursive copy, cancel, remove, preserved original and no staging files');
+    if(wave){
+      await check();
+      const dialog=page.locator('dialog[open][aria-label^="读取 FSDB"]');
+      const start=async name=>{
+        await row(name).click();
+        await dialog.locator('.fsdb-probe-status[data-state=ready]').waitFor();
+        await dialog.locator('footer .wb-accent').click();
+        await dialog.waitFor({state:'hidden',timeout:2000});
+      };
+      await start('slow.fsdb');
+      await page.waitForFunction(()=>SF.jobs.list().some(j=>j.title==='FSDB'&&j.stage.startsWith('接收 VCD')&&j.processed===262144),null,{timeout:8000});
+      await page.locator('.job-float-stop[aria-label="取消 slow.fsdb"]:visible').click();
+      for(let i=0;i<60;i++){
+        if((await dump()).events.some(e=>e[0]==='cancelled'))break;
+        await wait(50);
+      }
+      assert((await dump()).events.some(e=>e[0]==='cancelled'));
+      assert.equal(await ev('SF.remote.currentSessionId()'),session);
+      assert(await page.evaluate(async id=>(await SF.api.sshListDir(id,'/lab')).some(f=>f.name==='sample.fsdb'),session));
+      await start('sample.fsdb');
+      await page.waitForFunction(()=>SF.traceNative.active()?.indexed,null,{timeout:12000});
+      assert.equal(await ev('(async()=>{const t=SF.traceNative,r=t.active(),name=r.signals[0].name;return (await t.values([name],10n))[name]})()'),'1');
+      await ev('SF.traceNative.close()');
+      await check();
+      console.log('PASS remote synthetic FSDB over SSH · split frame, 256 KiB in flight, cancellation, live SFTP and reopen');
+    }
     await page.evaluate(id=>SF.api.sshDisconnect(id),session);
   }catch(e){
     console.log('Lab state',await ev('({connected:!!SF.remote.sessionInfo()?.connected,mode:SF.remote.currentMode(),modal:document.querySelector("dialog[open]")?.getAttribute("aria-label"),errors:SF.jobs.list(true).slice(-4).map(j=>[j.title,j.state,String(j.error||"").slice(0,150)])})'));
