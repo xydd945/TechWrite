@@ -47,6 +47,30 @@ try{
     run(process.env.VERILATOR_BIN,['--lint-only','--timing','--top-module','system_top','-Wno-fatal','group.sv']);
     console.log('PASS Verilator lint and elaboration');
   }
+  const example=fs.readFileSync(path.resolve(__dirname,'../../docs/example/rtl-instance/rtl_instance_demo.sv'),'utf8');
+  const marker='// INSERT_INSTANCES',offset=example.indexOf(marker);
+  assert(offset>=0);
+  const group=inspect({text:example,caret:offset,target:{offset}});
+  assert.equal(group.preferred,2);
+  const instances=render(group,[{id:0},{id:1}]);
+  assert(!instances.recursive);
+  write('demo.sv',example.replace(marker,instances.code.replace(/\n/g,'\n    '))+'\n'+[
+    'module demo_tb;',
+    '  logic clk, rst_n, request; logic [15:0] data_i; wire [15:0] data_o;',
+    '  rtl_instance_demo dut(.*);',
+    '  task tick; #1; clk=1; #1; clk=0; endtask',
+    '  initial begin',
+    '    clk=0;rst_n=0;request=0;data_i=0;tick();',
+    '    rst_n=1;request=1;data_i=5;tick(); if(data_o!==0)$fatal(1);',
+    '    request=0;data_i=16\'hABCD;tick(); if(data_o!==16\'hABCD)$fatal(1);',
+    '    data_i=3;tick(); if(data_o!==16\'hABCD)$fatal(1);',
+    '    $display("DEMO PASS");',
+    '  end',
+    'endmodule'
+  ].join('\n'));
+  run(iver,['-g2012','-s','demo_tb','-o','demo.vvp','demo.sv']);
+  assert.match(run(vvp,['demo.vvp']),/DEMO PASS/);
+  console.log('PASS included three-module sample · reset, capture and hold');
   const vhdl=files['bus.vhd']+'\narchitecture rtl of bus_adapter is begin c <= a xor b when SIZE=12 else b; end;\nentity sim is end entity;\n';
   const vh=render(inspect({text:vhdl,dialect:'vhdl'}),[{id:0,params:{0:'12'},ports:{2:'q'}}],{comments:true});
   write('test.vhd',vhdl+'architecture tb of sim is\n  signal a, b, q : bit;\nbegin\n'+vh.code+

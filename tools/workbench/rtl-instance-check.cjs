@@ -28,7 +28,7 @@ const library=[
   'endmodule'
 ].join('\n');
 const top='module system_top;\n    logic clk, rst_n, enable, valid_o, ctrl_clk, ctrl_done;\n    logic [11:0] rx_data, data_o;\n    \nendmodule';
-const files={'ip_lib.sv':library,'system_top.sv':top,
+const files={'rtl_instance_demo.sv':require('node:fs').readFileSync(require.resolve('../../docs/example/rtl-instance/rtl_instance_demo.sv'),'utf8').replace(/\r\n/g,'\n'),'ip_lib.sv':library,'system_top.sv':top,
   'bus.vhd':'entity bus_adapter is generic (SIZE: positive := 8); port (a, b : in bit; c : out bit); end bus_adapter;',
   'broken.sv':'// module fake;\npackage helpers; endpackage',
   'many.sv':'module big_io (input logic '+Array.from({length:3000},(_,i)=>'io_'+i).join(', ')+'); endmodule'};
@@ -166,6 +166,61 @@ module.exports=async({page,wait,shot,ev,native=false})=>{
     assert.equal(await dlg.locator('.ri-binding').count(),1);
     await value('io_2999').fill('clk');await until('(clk)');await close();
     console.log('PASS VHDL copy-only in SV target, 3000 ports, virtual rows and filtering');
+    const demo=files['rtl_instance_demo.sv'],marker='// INSERT_INSTANCES';
+    await open('rtl_instance_demo.sv',demo.slice(0,demo.indexOf(marker)).split('\n').length);
+    const handle=await page.evaluate(marker=>{
+      const state=SF.appActions.codeState(),from=state.value.indexOf(marker);
+      state.editor.focus();state.editor.reveal(from,from+marker.length);return from;
+    },marker);
+    await wait(200);
+    const point=await page.evaluate(at=>{
+      const r=SF.appActions.codeState().editor.coordsAtPos(at+5);return {x:r.left,y:(r.top+r.bottom)/2};
+    },handle);
+    await page.mouse.click(point.x,point.y,{button:'right'});await cmd.click();await until('u_rtl_instance_demo');
+    assert.equal(await at(2).getAttribute('aria-pressed'),'true');assert(await apply.isDisabled());
+    assert.equal(await apply.textContent(),'替换选区');
+    await at(0).click();await until('u_request_stage');
+    await dlg.getByRole('button',{name:'多选',exact:true}).click();
+    await at(1).click();await until('u_sample_latch');
+    await dlg.locator('[aria-label="标注端口类型"]').check();
+    await until('// input logic');await shot('rtl-multi-module');
+    const demoCode=await preview.textContent();
+    assert.doesNotMatch(demoCode,/u_rtl_instance_demo/);
+    await apply.click();await dlg.waitFor({state:'hidden'});await wait(200);
+    assert.equal((await editor()).trimEnd(),demo.replace(marker,demoCode.replace(/\n/g,'\n    ')).trimEnd());
+    await page.keyboard.press('Control+z');await wait(220);
+    assert.equal((await editor()).trimEnd(),demo.trimEnd());
+    console.log('PASS packaged sample from selected text → two instances in same file → one undo');
+    if(!native){
+      const stats=await page.evaluate(async()=>{
+        const ports='input logic clk, input logic [23:0] d, output logic [23:0] q';
+        const body=Array.from({length:100},(_,i)=>'    wire [23:0] value_'+i+' = d + '+i+';').join('\n');
+        const text=Array.from({length:1200},(_,i)=>'module lane_'+i+'('+ports+');\n'+body+'\nassign q=d;\nendmodule').join('\n');
+        const start=performance.now(),intervals=[];let last=start;
+        await SF.rtlInstance.open({name:'generated.sv',text});
+        while(!document.querySelector('.ri-dialog[open] .ri-code')?.textContent.includes('u_lane_0')){
+          if(performance.now()-start>25000)throw Error('Large module list timeout');
+          await new Promise(r=>requestAnimationFrame(r));
+          const time=performance.now();intervals.push(time-last);last=time;
+        }
+        return {chars:text.length,ms:Math.round(last-start),frames:intervals.length,
+          maxGap:Math.round(Math.max(...intervals)),rows:document.querySelectorAll('.ri-module').length};
+      });
+      console.log('Large RTL',stats);
+      assert(stats.rows<40&&stats.frames>1);
+      await dlg.locator('input[aria-label="筛选模块"]').fill('lane_1199');await at(1199).click();await until('u_lane_1199');
+      assert.doesNotMatch(await preview.textContent(),/u_lane_0\b/);
+      await close();
+      await page.evaluate(async text=>{
+        SF.hdl.addSource('fixture_ip.sv',text);
+        SF.workbench.open('lab-design');
+        await SF.hdlDesign.analyze('',undefined,true);
+      },library);
+      const node=page.locator('#rtl-tree .rtl-node[data-rtl-unit="stream_lane"]').first();
+      await node.click({button:'right',timeout:12000});await cmd.click();await until('u_stream_lane');
+      assert.equal(await at(1).getAttribute('aria-pressed'),'true');await close();
+      console.log('PASS design structure selected the second declaration via its definition, not file order');
+    }
   }catch(e){
     console.log(await ev('({current:SF.appActions.activeDocument(),dialog:document.querySelector(".ri-dialog")?.textContent.slice(0,500),menu:[...document.querySelectorAll(".ctx-item")].map(i=>i.dataset.ctxId),jobs:SF.jobs.list(true).slice(-2).map(j=>[j.title,j.state])})'));
     await shot('rtl-instance-failure');throw e;
