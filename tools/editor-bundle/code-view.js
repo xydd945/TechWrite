@@ -31,15 +31,16 @@ export function languageFor(name) {
   return language;
 }
 const syntax=HighlightStyle.define([
-  {tag:[tags.meta,tags.processingInstruction,tags.macroName],color:'var(--term-blue)'},
-  {tag:tags.comment,color:'var(--ink-faint)',fontStyle:'italic'},
-  {tag:[tags.keyword,tags.tagName],color:'var(--term-purple)',fontWeight:'600'},
-  {tag:[tags.number,tags.bool,tags.atom],color:'var(--term-ochre)'},
-  {tag:[tags.string,tags.regexp,tags.character],color:'var(--term-green)'},
+  {tag:[tags.meta,tags.processingInstruction,tags.macroName],color:'var(--syntax-meta, var(--term-blue))'},
+  {tag:tags.comment,color:'var(--syntax-comment, var(--ink-faint))',fontStyle:'italic'},
+  {tag:[tags.keyword,tags.tagName],color:'var(--syntax-keyword, var(--term-purple))',fontWeight:'600'},
+  {tag:[tags.number,tags.bool,tags.atom],color:'var(--syntax-number, var(--term-ochre))'},
+  {tag:[tags.string,tags.regexp,tags.character],color:'var(--syntax-string, var(--term-green))'},
   {tag:[tags.typeName,tags.className,tags.attributeName,tags.standard(tags.variableName)],
-    color:'var(--accent-link)'},
-  {tag:[tags.special(tags.variableName),tags.invalid],color:'var(--term-red)'},
-  {tag:[tags.separator,tags.labelName],color:'var(--term-blue)'}
+    color:'var(--syntax-type, var(--accent-link))'},
+  {tag:[tags.function(tags.variableName),tags.function(tags.propertyName)],color:'var(--syntax-function, var(--ink))'},
+  {tag:[tags.special(tags.variableName),tags.invalid],color:'var(--syntax-error, var(--term-red))'},
+  {tag:[tags.separator,tags.labelName],color:'var(--syntax-meta, var(--term-blue))'}
 ]);
 
 const wordMatch=Decoration.mark({class:'code-word-match'});

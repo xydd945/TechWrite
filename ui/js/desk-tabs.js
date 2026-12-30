@@ -38,6 +38,32 @@
   }
 
   // Bucket keys are typed so a plug-in cannot collide with a file kind.
+  // Remember category and grouped tool order separately for each workspace
+  // and preset. File order belongs to the editor, wave order to open readers.
+  function preferences(b){
+    const layout=SF.layoutStudio?.settings?.();
+    const scope=JSON.stringify([layout?.scope||app.getWorkspaceRoot(),layout?.current||'content']);
+    if(scope!==b.scope){
+      b.scope=scope;b.order=[];
+      const pref=SF.lab.read('tab-order.v1.'+scope,{});
+      b.ranks=new Map(Object.entries(pref||{}).filter(([,v])=>Array.isArray(v)&&v.every(x=>typeof x==='string')));
+    }
+    return b.ranks;
+  }
+  function saveOrder(b,name,keys){
+    const ranks=preferences(b),previous=ranks.get(name)||[];
+    const present=new Set(keys);
+    // Retain hidden panels at their previous indices.
+    const next=keys.slice();
+    previous.forEach((key,i)=>{if(!present.has(key))next.splice(i,0,key)});
+    ranks.set(name,next);
+    if(SF.sessions?.enabled?.()!==false)SF.lab.save('tab-order.v1.'+b.scope,Object.fromEntries(ranks));
+  }
+  function ordered(items,order,key){
+    if(!order?.length)return items;
+    const ranks=new Map(order.map((id,i)=>[id,i]));
+    return items.sort((a,b)=>(ranks.get(key(a))??order.length)-(ranks.get(key(b))??order.length));
+  }
   function model(group,bar){
     const rows=new Map(),active=group.active,selected=app.activeDocument();
     function add(key,name,icon,member){
@@ -88,10 +114,14 @@
     }
     if(!bar)return [...rows.values()];
     // Closing the earliest file must not move the category under the pointer.
+    const ranks=preferences(bar);
     const order=bar.order.filter(key=>rows.has(key));
     for(const key of rows.keys())if(!order.includes(key))order.push(key);
     const file=key=>key==='editor'||key.startsWith('file:');
-    bar.order=order.sort((a,b)=>Number(file(b))-Number(file(a)));
+    bar.order=ordered(order.sort((a,b)=>Number(file(b))-Number(file(a))),ranks.get('categories'),k=>k);
+    for(const row of rows.values()){
+      if(row.items[0]?.type==='panel')ordered(row.items,ranks.get(row.key),m=>m.id);
+    }
     return bar.order.map(key=>rows.get(key));
   }
   let waveOrder=[];
@@ -183,6 +213,7 @@
     const grouped=top&&row.items.length>1;
     const box=el('div','desk-page'),active=top?!!row.selected:!!m.active;
     box.classList.toggle('current',active);box.dataset.kind=row.name;
+    box.dataset.orderKey=top?row.key:m.id;
     if(m.type==='panel')box.dataset.deskPanel=m.id;
     box.dataset.deskType=m.type;
     if(m.type==='wave'&&!m.parked)box.dataset.deskPanel='hdl';
@@ -206,7 +237,7 @@
       tab.ondblclick=()=>app.retainDocument(m.id);
     }
     if(m.parked&&!grouped)tab.dataset.deskRecord=m.id;
-    tab.draggable=!grouped;
+    tab.draggable=true;
     box.append(tab);
     if(top&&row.items.some(x=>x.doc?.dirty))box.append(el('span','tier-dirty','●'));
     if(!grouped&&m.close){
@@ -230,6 +261,22 @@
     }
     b.draw=SF.tabStrip(docs,{path:v=>v,icon:fileIcon,activate:path=>app.activateDocument(path),
       close:app.closeDocument,retain:app.retainDocument,move:app.moveDocument});
+    const orderKey=node=>node.dataset.orderKey;
+    SF.tabOrder.bind(pages,'.desk-page',orderKey,(from,to,after)=>{
+      const next=b.rows.map(r=>r.key);
+      if(!SF.tabOrder.move(next,from,to,after))return;
+      saveOrder(b,'categories',next);
+      b.order=next;sync();
+    });
+    SF.tabOrder.bind(leaves,'.desk-page',orderKey,(from,to,after)=>{
+      const row=b.rows.find(r=>r.selected);
+      if(!row)return;
+      const next=row.items.map(m=>m.id);
+      if(!SF.tabOrder.move(next,from,to,after))return;
+      if(row.key==='wave')waveOrder=next;
+      else saveOrder(b,row.key,next);
+      sync();
+    });
     b.list=btn('所有标签','downSmall',()=>all(b));
     const add=btn('新建文档','add',()=>document.getElementById('btn-tab-new').click());
     b.split=btn('左右分屏','split',()=>toggle(b));

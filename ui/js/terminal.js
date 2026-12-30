@@ -517,7 +517,7 @@ window.SF.terminal = (function () {
     els.tabs.innerHTML = state.terms.map(function (item) {
       var kindText = item.suspended ? '已断开' : item.kind === 'local' ? '本地' : item.x11?(item.displayExpired?'X11 需重开':'SSH · X11'):'SSH';
       return '<div class="terminal-tab' + (item.uid === state.activeUid ? ' active' : '') +
-        (item.exited ? ' exited' : item.suspended ? ' suspended' : '') + '" data-uid="' + esc(item.uid) + '" role="tab"' +
+        (item.exited ? ' exited' : item.suspended ? ' suspended' : '') + '" data-uid="' + esc(item.uid) + '" role="tab" draggable="true"' +
         ' aria-selected="' + (item.uid === state.activeUid ? 'true' : 'false') + '"' +
         ' title="' + esc(item.label + (item.shell ? '（' + (SHELL_TITLE[item.shell] || item.shell) + '）' : '')) + '">' +
         '<span class="tt-kind">' + esc(kindText) + '</span>' +
@@ -2066,6 +2066,9 @@ window.SF.terminal = (function () {
     els.panel = $('terminal-panel');
     if (!els.panel) return;
     els.tabs = $('terminal-tabs');
+    if(els.tabs)SF.tabOrder?.bind(els.tabs,'.terminal-tab',tab=>tab.dataset.uid,(from,to,after)=>{
+      if(SF.tabOrder.move(state.terms,from,to,after,t=>t.uid))renderTabs();
+    });
     els.body = $('terminal-body');
     bindPanes();
     var newBtn = $('terminal-new');

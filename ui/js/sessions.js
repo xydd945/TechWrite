@@ -131,6 +131,14 @@ window.SF.createSessions=function(host) {
     cancel();
     if (state) Object.assign(state,{closed:[],recent:[],last:'',loading:false,cleared:true,unavailable:false});
     put(last,null);put(folder,null);
+    // Tab order keys include the workspace identity. Clear only those
+    // records with browsing history and leave named layouts untouched.
+    try{
+      for(let i=localStorage.length-1;i>=0;i--){
+        const key=localStorage.key(i);
+        if(key?.startsWith('dw.lab.tab-order.v1.['))localStorage.removeItem(key);
+      }
+    }catch{warn();}
     await save;
     try {await store.forget();} catch {warn();return false;}
     return true;

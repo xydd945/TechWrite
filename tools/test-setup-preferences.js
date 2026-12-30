@@ -20,6 +20,8 @@ const safe={
 };
 const initial={
   ...safe,'sf-desk-theme':'light','sf-desk-motion':'off','sf-desk-dock-layout.dual.1.previous':'old',
+  'sf-desk-syntax-theme':'iris',
+  'dw.lab.tab-order.v1.["Atlas","content"]':item({categories:['wave','file:pdf']}),
   'dw.lab.document.map.v1':item({map:false}),
   'dw.lab.code.preferences':item({spaces:2}),
   'sf-desk-settings':item({'sf-desk-panel-font':18,'sf-desk-plugins':{custom:true},'sf-desk-xserver-args':'keep'}),

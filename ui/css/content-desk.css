@@ -192,6 +192,11 @@ body:not(.content-desk) :is(.desk-action,.desk-brand,.desk-nav,.desk-tools,.desk
 .content-desk #files-panel>.desk-nav-body{overflow:hidden}
 .content-desk .desk-nav-body>.desk-query{flex:none}
 .content-desk .desk-preview .tab-title{font-style:italic}
+/* An insertion marker must not change a tab's measured width. */
+:is(.desk-page,.tab,.terminal-tab).tab-before{box-shadow:inset 3px 0 var(--accent)!important}
+:is(.desk-page,.tab,.terminal-tab).tab-after{box-shadow:inset -3px 0 var(--accent)!important}
+:is(.desk-page,.tab,.terminal-tab).tab-moving{opacity:.55;cursor:grabbing}
+:is(.desk-page-title,.tab,.terminal-tab)[draggable=true]{user-select:none}
 .content-desk .desk-before{box-shadow:inset 3px 0 var(--accent)!important}
 .content-desk .desk-after{box-shadow:inset -3px 0 var(--accent)!important}
 .content-desk .desk-drop{

@@ -11,12 +11,12 @@ const colors = HighlightStyle.define([
   {tag:tags.heading, color:'var(--accent)', fontWeight:'650'},
   {tag:tags.strong, fontWeight:'700'},
   {tag:tags.emphasis, fontStyle:'italic'},
-  {tag:[tags.link,tags.url,tags.labelName], color:'var(--accent-link)', textDecoration:'underline'},
-  {tag:[tags.meta,tags.processingInstruction,tags.comment], color:'var(--ink-faint)'},
-  {tag:[tags.keyword,tags.tagName],color:'var(--term-purple)'},
-  {tag:[tags.number,tags.bool,tags.atom],color:'var(--term-ochre)'},
-  {tag:[tags.string,tags.quote],color:'var(--term-green)'},
-  {tag:[tags.monospace,tags.attributeName],color:'var(--accent-link)'}
+  {tag:[tags.link,tags.url,tags.labelName], color:'var(--syntax-type, var(--accent-link))', textDecoration:'underline'},
+  {tag:[tags.meta,tags.processingInstruction,tags.comment], color:'var(--syntax-comment, var(--ink-faint))'},
+  {tag:[tags.keyword,tags.tagName],color:'var(--syntax-keyword, var(--term-purple))'},
+  {tag:[tags.number,tags.bool,tags.atom],color:'var(--syntax-number, var(--term-ochre))'},
+  {tag:[tags.string,tags.quote],color:'var(--syntax-string, var(--term-green))'},
+  {tag:[tags.monospace,tags.attributeName],color:'var(--syntax-type, var(--accent-link))'}
 ]);
 // A find input owns keyboard focus. Keep its active match visible even
 // when the browser stops painting the inactive native selection.

@@ -12,9 +12,10 @@
   function palette(node){
     const css=node.ownerDocument.defaultView.getComputedStyle(node);
     const pick=(key,alt)=>css.getPropertyValue('--'+key).trim()||alt;
-    return {ink:pick('ink','#92a5bb'),keyword:pick('term-purple','#af81dc'),type:pick('accent-link','#60acd8'),
-      string:pick('term-green','#52bb8f'),number:pick('term-ochre','#d6a059'),blue:pick('term-blue','#518ad4'),
-      comment:pick('ink-faint','#718197'),accent:pick('accent','#42c6b1'),error:pick('term-red','#ef6976')};
+    const syntax=(token,key,fallback)=>pick('syntax-'+token,pick(key,fallback));
+    return {ink:pick('ink','#92a5bb'),keyword:syntax('keyword','term-purple','#af81dc'),type:syntax('type','accent-link','#60acd8'),
+      string:syntax('string','term-green','#52bb8f'),number:syntax('number','term-ochre','#d6a059'),blue:syntax('meta','term-blue','#518ad4'),
+      comment:syntax('comment','ink-faint','#718197'),accent:pick('accent','#42c6b1'),error:syntax('error','term-red','#ef6976')};
   }
   const colorByKind={
     [K.heading]:'accent',[K.code]:'string',[K.table]:'type',[K.image]:'keyword',[K.math]:'number',

@@ -27,7 +27,7 @@
   }
   const endpoint=c=>JSON.stringify([c.host,c.port||22,c.user,c.fingerprint]);
   const roots=[],entries=new Map(),opening=new Map();
-  let tree,topButton,active=null,mixed=false,stayLocal=false,pickerSeq=0,contextSeq=0,applySeq=0,watcher;
+  let tree,transfers,topButton,active=null,mixed=false,stayLocal=false,pickerSeq=0,contextSeq=0,applySeq=0,watcher;
   const primary=()=>active;
   const pathOf=(m,p)=>'remote://'+m.id+p;
   const owns=p=>typeof p==='string'&&p.startsWith('remote://');
@@ -138,7 +138,7 @@
     if(seq!==pickerSeq||!SF.remote.sessionInfo(c.sessionId).connected)return false;
     const old=roots.find(r=>r.identity===endpoint(c)&&r.root===dir);
     const next={...c,id:old?.id||c.sessionId,identity:endpoint(c),root:dir,cursor:dir};
-    if(!options.add){roots.length=0;mixed=false}
+    if(!options.add){transfers?.reset();roots.length=0;mixed=false}
     else if(!roots.length)mixed=true;
     const index=roots.indexOf(old);
     if(index>=0)roots.splice(index,1,next);else roots.push(next);
@@ -147,7 +147,7 @@
     return true;
   }
   async function localOnly(){
-    ++pickerSeq;roots.length=0;active=null;mixed=false;stayLocal=true;
+    ++pickerSeq;transfers?.reset();roots.length=0;active=null;mixed=false;stayLocal=true;
     await apply();
   }
   async function localFolder(){
@@ -171,7 +171,7 @@
     }
   }
   function offline(id){
-    if(roots.some(m=>m.sessionId===id)){sync()}
+    if(roots.some(m=>m.sessionId===id)){transfers?.reset(id);sync()}
   }
   function disconnected(id){offline(id)}
   function terminalCwd(id){const m=active?.sessionId===id?active:roots.find(r=>r.sessionId===id);return m?.cursor||m?.root}
@@ -212,6 +212,7 @@
   }
   async function read(path,options){
     const {m,p}=resolve(path),item=entries.get(path);
+    if(transfers?.deleting(m,p))throw Error('该路径正在删除，请等待操作完成');
     m.cursor=parent(p);
     changeActive(m);
     const existing=app().liveRemoteTab(m.sessionId,p);
@@ -254,6 +255,8 @@
   }
   async function mutate(m,operation,path,dest=null){
     const c=connection(m);
+    if(!roots.includes(m))throw Error('挂载目录已改变，请重试');
+    if(transfers?.active(m,path)||dest&&transfers?.active(m,dest))throw Error('该路径已有操作进行中');
     if(!inside(m.root,path)||path===m.root||dest&&!inside(m.root,dest))throw Error('目标超出工作区');
     if(['rename','remove'].includes(operation)&&app().remoteBusy(c.sessionId,path))throw Error('请先关闭相关文件标签，保护未保存的修改');
     await api.invoke('ssh_workspace_edit',{sessionId:c.sessionId,root:m.root,path,operation,dest});
@@ -269,51 +272,12 @@
       submit:()=>{const next=join(dir,checkName(value.value));return mutate(m,rename?'rename':folder?'mkdir':'new',rename||next,rename?next:null)}});
     dialog.body.append(label(value));enter(value,()=>dialog.confirm.click());dialog.show(value);value.select();
   }
-  function remove(m,p,dir){
-    const d=modal(dir?'删除空目录':'删除远端文件',{text:m.label+' · '+p+'。删除后无法从本地回收站恢复。',apply:'确认删除',submit:()=>mutate(m,'remove',p)});
-    d.show();
-  }
   async function download(m,p){
     const c=connection(m),dir=await api.pickFolder();if(!dir)return;
     const transfer=api.sshDownload(c.sessionId,p,dir);
     SF.jobs?.track?.(transfer,{title:'下载文件',file:SF.basename(p),panel:'files',independent:true});
     const file=await transfer;
     SF.toast('已下载到 '+file);
-  }
-  async function upload(m,dir,paths){
-    const c=connection(m);
-    if(!paths)paths=await api.invoke('plugin:dialog|open',{options:{directory:false,multiple:true,title:'上传文件到 '+dir}});
-    if(!paths)return;
-    const target=new Set((await listing(c,dir)).map(x=>x.name));
-    for(const source of [].concat(paths)){
-      const name=checkName(SF.basename(source));
-      if(target.has(name))throw Error('同名文件已存在，未覆盖 '+name);
-      const transfer=api.sshUpload(c.sessionId,source,join(dir,name));
-      SF.jobs?.track?.(transfer,{title:'上传文件',file:name,panel:'files',independent:true});
-      await transfer;target.add(name);
-    }
-    await tree.refresh();
-  }
-
-  async function drop(files,target){
-    const node=target.closest?.('.tree-row'),uri=node?.dataset.path;
-    if(uri&&!owns(uri))return SF.toast('请将文件拖入远端目录，或先切回本地');
-    const {m,p}=uri?resolve(uri):{m:active,p:cwd()};
-    const dir=node&&node.dataset.dir!=='1'?parent(p):p;
-    const c=connection(m);
-    if(!confirm('上传 '+files.length+' 个文件到 '+m.label+' · '+dir+'？'))return;
-    const taken=new Set((await listing(c,dir)).map(f=>f.name));
-    try{
-      for(const f of files){
-        const name=checkName(f.name);
-        if(taken.has(name))throw Error('文件已存在，未覆盖 '+name);
-        const bytes=new Uint8Array(await f.arrayBuffer());
-        let payload='';for(let i=0;i<bytes.length;i+=24576)payload+=btoa(String.fromCharCode(...bytes.subarray(i,i+24576)));
-        const transfer=api.sshUploadBytes(c.sessionId,name,payload,join(dir,name));
-        SF.jobs?.track?.(transfer,{title:'上传文件',file:name,panel:'files',independent:true});
-        await transfer;taken.add(name);
-      }
-    }finally{await tree.refresh()}
   }
   async function quick(){
     const m=active;if(!m)return [];
@@ -340,14 +304,18 @@
     }
     if(folder)results.push(item('new','新建文件…',()=>create(dir,m),'code'),item('mkdir','新建文件夹…',()=>create(dir,m,true),'files'));
     results.push(item('terminal','在此处打开终端',()=>SF.terminal.openRemote(connection(m).sessionId,{cwd:dir}),'terminal'));
+    if(uri&&p!==m.root)results.push(item('copy-item','复制',()=>transfers.copy(m,p,folder),'copy',{hint:'Ctrl+C'}));
+    const blocked=transfers.pasteHint(m);
+    results.push(item('paste','粘贴',()=>transfers.paste(m,dir),'paste',{hint:blocked||'Ctrl+V',disabled:!!blocked}));
     if(folder)results.push(item('root','在当前窗口打开',()=>mount(connection(m),dir),'files'),
       item('window','在新窗口打开',()=>mount(connection(m),dir,{window:true}),'open'),
       item('scan','分析此目录的 HDL 层级',async()=>{await mount(connection(m),dir);SF.dock.selectDesk('hdl');await SF.hdlWorkflow.scan()},'hdl'));
-    if(folder)results.push(item('upload','上传文件…',()=>upload(m,dir),'forward'));
+    if(folder)results.push(item('upload','上传文件…',()=>transfers.pick(m,dir),'forward'),
+      item('upload-folder','上传文件夹…',()=>transfers.pick(m,dir,true),'files'));
     else results.push(item('download','下载到本地…',()=>download(m,p),'save'));
-    results.push(item('copy','复制远端路径',()=>navigator.clipboard.writeText(p),'copy'));
+    results.push(item('copy','复制远端路径',async()=>{await navigator.clipboard.writeText(p);transfers.reset()},'copy'));
     if(uri&&p!==m.root)results.push(item('rename','重命名…',()=>create(parent(p),m,folder,p),'edit'),
-      item('remove',folder?'删除空目录…':'删除…',()=>remove(m,p,folder),'close',{danger:true}));
+      item('remove',folder?'删除文件夹…':'删除…',()=>transfers.remove(m,p),'close',{danger:true,hint:'Delete'}));
     results.push(item('refresh','刷新文件树',()=>tree.refresh(),'refresh'));
     return [group(m.label,results)];
   }
@@ -515,18 +483,28 @@
     $('studio-foot')?.prepend(topButton);
     $('ws-host').onclick=safe(hub);
     const surface=$('file-tree');
+    transfers=SF.remoteTree.attach({SF,resolve,connection,mounted:m=>roots.includes(m),cwd,primary,owns,tree,listing,host:surface,
+      opening:(m,p)=>Array.from(opening.keys()).some(uri=>inside(pathOf(m,p),uri)),
+      refresh:async(m,p)=>{
+        if(!roots.includes(m)||!SF.remote.sessionInfo(m.sessionId)?.connected)return;
+        await tree.refresh();
+        if(p&&roots.includes(m))await tree.reveal(pathOf(m,p));
+      }});
     let drag=null;
     surface.addEventListener('dragstart',e=>{
       const path=e.target.closest('.tree-row')?.dataset.path;
       if(!owns(path))return;
-      drag=resolve(path);e.dataTransfer.effectAllowed='move';
+      const source=resolve(path);
+      if(source.p===source.m.root){e.preventDefault();return}
+      drag={...source,folder:e.target.closest('.tree-row').dataset.dir==='1'};
+      e.dataTransfer.effectAllowed='copyMove';
       e.dataTransfer.setData('application/x-digwriter-remote-item','move');
     });
     surface.addEventListener('dragend',()=>{drag=null});
     surface.addEventListener('dragover',e=>{
       if(!drag)return;
       const target=e.target.closest('.tree-row[data-dir="1"]');
-      if(target&&owns(target.dataset.path)){e.preventDefault();e.dataTransfer.dropEffect='move'}
+      if(target&&owns(target.dataset.path)){e.preventDefault();e.dataTransfer.dropEffect=e.ctrlKey||e.metaKey?'copy':'move'}
     });
     surface.addEventListener('drop',safe(async e=>{
       const target=e.target.closest('.tree-row[data-dir="1"]');
@@ -535,6 +513,7 @@
       const from=drag;drag=null;
       if(!owns(target.dataset.path))throw Error('跨主机请使用下载和上传');
       const {m,p}=resolve(target.dataset.path);
+      if(e.ctrlKey||e.metaKey){transfers.copy(from.m,from.p,from.folder);return transfers.paste(m,p)}
       if(m!==from.m||inside(from.p,p))throw Error('请在同一挂载目录内移动，不能移入自身');
       const dest=join(p,SF.basename(from.p));
       if(dest===from.p||!confirm('移动 '+from.p+' 到 '+dest+'？'))return;
@@ -547,7 +526,7 @@
     },true);
     document.addEventListener('sf:remote-session',sync);
     document.addEventListener('sf:workspace-changed',()=>{
-      roots.length=0;active=null;mixed=false;contextSeq++;applySeq++;clearTimeout(watcher);sync();
+      transfers.reset();roots.length=0;active=null;mixed=false;contextSeq++;applySeq++;clearTimeout(watcher);sync();
     });
     if(api.available)api.invoke('workspace_intent').then(async intent=>{
       if(!intent?.profile)return;
@@ -561,5 +540,6 @@
     tree.reveal(pathOf(m,path)).catch(err);
   }
   SF.remoteWorkspace={fromTerminal,bind,chosen,connected,disconnected,offline,owns,primary,resolve,open,tabPath,reveal,browse,hub,localOnly,localFolder,create,mount,
-    context,quick,drop:safe(drop),terminalCwd,explicitLocal:()=>stayLocal,query,scan,sources,search,git,mixed:()=>mixed,roots:()=>roots.map(m=>({...m})),endpoint};
+    context,quick,drop:safe((data,target)=>transfers.drop(data,target)),acceptsDrop:target=>transfers?.accepts(target),
+    dropHint:target=>transfers?.hint(target),clearDrop:()=>transfers?.clearMarker(),terminalCwd,explicitLocal:()=>stayLocal,query,scan,sources,search,git,mixed:()=>mixed,roots:()=>roots.map(m=>({...m})),endpoint};
 })(window.SF);

@@ -143,9 +143,11 @@
     foot.prepend(button('workspace','工作区','deskBranch',()=>get('btn-open-folder').click(),'切换工作区'));
     const openDocument=path=>app.activateDocument(path);
     const lens=el('div','desk-drop');get('dock-root').append(lens);
-    const clear=()=>{
-      drag=null;lens.hidden=true;document.querySelectorAll('.desk-before,.desk-after').forEach(n=>n.classList.remove('desk-before','desk-after'));
+    const hide=()=>{
+      lens.hidden=true;document.querySelectorAll('.desk-before,.desk-after').forEach(n=>n.classList.remove('desk-before','desk-after'));
     };
+    const clear=()=>{drag=null;hide()};
+    SF.contentDesk.hideTabDrop=hide;SF.contentDesk.clearTabDrag=clear;
     clear();
     const tabOf=e=>e.target.closest('#tabs .tab,.desk-mirror .tab,[data-desk-file]');
     document.addEventListener('dragstart',e=>{

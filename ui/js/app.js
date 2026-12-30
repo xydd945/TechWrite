@@ -1385,7 +1385,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v3.8.0';
+  var appVersionLabel = 'v3.9.0';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -2429,9 +2429,8 @@
   function moveTab(path,other,after) {
     const source=findTab(path),target=findTab(other);
     if(workspaceChanging||!source||!target||source===target)return;
+    if(!SF.tabOrder.move(tabs,path,other,after,t=>t.path))return;
     source.preview=false;
-    tabs.splice(tabs.indexOf(source),1);
-    tabs.splice(tabs.indexOf(target)+Number(after),0,source);
     renderTabs();
   }
   var drawTabStrip=SF.tabStrip(tabsEl,{path:cleanPath,icon:tabIcon,activate:activateTab,close:closeTab,retain:retainTab,move:moveTab});
@@ -3839,7 +3838,12 @@
     let dropMode;
     function showOverlay(event) {
       const editor=!!isEditorDropTarget(event.target);
-      if (dropMode!==editor) {
+      if(SF.remoteWorkspace?.acceptsDrop?.(event.target)){
+        dropMode='remote';
+        heading.textContent='松开以上传到远端';
+        hint.textContent=SF.remoteWorkspace.dropHint(event.target);
+      }else if (dropMode!==editor) {
+        SF.remoteWorkspace?.clearDrop?.();
         dropMode=editor;
         heading.textContent=editor?'临时查看文件或插入图片':'松开以加入当前工作区';
         hint.textContent=editor?'关闭临时标签时可以选择添加到工程，图片会插入正文':'文件将复制到选中的文件夹，同名文件自动编号';
@@ -3849,6 +3853,7 @@
       overlay.setAttribute('aria-hidden', 'false');
     }
     function hideOverlay() {
+      SF.remoteWorkspace?.clearDrop?.();
       dropDepth = 0;
       overlay.classList.remove('is-active');
       overlay.setAttribute('aria-hidden', 'true');
@@ -3874,6 +3879,10 @@
       if (!hasFiles(event)) return;
       event.preventDefault();
       hideOverlay();
+      if(SF.remoteWorkspace?.acceptsDrop?.(event.target)){
+        SF.remoteWorkspace.drop(event.dataTransfer,event.target);
+        return;
+      }
       var files = Array.prototype.slice.call((event.dataTransfer && event.dataTransfer.files) || []);
       if (!files.length) return;
       if (isEditorDropTarget(event.target)) {
@@ -3881,7 +3890,6 @@
         openTempFiles(files);
         return;
       }
-      if(SF.remoteWorkspace?.primary()&&event.target.closest?.('#files-panel')){SF.remoteWorkspace.drop(files,event.target);return;}
       importDroppedFiles(files);
     });
     document.addEventListener('paste', function (event) {
@@ -3889,7 +3897,7 @@
       if (!files.length) return;
       if (isEditorDropTarget(event.target)) return;
       event.preventDefault();
-      if(SF.remoteWorkspace?.primary()&&event.target.closest?.('#files-panel')){SF.remoteWorkspace.drop(files,event.target);return;}
+      if(SF.remoteWorkspace?.acceptsDrop?.(event.target)){SF.remoteWorkspace.drop(event.clipboardData,event.target);return;}
       importDroppedFiles(files);
     });
     window.addEventListener('blur', hideOverlay);
@@ -8429,7 +8437,7 @@
     const root=document.getElementById('settings-editor');
     const host=document.getElementById('prefs-pages');
     const search=document.getElementById('prefs-search');
-    const order=['界面','字体大小','工作区背景板','悬浮提示','文件','标题编号','知识图谱','寄存器图形','X Server（终端 X11）','用户与 Git'];
+    const order=['界面','语法高亮','字体大小','工作区背景板','悬浮提示','文件','标题编号','知识图谱','寄存器图形','X Server（终端 X11）','用户与 Git'];
     function select(page,focus=false){
       const previous=root.querySelector('.prefs-hit');
       previous?.classList.remove('prefs-hit');
@@ -9164,6 +9172,7 @@
   }
 
   function openSettings(target) {
+    SF.syntaxTheme?.prepare();
     SF.displayPreferences?.restore();
     renderAbilitySection();
     renderPerfSection();
@@ -9206,6 +9215,7 @@
     showRegModal('settings-editor');
   }
   function closeSettings() {
+    SF.syntaxTheme?.cancel();
     if (window.SF && SF.panelBg) SF.panelBg.cancelDraft();
     hideRegModal('settings-editor');
   }
@@ -9271,6 +9281,7 @@
     var modeSelect = document.getElementById('kb-motion-mode');
     var fieldMode = !modeSelect || modeSelect.value !== 'still';
     applyGraphSettingsFromControls();
+    SF.syntaxTheme?.commit();
     closeSettings();
     SF.regmap.refreshFigures(doc);
     SF.regmap.refreshFigures(preview);
@@ -11914,24 +11925,45 @@
     });
   }
 
+  var navPinned=false,navPositionFrame=0;
+  function placeNavHistory() {
+    const pop=$('#nav-history-pop'),button=$('#btn-nav-history');
+    if(!pop||pop.classList.contains('hidden')||!button)return;
+    const rect=button.getBoundingClientRect();
+    if(!rect.width||!rect.height){hideNavHistory();return;}
+    const gap=6,edge=8,space=window.innerHeight-rect.bottom-gap-edge;
+    pop.style.maxHeight=Math.max(0,Math.min(440,space))+'px';
+    pop.style.left=Math.max(edge,Math.min(rect.right-pop.offsetWidth,window.innerWidth-pop.offsetWidth-edge))+'px';
+    pop.style.top=(rect.bottom+gap)+'px';
+  }
+  function queueNavPosition() {
+    if(navPositionFrame)return;
+    navPositionFrame=requestAnimationFrame(()=>{navPositionFrame=0;placeNavHistory()});
+  }
   function showNavHistory() {
     clearTimeout(navHistoryHideTimer);
-    var pop = document.getElementById('nav-history-pop');
-    var button = document.getElementById('btn-nav-history');
-    if (!pop) return;
-    renderNavHistoryPop();
-    pop.classList.remove('hidden');
-    if (button) button.setAttribute('aria-expanded', 'true');
+    const pop=$('#nav-history-pop'),button=$('#btn-nav-history');
+    if(!pop||!button)return;
+    if(pop.classList.contains('hidden')){
+      renderNavHistoryPop();
+      pop.classList.remove('hidden');
+      if(pop.showPopover)pop.showPopover();
+      button.setAttribute('aria-expanded','true');
+    }
+    placeNavHistory();
   }
-
+  function hideNavHistory(focus=false) {
+    clearTimeout(navHistoryHideTimer);
+    const pop=$('#nav-history-pop'),button=$('#btn-nav-history');
+    navPinned=false;
+    if(pop?.hidePopover&&pop.matches(':popover-open'))pop.hidePopover();
+    pop?.classList.add('hidden');
+    button?.setAttribute('aria-expanded','false');
+    if(focus)button?.focus({preventScroll:true});
+  }
   function hideNavHistorySoon() {
     clearTimeout(navHistoryHideTimer);
-    navHistoryHideTimer = setTimeout(function () {
-      var pop = document.getElementById('nav-history-pop');
-      var button = document.getElementById('btn-nav-history');
-      if (pop) pop.classList.add('hidden');
-      if (button) button.setAttribute('aria-expanded', 'false');
-    }, 420);
+    if(!navPinned)navHistoryHideTimer=setTimeout(()=>hideNavHistory(),250);
   }
 
   async function restoreNavHistory(entry) {
@@ -11967,8 +11999,8 @@
     if (realIndex < 0) return;
     /* 点击较早条目时，清空它上面的所有记录；条目本身也视为已消费。 */
     navHistory.splice(0, realIndex + 1);
+    hideNavHistory();
     updateNavHistoryUI();
-    hideNavHistorySoon();
     await restoreNavHistory(target);
   }
 
@@ -11978,20 +12010,49 @@
     var pop = document.getElementById('nav-history-pop');
     if (!wrap || !button || !pop || wrap.getAttribute('data-bound') === '1') return;
     wrap.setAttribute('data-bound', '1');
-    wrap.addEventListener('mouseenter', showNavHistory);
-    wrap.addEventListener('mouseleave', hideNavHistorySoon);
-    button.addEventListener('focus', showNavHistory);
-    button.addEventListener('click', function (event) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (pop.classList.contains('hidden')) showNavHistory();
-      else hideNavHistorySoon();
+    // The 40px title bar intentionally clips its children. Use the native
+    // top layer when available, with a fixed body-level fallback.
+    document.body.append(pop);
+    if(pop.showPopover)pop.setAttribute('popover','manual');
+    button.setAttribute('aria-controls',pop.id);
+    button.setAttribute('aria-haspopup','menu');
+    wrap.addEventListener('mouseenter',showNavHistory);
+    wrap.addEventListener('mouseleave',hideNavHistorySoon);
+    pop.addEventListener('mouseenter',()=>clearTimeout(navHistoryHideTimer));
+    pop.addEventListener('mouseleave',hideNavHistorySoon);
+    button.addEventListener('click',event=>{
+      event.preventDefault();event.stopPropagation();
+      if(navPinned)hideNavHistory();
+      else{navPinned=true;showNavHistory();}
     });
-    pop.addEventListener('mouseenter', function () { clearTimeout(navHistoryHideTimer); });
-    pop.addEventListener('mouseleave', hideNavHistorySoon);
-    document.addEventListener('pointerdown', function (event) {
-      if (!wrap.contains(event.target)) hideNavHistorySoon();
+    function menuKey(event){
+      const key=event.key;
+      if(key==='Escape'&&!pop.classList.contains('hidden')){
+        event.preventDefault();event.stopPropagation();hideNavHistory(true);return;
+      }
+      if(!['ArrowUp','ArrowDown','Home','End'].includes(key))return;
+      event.preventDefault();event.stopPropagation();
+      navPinned=true;showNavHistory();
+      const items=Array.from(pop.querySelectorAll('[role=menuitem]'));
+      if(!items.length)return;
+      const i=items.indexOf(document.activeElement);
+      const next=key==='Home'?0:key==='End'?items.length-1:
+        key==='ArrowDown'?(i+1)%items.length:i<=0?items.length-1:i-1;
+      items[next].focus({preventScroll:true});items[next].scrollIntoView({block:'nearest'});
+    }
+    button.addEventListener('keydown',menuKey);
+    pop.addEventListener('keydown',menuKey);
+    const outside=event=>{
+      if(!pop.classList.contains('hidden')&&!wrap.contains(event.target)&&!pop.contains(event.target))hideNavHistory();
+    };
+    document.addEventListener('pointerdown',outside,true);
+    document.addEventListener('focusin',outside,true);
+    document.addEventListener('keydown',e=>{
+      if(e.key==='Escape'&&!pop.classList.contains('hidden')&&!pop.contains(e.target)&&e.target!==button)hideNavHistory();
     });
+    window.addEventListener('blur',()=>hideNavHistory());
+    window.addEventListener('resize',queueNavPosition);
+    if(window.ResizeObserver)new ResizeObserver(queueNavPosition).observe(document.getElementById('tabbar'));
     window.addEventListener('keydown', function (event) {
       if (!event.altKey || event.key !== 'ArrowLeft') return;
       if (!navHistory.length) return;

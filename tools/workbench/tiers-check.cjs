@@ -72,10 +72,17 @@ module.exports=async function({page,ev,shot,wait,native=false}){
       signal('B');pin.click();signal('C');const pinned=session;pin.click();
       [t.activeTerm,r.currentSessionId,r.selectSession]=original;
       document.dispatchEvent(new Event('sf:remote-session'));
-      return {selected,pinned};
+      return {selected,pinned,unified:!!SF.layoutStudio,lockHidden:pin.hidden};
     });
-    assert.deepEqual(sequence,{selected:['B','C'],pinned:'B'});
-    console.log('PASS follow, locked host and unlock (simulated session events)');
+    if(sequence.unified){
+      assert(sequence.lockHidden);
+      assert.deepEqual(sequence.selected,[]);
+      assert.equal(sequence.pinned,'A','switching shells must not navigate the unified workspace');
+    }else{
+      assert.equal(sequence.lockHidden,false);assert.equal(sequence.pinned,'B');
+      assert.deepEqual(sequence.selected,['B','C']);
+    }
+    console.log('PASS terminal navigation matches the active workspace policy');
   }else{
     await click('#terminal-empty [data-launch=cmd]');
     await page.waitForFunction(()=>SF.terminal.count()===1,null,{timeout:9000});
@@ -90,9 +97,19 @@ module.exports=async function({page,ev,shot,wait,native=false}){
   assert(await ev('SF.dock.isPanelVisible("lab-measure")'));
   await click(category('源码'));assert.equal(await children(),2);
   await shot('category-code');
-  await page.evaluate(()=>SF.dock.useContentDesk());await wait();
-  assert.equal(await page.locator('.desk-page-header').count(),0);
-  await page.evaluate(()=>SF.dock.useContentDesk());await wait();
+  if(await ev('!!SF.layoutStudio')){
+    const activeBefore=await active();
+    await page.evaluate(()=>SF.layoutStudio.apply('hdl'));await wait();
+    assert.equal(await ev('SF.layoutStudio.current()'),'hdl');
+    assert.equal(await active(),activeBefore);
+    await page.evaluate(()=>SF.layoutStudio.apply('content'));await wait();
+    assert.equal(await ev('SF.layoutStudio.current()'),'content');
+    assert.equal(await active(),activeBefore);
+  }else{
+    await page.evaluate(()=>SF.dock.useContentDesk());await wait();
+    assert.equal(await page.locator('.desk-page-header').count(),0);
+    await page.evaluate(()=>SF.dock.useContentDesk());await wait();
+  }
   await open('terminal');
   assert.equal(await page.locator('#terminal-panel #remote-panel:visible').count(),1);
   assert.equal(await page.locator('#remote-panel').count(),1);
@@ -108,5 +125,29 @@ module.exports=async function({page,ev,shot,wait,native=false}){
     });
     assert(result.mounted<50&&result.visible);
     console.log('PASS 1000 suspended PDF labels, selected last tab visible',result);
+    const bar=page.locator('.desk-members .desk-mirror'),last=bar.locator('.tab.active');
+    const [start,frame,edge]=await Promise.all([last.boundingBox(),bar.boundingBox(),bar.evaluate(b=>b.scrollLeft)]);
+    const y=start.y+start.height/2;
+    await page.mouse.move(start.x+30,y);await page.mouse.down();
+    try{
+      await page.mouse.move(start.x+12,y,{steps:4});
+      await page.mouse.move(frame.x+10,y,{steps:22});
+      await page.waitForFunction(edge=>document.querySelector('.desk-members .desk-mirror').scrollLeft<edge-1150,edge,{timeout:6500});
+      await page.mouse.move(frame.x+190,y,{steps:4});await wait(90);
+    }finally{await page.mouse.up()}
+    await wait(250);
+    const rank=async()=>last.evaluate(t=>Number(t.getAttribute('aria-posinset')));
+    const position=await rank();
+    assert(position<994&&position>0,'move beyond the original viewport');
+    assert.equal(await ev("SF.appActions.activeDocument().split('/').at(-1)"),'board-999.pdf');
+    assert.equal(await bar.locator('[class*="tab-moving"],.tab-after,.tab-before').count(),0);
+    await last.focus();
+    await page.keyboard.press('Control+Shift+PageDown');await wait(220);
+    assert.equal(await rank(),position+1);
+    await page.keyboard.press('Control+Shift+PageUp');await wait(220);
+    assert.equal(await rank(),position);
+    assert.equal(await last.evaluate(t=>t===t.ownerDocument.activeElement),true);
+    assert.equal(await ev('SF.dock.deskGroups().length'),1);
+    console.log('PASS virtual edge scroll and keyboard reorder',1000,position);
   }
 };

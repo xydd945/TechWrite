@@ -77,6 +77,7 @@
 <link rel="stylesheet" href="css/assistant-preview.css">
 <link rel="stylesheet" href="css/diagram-zoom.css">
 <link rel="stylesheet" href="css/document-map.css">
+<link rel="stylesheet" href="css/syntax-theme.css">
 <link rel="stylesheet" href="css/vscode-themes.css">
 </head>
 <body>
@@ -850,7 +851,7 @@
   <span id="kb-count">0</span>
   <span id="ref-count">0</span>
   <span id="git-count">0</span>
-  <span>DigWriter <em id="app-version">v3.8.0</em></span>
+  <span>DigWriter <em id="app-version">v3.9.0</em></span>
 </div>
 
 <main id="main">
@@ -1690,6 +1691,17 @@
         <p class="settings-hint">所有底部提示共用这个时长；提示右侧有 × 可以立即关闭。</p>
       </div>
     </section>
+    <section class="settings-section" id="settings-syntax">
+      <h2 class="settings-section-title">语法高亮</h2>
+      <div class="settings-section-body">
+        <p class="settings-hint">所有语言共用一套配色，随界面的深浅自动适配。同步用于源码、缩略图和 Markdown、AI 对话中的代码块。选择后实时预览，点击保存保留。</p>
+        <fieldset id="syntax-schemes" aria-label="语法高亮方案"></fieldset>
+        <label class="syntax-sample-bar"><strong>代码预览</strong>
+          <select id="syntax-sample-lang" aria-label="预览语言" title="只切换示例语言"></select>
+        </label>
+        <pre class="syntax-preview"><code id="syntax-sample" class="hljs"></code></pre>
+      </div>
+    </section>
     <section class="settings-section" id="settings-panel-bg-section">
       <h2 class="settings-section-title">工作区背景板</h2>
       <div class="settings-section-body">
@@ -2020,7 +2032,7 @@
   <div class="settings-section" id="help-sec-start">
     <img src="assets/digwriter.svg" width="56" height="56" alt="">
     <div class="help-identity">
-      <div class="settings-section-title">DigWriter <span id="help-version">v3.8.0</span></div>
+      <div class="settings-section-title">DigWriter <span id="help-version">v3.9.0</span></div>
       <p class="settings-hint">在同一个工作区阅读原理图、核对 HDL 与寄存器，编写设计文档。</p>
     </div>
   </div>
@@ -2841,6 +2853,7 @@
 <script src="vendor/dockview/dockview-core.min.js"></script>
 <script src="js/vscode-themes.js"></script>
 <script src="js/core.js"></script>
+<script src="js/syntax-theme.js"></script>
   <script src="js/panel-documents.js"></script>
 <script src="js/features.js"></script>
 <script src="js/input-context.js"></script>
@@ -3002,6 +3015,7 @@
   <script src="js/project-deck.js"></script>
   <script src="js/run-log.js"></script>
   <script src="js/verification.js"></script>
+  <script src="js/remote-tree.js"></script>
   <script src="js/remote-workspace.js"></script>
   <script src="js/remote-runs.js"></script>
   <script src="js/desk-nav.js"></script>

@@ -537,6 +537,7 @@ window.SF.createWorkspace = function (options) {
       }
       await loadRoot();
     },
+    cursorItem:()=>positions.has(cursor)?byPath.get(cursor)?.item:null,
     getRoot:()=>root,
     getActiveDir:()=>{
       if (!root || !activeDir) return root;

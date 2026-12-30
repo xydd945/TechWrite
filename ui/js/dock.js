@@ -2991,7 +2991,7 @@ window.SF.dock = (function () {
 
     strip.addEventListener('pointerdown', function (e) {
       if (e.button !== 0) return;
-      if(state.contentReturn&&e.target.closest('.tab,button'))return;
+      if(e.target.closest('.tab,button'))return;
       if (e.target.closest('#btn-tab-new, #btn-tab-close, #tab-more')) return;
       var panel = panelOf('editor');
       if (!panel) return;

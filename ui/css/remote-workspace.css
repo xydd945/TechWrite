@@ -18,3 +18,7 @@
 .rw-pick-item svg:last-child:not(:first-child){margin-left:auto}
 .rw-record{padding:10px 0;border-bottom:1px solid var(--line)}
 #remote-lifetime{min-width:0;width:100%}
+#file-tree .tree-row.rw-drop-target{outline:1px dashed var(--accent);outline-offset:-2px;background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.lab-modal.rw-delete .wb-accent{background:#b73540;color:#fff;border-color:transparent}
+.lab-modal.rw-delete .wb-accent:hover{background:#962936}
+.drop-overlay-hint{overflow-wrap:anywhere}

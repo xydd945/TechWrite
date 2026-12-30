@@ -266,6 +266,6 @@
     }
   }
   document.addEventListener('visibilitychange',()=>{for(const v of views)v.configure()});
-  new MutationObserver(()=>{for(const v of views)v.invalidate()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-vscode-theme']});
+  new MutationObserver(()=>{for(const v of views)v.invalidate()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-vscode-theme','data-syntax']});
   SF.mapRail={Rail,prefs,actions,change,views,stats,clearance};
 })(window.SF);

@@ -111,7 +111,12 @@ async function dialogTest() {
     input.value='file-2999 RTL';input.dispatchEvent(new w.Event('input'));
     assert.equal(d.querySelectorAll('.pq-row').length,1);
     input.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter'}));assert.equal(activation,file(2999));
+    const orderKey='dw.lab.tab-order.v1.["Atlas","content"]';
+    w.localStorage.setItem(orderKey,'{}');
+    w.localStorage.setItem('sf-desk-syntax-theme','iris');
     await sessions.clear();
+    assert.equal(w.localStorage.getItem(orderKey),null);
+    assert.equal(w.localStorage.getItem('sf-desk-syntax-theme'),'iris');
     sessions.closing(live[42]);sessions.schedule();await sessions.flush();
     assert.equal(archived,null,'exit after clearing must not immediately recreate history');
     assert.equal(sessions.current().closed.length,0);

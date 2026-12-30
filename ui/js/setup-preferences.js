@@ -7,7 +7,7 @@
   const valid = id => typeof id === 'string' &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id);
   const desk = [
-    'theme','view','zoom','bg-image','panel-bg','motion','hover-delay','hover-open-delay',
+    'theme','syntax-theme','view','zoom','bg-image','panel-bg','motion','hover-delay','hover-open-delay',
     'panel-font','reg-font','ui-font-family','menubar-font','panel-title-font','ui-font',
     'doc-font','term-font','dock-gap','perf-hud','toast-duration','panel-options-v1',
     'toolbar-v1','follow-locks-v1','cmd-aliases','cmd-pins','cmd-recent','ctx-smart',
@@ -37,7 +37,7 @@
       if(!key)continue;
       const names=key.startsWith('dw.lab.studio.geometry.v1.[')
         ? ['layouts','current','default','beforeWrite'] : fields.get(key);
-      if(!names&&!remove.has(key))continue;
+      if(!names&&!remove.has(key)&&!key.startsWith('dw.lab.tab-order.v1.['))continue;
       const before=storage.getItem(key);
       let after=null;
       if(names){
