@@ -25,7 +25,7 @@
       "date": "2026-12-30",
       "channel": "stable",
       "status": "available",
-      "statusLabel": "已构建",
+      "statusLabel": "已发布",
       "gitTag": "v3.10.0",
       "summary": "RTL 文件可按模块生成例化代码，批量调整参数和端口连接，预览后插入或复制。FSDB 提取改为后台任务，支持查看进度、取消和失败重试，等待时可以继续编辑。",
       "highlights": [
@@ -43,14 +43,14 @@
           "fileName": "DigWriter_3.10.0_x64-setup.exe",
           "fileNameConfidence": "confirmed",
           "status": "available",
-          "statusLabel": "已构建",
+          "statusLabel": "已发布",
           "sha256": "d6eea0fe2f8c6d582fce238d02b2e3a0191d4a675a79576ebffcd628ef30781b",
           "sizeBytes": 134536704,
-          "url": null,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v3.10.0/DigWriter_3.10.0_x64-setup.exe",
           "giteeUrl": null,
           "localPath": "dist/DigWriter_3.10.0_x64-setup.exe",
           "note": "Rust/WebView2 向导内嵌 Inno Setup 7 引擎，包含离线手册和许可证。程序版本 3.10.0。",
-          "giteeNote": "待发布回填"
+          "giteeNote": "Gitee 未托管此文件，请从 GitHub 下载。"
         },
         {
           "kind": "portable",
@@ -58,14 +58,14 @@
           "fileName": "DigWriter_3.10.0_x64-portable.zip",
           "fileNameConfidence": "confirmed",
           "status": "available",
-          "statusLabel": "已构建",
+          "statusLabel": "已发布",
           "sha256": "45bf6e7da4750db9f6e35b68a10702b67313813e6bdc4cb4b93307071edd3067",
           "sizeBytes": 115021771,
-          "url": null,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v3.10.0/DigWriter_3.10.0_x64-portable.zip",
           "giteeUrl": null,
           "localPath": "dist/DigWriter_3.10.0_x64-portable.zip",
           "note": "内含桌面程序、图标、离线图文手册、Atlas 工程、许可及三个运行资源目录。已逐项校验压缩包内容。需要随附 X Server 时请使用安装版。",
-          "giteeNote": "待发布回填"
+          "giteeNote": "Gitee 未托管此文件，请从 GitHub 下载。"
         },
         {
           "kind": "checksums",
@@ -73,18 +73,28 @@
           "fileName": "SHA256SUMS-v3.10.0.txt",
           "fileNameConfidence": "confirmed",
           "status": "available",
-          "statusLabel": "已生成",
+          "statusLabel": "已发布",
           "sha256": "791c661b2155867d77a08fdb800d1ffd7664404cc226ea543368a60502610c4d",
           "sizeBytes": 317,
-          "url": null,
-          "giteeUrl": null,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v3.10.0/SHA256SUMS-v3.10.0.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v3.10.0/SHA256SUMS-v3.10.0.txt",
           "localPath": "dist/SHA256SUMS-v3.10.0.txt",
           "note": "3 行（安装版 / 便携版 / 独立可执行文件），格式 `sha256  name  size`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF），逐项与发布说明 §5 一致。",
-          "giteeNote": "待发布回填"
+          "giteeNote": "Gitee Release 1543991 附件 id 4450966（2026-12-30 上传，体积与本地实测一致）。"
         }
       ],
-      "assetNote": "本地安装版、便携包和校验清单已生成。独立主程序 dig-writer.exe 随便携包分发。发布校验完成后提供下载链接。",
-      "published": null,
+      "assetNote": "GitHub 提供完整安装版和便携版。Gitee 附件空间不足，仅托管校验清单。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v3.10.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v3.10.0/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v3.10.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v3.10.0/",
+        "verifyMethod": "核对 GitHub 三个附件的文件名、字节数及 SHA-256，并回读 Gitee 校验清单。",
+        "publishedAt": "2026-12-30T07:27:00Z",
+        "verifiedAt": "2026-12-30",
+        "giteeNote": "Gitee 发行版 1543991 已核对 1 个附件的体积。附件编号为 SHA256SUMS-v3.10.0.txt 4450966。",
+        "giteeChecksumsOnly": true
+      },
       "verification": [
         {
           "label": "发布与校验",
