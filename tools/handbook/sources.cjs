@@ -133,7 +133,7 @@ function content() {
     files.set(file,Buffer.from(distributed));
     for(const m of distributed.matchAll(/\]\((?:[^()\s]*\/)?bench\/([a-z\d-]+\.json)\)/g)) results.add(evidence+m[1]);
   }
-  const assets = [media+'index.json',...manifest.map(m=>media+m.name),...artwork,...samplePanel,...protocolFiles,...notices,...lessons,...results];
+  const assets = ['docs/example/rtl-instance/rtl_instance_demo.sv',media+'index.json',...manifest.map(m=>media+m.name),...artwork,...samplePanel,...protocolFiles,...notices,...lessons,...results];
   for(const file of assets) files.set(file,read(file));
   return {documents,files,manifest};
 }

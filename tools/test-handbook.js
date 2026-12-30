@@ -152,6 +152,7 @@ async function main() {
       else assert.ok(img.id==='photo'||img.getAttribute('src')?.startsWith('data:image/'));
     }
     for(const {name} of manifest) assert.ok(Object.hasOwn(assets,media+name),name);
+    assert.ok(Object.hasOwn(assets,'docs/example/rtl-instance/rtl_instance_demo.sv'),'Offline RTL example');
     for(const [file,data] of Object.entries(assets)) {
       const buf=Buffer.from(data.split(',')[1],'base64');
       const source=file==='Atlas.zip'?atlas:file==='DigWriter-Licenses.zip'?copyright:files.get(file);
