@@ -159,6 +159,10 @@
     } else {
       const node=read(row.id),signal=row.signal;
       el.dataset.type=signal?kindOf(signal):node.kind;
+      if(!signal&&node.kind==='instance'&&address(node.def)){
+        el.dataset.rtlUnit=node.type;el.dataset.rtlFile=String(node.def.file);
+        el.dataset.rtlLine=String(node.def.line||1);
+      }
       const expandable=!signal&&node.children.length&&!row.match;
       if (expandable) {
         const on=open.has(row.id);

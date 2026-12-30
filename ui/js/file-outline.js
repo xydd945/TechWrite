@@ -79,6 +79,9 @@
     const item=rowAt(i);if(!item)return null;
     const b=el('button','outline-symbol');
     b.type='button';b.dataset.symbol=item.kind;b.title=item.kind+' · '+item.name;
+    if(['module','interface','entity'].includes(item.kind)){
+      b.dataset.rtlUnit=item.name;b.dataset.rtlLine=String(item.line+1);
+    }
     b.style.paddingLeft=Math.min(75,10+item.depth*12||10)+'px';
     b.append(el('small','',typeLabel[item.kind]||item.kind),el('span','',item.name));
     if(item.kind!=='page'&&!item.node)b.append(el('small','',''+(item.line+1)));

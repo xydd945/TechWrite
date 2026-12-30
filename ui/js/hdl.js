@@ -3692,6 +3692,7 @@ window.SF.hdl = (function () {
       var li = document.createElement('li');
       li.className = 'hdl-proj-row';
       li.setAttribute('data-hdl-proj-row', f.path || f.name);
+      if(f.path)li.dataset.rtlPath=absPath(f.path);
       var name = document.createElement('button');
       name.type = 'button';
       name.className = 'hdl-proj-name';

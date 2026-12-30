@@ -1,0 +1,84 @@
+/* The dialog owns its layout in both the dock and detached editor windows. */
+.wb-settings.ri-dialog{
+  width:min(1110px,calc(100vw - 36px));height:min(690px,calc(100dvh - 48px));box-sizing:border-box;
+  --ri-pad:16px;--ri-tone:color-mix(in srgb,var(--accent) 10%,var(--paper));
+  --ri-base:color-mix(in srgb,var(--paper-2) 65%,var(--paper));padding:0;min-width:0;
+}
+.ri-dialog>header{padding:12px var(--ri-pad) 8px}
+.ri-caption,.ri-dialog .ri-top,.ri-toggle,.ri-bar,.ri-unit-row,.ri-controls{display:flex;align-items:center;min-width:0;gap:8px}
+.ri-caption>strong{font-size:15px}
+.ri-badge,.ri-role{border-radius:4px;font:600 10px/1.3 var(--font-mono);letter-spacing:.02em;padding:3px 6px;background:var(--ri-tone);color:var(--accent)}
+.ri-dialog .lab-body{flex:1;display:flex;flex-direction:column;padding:0;overflow:hidden}
+.ri-dialog .ri-top{padding:0 var(--ri-pad) 12px;gap:16px;justify-content:space-between}
+.ri-dialog button.ri-file{min-width:0;justify-content:flex-start;gap:8px;max-width:80%;padding-inline:10px;height:32px;background:var(--ri-base);border:1px solid var(--line)}
+.ri-file>span,.ri-module strong,.ri-target,.ri-file-entry small,.ri-file-entry strong,.ri-unit,.ri-formal>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ri-file>svg{flex:none;color:var(--accent)}
+.ri-file>span{font:600 12px var(--font-mono);flex-shrink:0;max-width:67%}
+.ri-file>small,.ri-file-entry small{color:var(--ink-soft);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ri-file>small{direction:ltr;text-align:left}
+.ri-toggle{font-size:12px;color:var(--ink-soft);cursor:pointer;white-space:nowrap}
+.ri-dialog input[type=checkbox]{appearance:auto;width:14px;height:14px;margin:0;flex:none;accent-color:var(--accent)}
+.ri-grid{flex:1;display:grid;min-height:0;min-width:0;border-block:1px solid var(--line);grid-template-columns:minmax(158px,20%) minmax(328px,36%) minmax(0,1fr)}
+.ri-grid:has(.ri-modules[hidden]){grid-template-columns:minmax(322px,41%) minmax(0,1fr)}
+.ri-grid>section{display:flex;flex-direction:column;min-height:0;min-width:0}
+.ri-grid>section:not(:last-child){border-right:1px solid var(--line)}
+.ri-modules,.ri-preview{background:var(--ri-base)}
+.ri-bar{min-height:42px;justify-content:space-between;flex:none;padding:0 13px;font-size:12px}
+.ri-bar strong{min-width:0;font-weight:600}
+.ri-unit{font:600 13px var(--font-mono);color:var(--accent)}
+.ri-bar small{color:var(--ink-soft);white-space:nowrap;font-size:11px}
+.ri-dialog button.ri-subtle{height:25px;min-width:0;flex:none;border:0;padding:0 6px;background:none;color:var(--ink-soft);font-size:11px}
+.ri-dialog button.ri-subtle:is(:hover,[aria-pressed=true]){color:var(--accent);background:var(--ri-tone)}
+.ri-dialog .lab-control:not([type=checkbox]){height:30px;padding:4px 8px;border-radius:5px;border-color:var(--line);font-size:12px}
+.ri-dialog input:not([type=checkbox],[type=search]){font-family:var(--font-mono)}
+.ri-modules>input{margin:0 10px 8px}
+.ri-modules>.ri-subtle{margin:7px 11px}
+.ri-unit-row{padding:1px 8px}
+.ri-module-list[data-empty]:not([data-empty=""])::after{content:attr(data-empty);display:block;color:var(--ink-soft);text-align:center;padding:18px}
+.ri-dialog button.ri-module,.ri-picker button.ri-file-entry{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:3px;padding:4px 10px;border:0;background:transparent;min-width:0;flex:1;height:100%;text-align:left}
+.ri-dialog button.ri-module strong,.ri-picker .ri-file-entry strong{font:500 12px/1.35 var(--font-mono)}
+.ri-module small{font:11px/1.4 var(--interface);color:var(--ink-soft)}
+.ri-dialog button.ri-module:hover,.ri-picker button.ri-file-entry:hover{background:var(--paper-2)}
+.ri-dialog button.ri-module[aria-pressed=true]{color:var(--accent);background:var(--ri-tone)}
+.ri-module-list .lab-strip>.is-active{box-shadow:none;background:transparent}
+.ri-dialog button[data-error=true] small,.ri-warning[data-error=true]{color:var(--term-red)}
+.ri-options{display:grid;gap:8px;padding:0 13px 11px;border-bottom:1px solid var(--line)}
+.ri-field{display:flex;align-items:center;gap:8px;min-width:0}
+.ri-field>.lab-control{flex:1;min-width:0}
+.ri-field>span{font-size:12px;color:var(--ink-soft);min-width:42px}
+.ri-controls>.ri-field{flex:1;min-width:0}
+.ri-controls>.ri-field:last-child>span{min-width:0}
+.ri-binding{display:grid;grid-template-columns:31px minmax(0,.92fr) minmax(0,1.08fr);align-items:center;gap:9px;padding:0 13px;border-bottom:1px solid var(--line-soft)}
+.ri-binding:focus-within{background:var(--ri-tone)}
+.ri-binding input.ri-manual{box-shadow:inset 2px 0 var(--accent)}
+.ri-role{text-align:center;padding:3px 0}
+.ri-role:is([data-dir=output],[data-dir=out],[data-dir=buffer]){color:var(--term-blue);background:color-mix(in srgb,var(--term-blue) 11%,transparent)}
+.ri-role:is([data-dir=parameter],[data-dir=generic]){color:var(--term-ochre);background:color-mix(in srgb,var(--term-ochre) 13%,transparent)}
+.ri-formal{display:grid;gap:2px;min-width:0}
+.ri-formal>strong{font:500 12px/1.35 var(--font-mono)}
+.ri-formal>small{font:10px/1.2 var(--font-mono);color:var(--ink-soft)}
+.ri-empty{display:grid;place-items:center;flex:1;padding:18px;line-height:1.7;text-align:center;color:var(--ink-soft)}
+.ri-code{box-sizing:border-box;flex:1;margin:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;white-space:pre;tab-size:4;min-height:0;user-select:text;cursor:text;padding:8px 16px 14px;font:12.5px/1.78 var(--font-mono);color:var(--ink);background:transparent}
+.ri-warning{padding:9px 14px;border-top:1px solid var(--line);color:var(--term-ochre);font-size:12px;max-height:82px;overflow:auto;overflow-wrap:anywhere}
+.ri-dialog .wb-note[role=alert]{margin:4px var(--ri-pad);overflow-wrap:anywhere}
+.ri-dialog>footer{padding:12px var(--ri-pad);margin:0}
+.ri-target{color:var(--ink-soft);font-size:12px;margin-right:auto}
+.ri-picker .lab-body{display:flex;flex-direction:column;height:min(450px,64vh)}
+.ri-picker .ri-bar{padding:0 0 8px}
+.ri-picker .ri-bar>input{flex:1}
+.ri-picker .ri-files .ri-file-entry{flex:none}
+.ri-picker-status{color:var(--ink-soft);padding-top:8px}
+@media(max-width:900px){
+  .ri-dialog{--ri-pad:10px}
+  .ri-grid{grid-template-columns:155px minmax(293px,40%) minmax(0,1fr)}
+  .ri-bar,.ri-binding,.ri-options,.ri-code{padding-inline:9px}
+  .ri-binding{gap:5px}
+}
+@media(max-width:735px){
+  .ri-grid,.ri-grid:has(.ri-modules[hidden]){grid-template-columns:minmax(0,1fr);overflow:auto;display:flex;flex-direction:column}
+  .ri-grid .ri-modules{min-height:188px}
+  .ri-grid .ri-settings{min-height:365px}
+  .ri-grid .ri-preview{min-height:240px;flex:1}
+  .ri-target{width:100%;flex:none}
+  .ri-dialog>footer{flex-wrap:wrap}
+}

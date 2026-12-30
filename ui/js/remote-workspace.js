@@ -296,6 +296,7 @@
     const item=(id,title,run,glyph,extra={})=>action(title,safe(run),{id:'ssh-tree.'+id,glyph,...extra});
     const results=[];
     if(!folder)results.push(item('open','打开',()=>open(uri),'open'));
+    if(!folder&&SF.rtlInstance?.isRtl(uri))results.push(SF.rtlInstance.command(uri));
     if(!folder&&SF.hdlWorkflow.isMakefile(p)){
       results.push(item('flow','载入 Makefile 作为流程',async()=>{
         await SF.hdlWorkflow.loadRemote(connection(m),p);

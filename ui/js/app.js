@@ -14184,11 +14184,13 @@
       area.value = value;
       area.setAttribute('aria-hidden', 'true');
       area.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
-      doc.body.appendChild(area);
+      // Only the top modal is interactive. A clipboard fallback outside
+      // it cannot acquire a selection when an editor tool is open.
+      (doc.activeElement?.closest?.('dialog[open]')||doc.body).appendChild(area);
       area.select();
       var ok = false;
       try { ok = doc.execCommand('copy'); } catch (e) {}
-      doc.body.removeChild(area);
+      area.remove();
       if (previous && previous.focus) { try { previous.focus(); } catch (e2) {} }
       if (ok) complete();else SF.toast('复制失败');
     }
@@ -14312,6 +14314,7 @@
     return [
       ctxGroup(tab.title||SF.basename(path),[
         !active&&ctxItem('切换到此标签',action(()=>activateTab(path)),{id:'tab.activate',glyph:'edit'}),
+        SF.rtlInstance?.isRtl(path)&&ctxItem('生成 RTL 例化…',action(()=>SF.rtlInstance.open(path)),{id:'tab.rtl-instance',glyph:'code'}),
         tab.preview&&ctxItem('保留标签',action(()=>retainTab(path)),{id:'tab.retain',glyph:'pin'}),
         ['md','code'].includes(tab.kind)&&ctxItem('保存',action(async()=>{
           if(current.path!==path&&await activateTab(path)===false)return;
@@ -14607,11 +14610,11 @@
     if(SF.hdlWorkflow?.isMakefile(path))return ctxGroup('HDL IDE',[
       ctxItem('用作 HDL 工程流程',()=>SF.projectDeck.openFile(path),{id:'hdl.project-flow',glyph:'hdl'})
     ]);
-    if (!/\.(v|sv|vh|svh)$/i.test(path)) return null;
-    if (!window.SF || !SF.hdl) return null;
+    const instance=SF.rtlInstance?.command(path);
+    if (!/\.(v|sv|vh|svh)$/i.test(path)||!SF.hdl) return instance?ctxGroup('HDL IDE',[instance]):null;
     var inProj = false;
     try { inProj = SF.hdl.hasFile(path); } catch (e) { inProj = false; }
-    var items = [];
+    var items = instance?[instance]:[];
     if (inProj) {
       items.push(ctxItem('从 HDL IDE 工程移除', function () {
         var gone = SF.hdl.removeFile(path);
@@ -15541,6 +15544,10 @@
   // Capture the specific row rather than operating on whatever happens to
   // be selected when the popup closes. A virtual row may have been recycled.
   function ctxRowGroup(name,target,event) {
+    if(['files','outline','lab-design','hdl'].includes(name)){
+      const instance=SF.rtlInstance?.context(target);
+      if(instance)return ctxGroup('RTL',[instance]);
+    }
     const stale=()=>SF.toast('列表已更新，请重新选择');
     if(name==='kb'){
       const hit=kbMap?.explorer?.target(event);
