@@ -21,7 +21,7 @@ async function make(label){
   assert.equal(cfg.identifier,'com.digwriter.'+identity.toLowerCase());assert.equal(cfg.version,version);
   const code=load('src-tauri/src/main.rs').toString();
   assert(code.includes('DigWriter.'+identity)&&code.includes('DigWriter-'+identity)&&!code.includes('    migrate_legacy_app_dirs();'));
-  if(preview.prefix==='wavepreview'){
+  if(preview.prefix==='wavepreview'||preview.prefix==='rtlpreview'){
     // Reproduce just the three identity changes made by dual-build. Reject
     // a stale binary even when the only change is in early WebView startup.
     const expected=read('src-tauri/src/main.rs').toString()
@@ -33,6 +33,8 @@ async function make(label){
   }
   const extra=preview.prefix!=='fsdbpreview'?['ui/js/chat-diagram.js','ui/js/chat-markdown.js','ui/css/chat-markdown.css','ui/js/code-block-input.js',
     'ui/js/ai-chat.js','ui/js/ai-context.js','ui/js/agent.js','ui/js/app.js','ui/js/automd.js','ui/js/markdown.js','ui/css/workbench.css']:[];
+  if(preview.prefix==='rtlpreview')extra.push('ui/js/rtl-instance-core.js','ui/js/rtl-instance.js',
+    'ui/css/rtl-instance.css','ui/js/hdl.js','ui/js/hdl-design.js','ui/js/file-outline.js','ui/js/remote-workspace.js');
   if(preview.prefix==='wavepreview')extra.push('ui/js/hdl.js','ui/js/hdl-wave.js','ui/js/scope.js',
     'ui/js/wave-browser.js','ui/css/wave-browser.css','ui/js/wave-roster.js','ui/js/trace-native.js',
     'ui/js/desk-wave.js','ui/js/desk-pair.js','ui/js/wave-deck.js','ui/js/wave-picker.js','ui/js/wave-measure.js',

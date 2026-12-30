@@ -18,7 +18,7 @@ $workspace=$Label.StartsWith('reportsremote')
 $identity=if($pack){'com.digwriter.packpreview'}elseif($catalog){'com.digwriter.catalogpreview'}elseif($lumi){'com.digwriter.lumipreview'}elseif($avatar){'com.digwriter.avatarpreview'}elseif($studio){'com.digwriter.studiopreview'}elseif($workspace){'com.digwriter.workspacepreview'}elseif($reports){'com.digwriter.reportsdesk'}elseif($tiers){'com.digwriter.tiersdesk'}elseif($tabs){'com.digwriter.tabsdesk'}else{'com.digwriter.dualtest'}
 $mutex=if($pack){'DigWriter.PackPreview'}elseif($catalog){'DigWriter.CatalogPreview'}elseif($lumi){'DigWriter.LumiPreview'}elseif($avatar){'DigWriter.AvatarPreview'}elseif($studio){'DigWriter.StudioPreview'}elseif($workspace){'DigWriter.WorkspacePreview'}elseif($reports){'DigWriter.ReportsDesk'}elseif($tiers){'DigWriter.TiersDesk'}elseif($tabs){'DigWriter.TabsDesk'}else{'DigWriter.DualTest'}
 $folder=if($pack){'DigWriter-PackPreview'}elseif($catalog){'DigWriter-CatalogPreview'}elseif($lumi){'DigWriter-LumiPreview'}elseif($avatar){'DigWriter-AvatarPreview'}elseif($studio){'DigWriter-StudioPreview'}elseif($workspace){'DigWriter-WorkspacePreview'}elseif($reports){'DigWriter-ReportPreview'}elseif($tiers){'DigWriter-TiersPreview'}elseif($tabs){'DigWriter-TabsPreview'}else{'DigWriter-DualPreview'}
-if($Label -match '^(fsdbpreview|mdpreview|uxpreview|wavepreview)'){
+if($Label -match '^(fsdbpreview|mdpreview|uxpreview|wavepreview|rtlpreview)'){
   Push-Location $repo
   try{
     node tools/workbench/package-desktop-preview.cjs $Label
