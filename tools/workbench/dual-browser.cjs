@@ -122,6 +122,9 @@ if(process.argv.includes('--motion-policy')){
 if(process.argv.includes('--gaze')){
  await require('./gaze-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
 }
+if(process.argv.includes('--fsdb-background')){
+ await require('./fsdb-background.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
+}
 if(process.argv.includes('--fsdb-check')){
  await require('./fsdb-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
 }

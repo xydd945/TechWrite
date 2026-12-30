@@ -34,7 +34,7 @@
   function activate(id,quiet=false){
     const target=parked.get(id);
     if(!target||target.native.closed||target.native.root!==project())return false;
-    if(opening||active&&!active.indexed){
+    if((opening&&!opening.fsdb)||active&&!active.indexed){
       SF.toast('索引仍在构建。完成后可切换已打开的波形。');return false;
     }
     const prior={view:source.checkpoint(),native:active};
@@ -123,6 +123,7 @@
   }
   async function release(s){
     if(!s||s.closed)return;
+    s.fsdb?.watch.abort();
     s.closed=true;s.latest=null;
     if(s.previous?.native)release(s.previous.native);
     s.previous=null;
@@ -144,7 +145,7 @@
   });
   async function closeCurrent(){
     const s=active;
-    if(!s||opening)return false;
+    if(!s||(opening&&!opening.fsdb))return false;
     if(s.views.size>1){
       s.views.delete(SF.deskState.mode());SF.dock.closePanel('hdl');return true;
     }
@@ -295,9 +296,14 @@
     s.previous={view:source.checkpoint(),native:old};
     active=s;opening=null;
     try{
-      if(!SF.dock.isPanelVisible('hdl'))wb.open('hdl');
-      if(!source.info().active)SF.hdl.show('wave');
+      const visible=SF.dock.isPanelVisible('hdl');
+      const stay=s.fsdb&&!visible&&(s.fsdb.background||document.querySelector('dialog[open]')||
+        SF.appActions?.activeDocument?.()!==s.fsdb.document);
+      s.fsdb?.watch.abort();
+      if(!visible&&!stay)wb.open('hdl');
+      if(!stay&&!source.info().active)SF.hdl.show('wave');
       source.open(data);
+      if(stay)SF.toast(s.name+' 已载入，可从「面板 → 波形」查看');
     }catch(e){rollback(s);opening=s;throw e;}
     mark(s,s.progress);
     if(!s.indexed)showIndexProgress(s,true);
@@ -315,6 +321,12 @@
   function receive(s,msg){
     if(!alive(s))return;
     if(msg.kind==='error'){fail(s,msg.message);return;}
+    if(msg.kind==='fsdb'&&s.fsdb&&!s.catalog&&!s.progress){
+      const stage={extract:s.fsdb.remote?'远端提取':'本地提取',transfer:'接收 VCD',index:'建立索引'}[msg.stage];
+      if(stage)s.task.update({stage:stage+(msg.seconds?' · '+msg.seconds+' s':''),
+        processed:msg.bytes>0?msg.bytes:null,total:null,unit:'bytes'});
+      return;
+    }
     if(msg.kind==='catalog'){
       s.catalog=directory(s,msg);s.catalog.catch(e=>fail(s,e));return;
     }
@@ -333,6 +345,7 @@
   }
   async function open(path,options={}){
     if(!window.__TAURI__?.core?.Channel)throw Error('需要桌面波形服务');
+    const requestedProject=project();
     const localPath=path&&!options.remote&&!options.adapter&&!options.ticket&&!options.fsdb?path:null;
     const same=p=>p&&localPath&&SF.sessionStore.key(p)===SF.sessionStore.key(localPath);
     if(same(opening?.localPath)&&opening.root===project())return opening.ready.promise;
@@ -346,19 +359,34 @@
     if(active?.restoring)await active.complete.promise;
     if(active&&(!active.localPath||!active.indexed)&&!await SF.waveDrafts.flush(active))throw cancelled();
     if(opening)await release(opening);
+    if(project()!==requestedProject)throw cancelled();
+    options.checkImport?.();
     SF.jobs.release('hdl.vcd');
     const s=opening={revision:0,id:crypto.randomUUID(),name:options.name||SF.basename(path),root:project(),localPath,
       signals:[],byName:new Map(),base:0n,visible:new Set(),seq:0,viewQueue:0,ready:deferred(),complete:deferred(),
       initial:Math.max(1,Math.min(512,options.visible||80)),transport:options.transport||settings().transport||'auto',sharedBytes:0,fallback:0,bytes:0,requests:0,stale:0,peak:0,displays:0,
       latencies:[],wait:[],closed:false};
+    if(options.fsdb){
+      // An extraction can take minutes. Don't switch the foreground tab
+      // underneath a user who has continued working while it was running.
+      const watch=new AbortController();
+      s.fsdb={remote:!!options.fsdb.sessionId,watch,document:SF.appActions?.activeDocument?.()};
+      const continued=event=>{
+        if(event.target.closest?.('.job-float,.job-panel,#task-area,#hdl-panel'))return;
+        s.fsdb.background=true;watch.abort();
+      };
+      for(const event of ['pointerdown','beforeinput','keydown'])
+        document.addEventListener(event,continued,{capture:true,passive:true,signal:watch.signal});
+    }
     s.views=new Set([SF.deskState.mode()]);
     s.kind=options.remote?'remote':localPath&&SF.sessionStore.relative(project(),localPath)?'local':'temporary';
     SF.waveDrafts.init(s);
     const events=s.events=new window.__TAURI__.core.Channel();
     events.onmessage=msg=>receive(s,msg);
-    s.task=SF.jobs.start({owner:'native.trace',title:'波形索引',stage:'打开',panel:'hdl',file:s.name,session:s.id,
-      cancel:()=>{rollback(s);return release(s);},
-      retry:path?()=>open(path,options):pick,locate:()=>{SF.dock.revealPanel('hdl');SF.hdl.show('wave');}});
+    s.task=SF.jobs.start({owner:'native.trace',title:s.fsdb?'FSDB':'波形索引',
+      stage:s.fsdb?'等待提取':'打开',panel:'hdl',file:s.name,session:s.id,
+      cancel:()=>{if(s.fsdb&&s===opening)report('已取消提取 '+s.name);rollback(s);return release(s);},
+      retry:options.retry||(path?()=>open(path,options):pick),locate:()=>{SF.dock.revealPanel('hdl');SF.hdl.show('wave');}});
     report('正在打开 '+s.name);
     try{
       if(options.remote)await SF.traceRemote.begin(s,path,options.remote,{...settings(),...options.policy},msg=>receive(s,msg));
@@ -730,7 +758,7 @@
       {id:'trace.goto',label:'定位绝对时间…',action:go,glyph:'zoom',disabled:!active,reason:'请先按需打开波形'},
       {id:'trace.inventory',label:'各工程波形缓存占用…',action:()=>inventory(),glyph:'files'},
       {id:'trace.cache',label:'波形缓存与磁盘余量…',action:configure,glyph:'tune'},
-      {id:'trace.closeView',label:'关闭当前波形视图',action:closeCurrent,glyph:'close',disabled:!active||!!opening,reason:'没有可关闭的活动波形'},
+      {id:'trace.closeView',label:'关闭当前波形视图',action:closeCurrent,glyph:'close',disabled:!active||!!(opening&&!opening.fsdb),reason:'没有可关闭的活动波形'},
       {id:'trace.close',label:parked.size?'关闭全部波形并返回仿真':'关闭文件并返回仿真',action:close,glyph:'close',disabled:!active&&!opening&&!parked.size,reason:'没有活动的文件会话'}
     ]);
   }

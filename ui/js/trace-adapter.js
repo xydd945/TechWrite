@@ -129,12 +129,12 @@
     }
     // The same path can mean a different program for another account,
     // port or host key. Never use a project file as an execution preference.
-    function remoteTool(dlg,sessionId){
+    function remoteTool(dlg,sessionId,previous){
       const lookup=()=>sessionId?SF.remote.sessionInfo(sessionId):null;
       const key=c=>c?.host&&c.user&&c.fingerprint?
         'trace.fsdb.v1.'+JSON.stringify([c.host,c.port||22,c.user,c.fingerprint]):null;
       const savedKey=key(lookup());
-      const stored=savedKey?SF.lab.read(savedKey,null):null;
+      const stored=previous||(savedKey?SF.lab.read(savedKey,null):null);
       const env=field('运行环境',stored?.interactive?'interactive':'login',[
         ['login','登录 Bash'],['interactive','交互式 Bash']
       ]);
@@ -158,8 +158,12 @@
       dlg.body.append(tools,result,row(rememberLabel,reset),
         note('查找 PATH、Verdi 安装目录及 verdi 所在目录。检测只检查路径和权限。'));
       const originNames={PATH:'PATH',sibling:'verdi 同目录',Verdi:'Verdi 安装目录',manual:'指定路径'};
-      let serial=0,pending=null,verified=null,busy=false;
+      let serial=0,pending=null,verified=null;
       const settings=()=>({program:program.value.trim()||null,interactive:env.value==='interactive'});
+      function validate(input){
+        if(input.program&&(!input.program.startsWith('/')||!input.program.endsWith('/fsdb2vcd')||/[\x00-\x1f\x7f]/.test(input.program)))
+          throw Error('请填写以 / 开头的远端 fsdb2vcd 绝对路径，不要包含命令行参数。');
+      }
       function connected(){
         const c=lookup();
         if(!c?.connected||c.sessionId!==sessionId||savedKey!==key(c))throw Error('该远程会话已断开或主机身份已变化，请重新选择文件。');
@@ -182,8 +186,7 @@
         status('正在当前 SSH 主机查找 fsdb2vcd…','pending');
         check.disabled=true;
         const promise=Promise.resolve().then(async()=>{
-          if(input.program&&(!input.program.startsWith('/')||!input.program.endsWith('/fsdb2vcd')||/[\x00-\x1f\x7f]/.test(input.program)))
-            throw Error('请填写以 / 开头的远端 fsdb2vcd 绝对路径，不要包含命令行参数。');
+          validate(input);
           const response=await SF.api.invoke('trace_fsdb_probe',{sessionId,...input});
           if(request!==serial||!dlg.dialog.open)throw Error('检测已取消');
           connected();
@@ -193,61 +196,73 @@
         }).catch(e=>{
           if(request===serial&&dlg.dialog.open)status(SF.lab.reason(e),'error');
           throw e;
-        }).finally(()=>{if(request===serial){check.disabled=busy;pending=null}});
+        }).finally(()=>{if(request===serial){check.disabled=false;pending=null}});
         pending={promise,signature};
         return promise;
-      }
-      function lock(on){
-        busy=on;env.disabled=program.disabled=remember.disabled=on;
-        check.disabled=on||!!pending;reset.disabled=on||(!program.value&&env.value==='login'&&!stored);
       }
       program.addEventListener('input',invalidate);
       env.addEventListener('change',()=>{invalidate();detect(true).catch(()=>{})});
       dlg.dialog.addEventListener('close',()=>{++serial},{once:true});
-      lock(false);
+      reset.disabled=!program.value&&env.value==='login'&&!stored;
       return {
-        detect,connected,lock,
-        keep(entry){if(savedKey)SF.lab.save(savedKey,remember.checked?entry.input:null)}
+        detect,
+        capture(){
+          connected();
+          const input=settings(),persist=remember.checked;
+          validate(input);
+          if(result.dataset.state==='error')throw Error('请先修正工具设置，或重新检测远端工具。');
+          // Detection is advisory. The backend performs the same resolution
+          // and permission checks on the authenticated host for every run.
+          const match=verified?.signature===JSON.stringify(input)?verified:null;
+          return {input,connected,program:match?.program||input.program,
+            keep(){if(savedKey)SF.lab.save(savedKey,persist?input:null)}};
+        }
       };
     }
     // Conversion is an explicit operation. Never upload local files or pass
     // remote paths to a local tool without a user-selected reader.
-    function convert(source,remote=null,ticket=null,tick=null){
+    function convert(source,remote=null,ticket=null,tick=null,previous=null){
       const sessionId=remote?.sessionId||null;
-      const scope=field('信号或层级 · 可留空','',null,{placeholder:'/tb/dut/data'});
-      const begin=field('起始时间','',null,{placeholder:'例如 100ns'});
-      const end=field('结束时间','',null,{placeholder:'例如 250ns'});
-      const program=field('授权的 fsdb2vcd 程序','',null,{placeholder:'本机可执行文件的完整路径'});
-      const origin=project();
+      const scope=field('信号或层级 · 可留空',previous?.scope||'',null,{placeholder:'/tb/dut/data'});
+      const begin=field('起始时间',previous?.begin||'',null,{placeholder:'例如 100ns'});
+      const end=field('结束时间',previous?.end||'',null,{placeholder:'例如 250ns'});
+      const program=field('授权的 fsdb2vcd 程序',previous?.program||'',null,{placeholder:'本机可执行文件的完整路径'});
+      const origin=project(),name=SF.basename(source);
       let tool;
-      const dlg=modal('读取 FSDB · '+SF.basename(source),{wide:true,apply:'提取并打开',text:
+      const dlg=modal('读取 FSDB · '+name,{wide:true,apply:'提取并打开',text:
         (remote?'远端 '+remote.label+' · 在原主机调用 fsdb2vcd。只传回提取的 VCD。':'本地 · 请选择已安装并信任的厂商工具。')+
-        '不填时间和层级时转换全部数据。关闭波形后清理临时文件。',submit:async()=>{
+        '不填时间和层级时转换全部数据。提取在后台运行，可从右下角取消。',submit:()=>{
           if(project()!==origin)throw Error('工程已切换，请重新选择文件');
-          if(remote&&!SF.remote.sessionInfo(sessionId).connected)throw Error('远程会话已断开');
           if(!SF.traceNative.settings().disk)throw Error('仅内存模式请使用外部读取器');
           if(!remote&&!program.value.trim())throw Error('请选择本机 fsdb2vcd 程序');
-          const fsdb={sessionId,program:remote?null:program.value.trim(),begin:begin.value.trim(),end:end.value.trim(),scope:scope.value.trim()};
-          let record;
-          tool?.lock(true);
-          try{
-            let entry;
-            if(tool){
-              try{entry=await tool.detect()}
-              catch(e){if(dlg.body.querySelector('.fsdb-probe-status')?.dataset.state==='error')return false;throw e}
-              if(project()!==origin)throw Error('工程已切换，请重新选择文件');
-              tool.connected();
-              fsdb.program=entry.program;fsdb.interactive=entry.input.interactive;
-            }
-            record=await SF.traceNative.open(ticket?null:source,{ticket,fsdb,name:SF.basename(source)});
-            if(entry&&record)tool.keep(entry);
-          }finally{tool?.lock(false)}
-          if(tick!=null&&record){
+          const choice=tool?.capture();
+          const fsdb={sessionId,program:choice?choice.program:program.value.trim(),begin:begin.value.trim(),
+            end:end.value.trim(),scope:scope.value.trim()};
+          if(choice)fsdb.interactive=choice.input.interactive;
+          for(const time of [fsdb.begin,fsdb.end]){
+            if(time&&!/^\d+(?:[munpf]?s)?$/.test(time))throw Error('请输入整数刻度或时间，例如 120ns');
+          }
+          if(fsdb.scope&&(!fsdb.scope.startsWith('/')||/[\x00-\x1f\x7f]/.test(fsdb.scope)))
+            throw Error('信号层级应以 / 开头');
+          const retry=()=>{
+            if(project()!==origin)throw Error('工程已切换，请重新选择文件');
+            choice?.connected();
+            return convert(source,remote,null,tick,{...fsdb,...choice?.input});
+          };
+          // lab.modal disables Escape, cancel and close for the lifetime of
+          // a returned promise. Only validation belongs to the modal. Opening,
+          // indexing and optional time navigation belong to the reader job.
+          const run=async()=>{
+            const record=await SF.traceNative.open(ticket?null:source,{ticket,fsdb,name,
+              retry:ticket?undefined:retry,checkImport:choice?.connected});
+            if(record&&choice&&project()===origin)choice.keep();
+            if(tick==null||!record)return;
             await SF.traceNative.waitComplete(record);
-            if(SF.traceNative.active()!==record)return;
+            if(SF.traceNative.active()!==record||record.closed||project()!==origin)return;
             const t=BigInt(tick),a=BigInt(record.first),b=BigInt(record.progress.last);
             if(t>=a&&t<=b)SF.traceNative.absoluteWindow(String(t-50n<a?a:t-50n),String(t+50n>b?b:t+50n));
-          }
+          };
+          run().catch(e=>{if(e?.name!=='AbortError'&&project()===origin)SF.toast(SF.lab.reason(e))});
         }});
       if(!remote){
         const browse=SF.lab.btn('选择程序…','files',SF.lab.handle(async()=>{
@@ -255,7 +270,7 @@
           if(typeof file==='string')program.value=file;
         }));
         dlg.body.append(row(label(program),browse));
-      }else tool=remoteTool(dlg,sessionId);
+      }else tool=remoteTool(dlg,sessionId,previous);
       dlg.body.append(note(source),row(label(begin),label(end)),label(scope),
         note('只读提取。需要相应授权。远端临时分区保留至少 2 GiB，本机受波形缓存设置约束。'));
       if(!remote&&!ticket)dlg.body.append(SF.lab.btn('改用 digwriter.trace/1 外部读取器…',null,()=>{dlg.close();choose(source)}));
@@ -269,14 +284,18 @@
       const port=field('本机端口','',null,{type:'number',min:1,max:65535});
       const path=field('记录路径',source,null,{placeholder:'工程记录的完整路径'});
       const dlg=modal('外部波形读取器',{wide:true,text:'需要支持 digwriter.trace/1 的已授权适配器。外部程序具有当前用户权限。确认后只传递所填的记录路径和读取请求，启动参数不会保存。',
-        apply:'连接并只读打开',submit:async()=>{
+        apply:'连接并只读打开',submit:()=>{
+          const start=config=>open(path.value.trim(),config).catch(e=>{
+            if(e?.name!=='AbortError')SF.toast(SF.lab.reason(e));
+          });
           if(mode.value==='attach'){
             if(!port.value||!port.checkValidity())throw Error('请填写有效的端口号');
-            await open(path.value.trim(),{localPort:+port.value});
+            start({localPort:+port.value});
           }else{
             let params;try{params=JSON.parse(args.value||'[]');}catch{}
             if(!Array.isArray(params))throw Error('请检查启动参数');
-            await open(path.value.trim(),{program:program.value.trim(),arguments:params});
+            if(!program.value.trim())throw Error('请选择已信任的读取器程序');
+            start({program:program.value.trim(),arguments:params});
           }
         }});
       const local=row(label(program),label(args)),remote=row(label(port));

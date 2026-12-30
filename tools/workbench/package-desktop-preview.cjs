@@ -34,6 +34,7 @@ async function make(label){
   const extra=preview.prefix!=='fsdbpreview'?['ui/js/chat-diagram.js','ui/js/chat-markdown.js','ui/css/chat-markdown.css','ui/js/code-block-input.js',
     'ui/js/ai-chat.js','ui/js/ai-context.js','ui/js/agent.js','ui/js/app.js','ui/js/automd.js','ui/js/markdown.js','ui/css/workbench.css']:[];
   if(preview.prefix==='rtlpreview')extra.push('ui/js/rtl-instance-core.js','ui/js/rtl-instance.js',
+    'ui/js/trace-native.js','src-tauri/src/wave_service.rs','src-tauri/src/wave_service/fsdb.rs',
     'ui/css/rtl-instance.css','ui/js/hdl.js','ui/js/hdl-design.js','ui/js/file-outline.js','ui/js/remote-workspace.js');
   if(preview.prefix==='wavepreview')extra.push('ui/js/hdl.js','ui/js/hdl-wave.js','ui/js/scope.js',
     'ui/js/wave-browser.js','ui/css/wave-browser.css','ui/js/wave-roster.js','ui/js/trace-native.js',
@@ -67,6 +68,7 @@ async function make(label){
   assert.notEqual(digest(exe),digest(inputs.get('dig-writer.exe')));
   inputs.set('dig-writer.exe',exe);
   inputs.set('PREVIEW.md',read(preview.guide));
+  if(preview.prefix==='rtlpreview')inputs.set('RTL-Example/rtl_instance_demo.sv',read('docs/example/rtl-instance/rtl_instance_demo.sv'));
   for(const name of inputs.keys()){
     assert(!name.match(/\.dwpack$|\.moc3?$|\.digwriter|lumi\.json$/i));
   }

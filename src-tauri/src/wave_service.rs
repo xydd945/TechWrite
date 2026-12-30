@@ -341,7 +341,22 @@ pub async fn trace_open(
         let mut settings=settings;
         let converted=if let Some(import)=fsdb {
             let ssh=app.state::<crate::ssh::SshState>();
-            fsdb::convert(import,&path,ssh.inner(),&settings,&job).await.map(|temp|{
+            // A converter does not report its eventual output size. Report
+            // elapsed time and actual bytes only, at most twice a second.
+            let mut previous = ("", Instant::now());
+            let progress = |stage: &'static str, bytes: u64| {
+                if stage == previous.0 && previous.1.elapsed().as_millis() < 500 {
+                    return;
+                }
+                previous = (stage, Instant::now());
+                if channel.send(json!({"kind":"fsdb", "stage":stage, "bytes":bytes,
+                    "seconds":job.opened.elapsed().as_secs()})).is_err()
+                {
+                    job.stop.store(true, Ordering::Release);
+                    job.interrupt.notify_one();
+                }
+            };
+            fsdb::convert(import,&path,ssh.inner(),&settings,&job,progress).await.map(|temp|{
                 let file=temp.path();
                 let _=job.converted.set(temp);
                 settings.mode=CacheMode::Memory;

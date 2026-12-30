@@ -216,19 +216,33 @@ test -f "$dw_input" || exit 70
 test -r "$dw_input" && test -s "$dw_input" || exit 71
 d=$(mktemp -d /tmp/dw-fsdb-XXXXXXXXXX) || exit 72
 trap 'cd / && test -d "$d" && test ! -L "$d" && test -O "$d" && rm -rf -- "$d"' EXIT
-trap 'exit 130' HUP TERM INT
+dw_pid=''
+dw_cancel() {{
+    trap - HUP TERM INT
+    if test -n "$dw_pid"; then kill -TERM "$dw_pid" 2>/dev/null || :; fi
+    exit 130
+}}
+trap dw_cancel HUP TERM INT
 cd "$d" || exit 72
 space=$(df -Pk . | tail -1 | awk '{{print $4}}')
 limit=$((space-2097152))
 test "$limit" -gt 0 || exit 73
 if test "$limit" -gt {kib}; then limit={kib}; fi
 ulimit -f "$limit"
-"$dw_tool" {options} </dev/null >convert.log 2>&1 || {{
+# Waiting for an owned asynchronous child lets Bash handle the SSH
+# channel's TERM while a long conversion is still running.
+set +m
+"$dw_tool" {options} </dev/null >convert.log 2>&1 &
+dw_pid=$!
+if wait "$dw_pid"; then
+    dw_pid=''
+else
     dw_status=$?
+    dw_pid=''
     grep -Eiq '(licen[cs]e.*(fail|denied|not found|cannot|unavailable|error)|checkout failed|FLEXlm error)' convert.log && exit 77
     case "$dw_status" in 126|127) exit 76 ;; esac
     exit 74
-}}
+fi
 test -s window.vcd || exit 75
 printf '\nDW-FSDB-VCD-1\n'
 cat -- window.vcd"#,
@@ -278,6 +292,7 @@ pub(super) async fn convert(
     ssh: &crate::ssh::SshState,
     policy: &Policy,
     slot: &Slot,
+    mut progress: impl FnMut(&'static str, u64),
 ) -> Result<Temp, String> {
     if !matches!(policy.mode, CacheMode::Disk) {
         return Err("分段转换需要临时文件，请选择磁盘缓存或使用只读外部读取器".into());
@@ -305,6 +320,7 @@ pub(super) async fn convert(
     if cancelled() {
         return Err(dw_wave::CANCELLED.into());
     }
+    progress("extract", 0);
     if let Some(session) = import.session_id.as_deref() {
         use russh::ChannelMsg;
         if !args[0].starts_with('/') {
@@ -318,20 +334,29 @@ pub(super) async fn convert(
             .open(temp.path())
             .await
             .map_err(|e| e.to_string())?;
-        let (mut channel, _) = conn.open_exec_channel_x11(&command, false).await?;
+        let (mut channel, _) = tokio::select! {
+            _ = slot.interrupt.notified() => return Err(dw_wave::CANCELLED.into()),
+            opened = conn.open_exec_channel_x11(&command, false) => opened?,
+        };
         let (mut size, mut check) = (0u64, 0u64);
         let mut code = None;
         let mut frame = StreamStart::default();
+        let mut heartbeat = tokio::time::interval(std::time::Duration::from_millis(500));
+        heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             tokio::select! {
+                biased;
                 _=slot.interrupt.notified()=>{
                     let _=channel.signal(russh::Sig::TERM).await;
                     let _=channel.close().await;
                     return Err(dw_wave::CANCELLED.into())
                 },
+                _=heartbeat.tick()=>progress(if frame.ready {"transfer"} else {"extract"}, size),
                 msg=channel.wait()=>match msg{
                     Some(ChannelMsg::Data{data})=>{
+                        let started=frame.ready;
                         let data=&data[frame.skip(&data)?..];
+                        if !started && frame.ready {progress("transfer", 0);}
                         if data.is_empty(){continue;}
                         size+=data.len() as u64;
                         if size>budget{return Err("FSDB 转换超出磁盘预算，请缩小时间或信号范围".into())}
@@ -390,15 +415,23 @@ pub(super) async fn convert(
                 }
                 .into());
             }
+            progress("extract", size);
             if let Some(exit) = child.try_wait().map_err(|e| e.to_string())? {
                 if !exit.success() || size == 0 {
                     return Err("请核对本机 FSDB 读取器、授权及选择范围".into());
                 }
                 break;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+            tokio::select! {
+                _ = slot.interrupt.notified() => {
+                    let _ = child.kill().await;
+                    return Err(dw_wave::CANCELLED.into());
+                },
+                _ = tokio::time::sleep(std::time::Duration::from_millis(80)) => {}
+            }
         }
     }
+    progress("index", 0);
     Ok(temp)
 }
 
