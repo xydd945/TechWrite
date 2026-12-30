@@ -33,7 +33,11 @@ module.exports=async({page,ev,wait,shot,native=false})=>{
     await page.keyboard.press('Enter');await wait(500);
     assert((await ev('SF.appActions.activeDocument()')).endsWith('Atlas.md'));
     assert.equal(await button.getAttribute('aria-expanded'),'false');
-    await button.click();await page.mouse.click(118,425);await wait(100);
+    await button.click();
+    // The tree can grow between fixtures. Click the active file rather
+    // than a fixed screen point that could open an unrelated source.
+    await page.locator('#file-tree .tree-row[data-path$="Atlas.md"] .tree-name').first().click();
+    await wait(100);
     assert.equal(await button.getAttribute('aria-expanded'),'false');
     console.log('PASS history overlay, click, resize, Escape, keyboard activation, outside click');
   };
