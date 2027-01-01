@@ -50,7 +50,7 @@ module.exports=async({page,ev,wait,native=false,output})=>{
       ]};
       if(op==='open'&&options.kind==='capture'){
         state.calls++;state.capture=session;state.config=options;state.armed=false;
-        return {kind:'capture',layer:'loopback',driver:'测试数据',filter:options.capturePort?'udp port '+options.capturePort:''};
+        return {kind:'capture',layer:'loopback',driver:fixture?'Linux 回环记录':'测试数据',filter:options.capturePort?'udp port '+options.capturePort:''};
       }
       if(session===state.capture&&op==='read'){
         if(state.config.capturePort)return {items:[],captureStats:{observed:19,filtered:19}};
@@ -90,7 +90,17 @@ module.exports=async({page,ev,wait,native=false,output})=>{
       const packets=await ev("SF.devicePanels.active('lab-network').items.map(i=>[i.label,i.summary,SF.wire.hex(i.bytes)])");
       assert(packets.some(x=>x[0].includes('UDP')&&x[2].endsWith('44 57 2D 54 45 53 54 2D 50 41 43 4B 45 54')));
       assert(packets.some(x=>x[0].includes('TCP')&&x[2].endsWith('44 57 2D 54 43 50 2D 50 41 59 4C 4F 41 44')));
-      console.log('PASS Linux guest capture → PCAPNG → packet rows',packets.length);
+      const counts=await ev("(()=>{const s=SF.devicePanels.active('lab-network');return [s.rxCount,s.txCount,s.unknownCount]})()");
+      assert(counts[0]>0&&counts[1]===counts[0]&&!counts[2]&&counts[0]+counts[1]===packets.length);
+      const direction=net.locator('select[aria-label="收发方向"]');
+      for(const mode of ['rx','tx','']){
+        await direction.selectOption(mode);
+        await page.waitForFunction(([mode,count])=>{
+          const s=SF.devicePanels.active('lab-network');
+          return !s.scanning&&s.matches.length===count&&(!mode||s.matches.every(i=>s.items[i].direction===mode));
+        },[mode,mode?counts[0]:packets.length]);
+      }
+      console.log('PASS Linux guest capture → PCAPNG → packet rows',packets.length,'RX/TX',counts[0],counts[1]);
     }else{
       assert.equal(await ev("SF.devicePanels.active('lab-network').unknownCount"),1);
       assert.match(await net.locator('.io-captured').textContent(),/已捕获 1 包/);
@@ -116,19 +126,24 @@ module.exports=async({page,ev,wait,native=false,output})=>{
     const bound=await ev("SF.devicePanels.active('lab-pcie').endpoint.local");assert.match(bound,/^127\.0\.0\.1:\d+$/);
     const payloads=[{protocol:'tlp',channel:'dma',hex:tlp},{protocol:'tlp',direction:'rx',time:'120',hex:tlp},
       {protocol:'dllp',direction:'tx',time:'140',hex:ack}].map(v=>JSON.stringify(v));
-    if(native){
-      const socket=require('node:dgram').createSocket('udp4');
-      try{
-        for(const data of payloads)await new Promise((resolve,reject)=>socket.send(Buffer.from(data),Number(bound.split(':')[1]),'127.0.0.1',err=>err?reject(err):resolve()));
-      }finally{socket.close();}
-    }else await page.evaluate(frames=>{for(const data of frames)packetFixture.queue.push({kind:'rx',time:'1970',data:btoa(data),peer:'127.0.0.1'});},payloads);
+    async function deliver(frames){
+      if(native){
+        const socket=require('node:dgram').createSocket('udp4');
+        try{
+          for(const data of frames)await new Promise((resolve,reject)=>socket.send(Buffer.from(data),Number(bound.split(':')[1]),'127.0.0.1',err=>err?reject(err):resolve()));
+        }finally{socket.close();}
+      }else await page.evaluate(rows=>{for(const data of rows)packetFixture.queue.push({kind:'rx',time:'1970',data:btoa(data),peer:'127.0.0.1'});},frames);
+    }
+    await deliver(payloads.slice(1));
     await expect(()=>SF.devicePanels.active('lab-pcie')?.raw.length===2);
     await pcie.locator('.io-line').first().click();await wait(130);
     assert.match(await pcie.locator('.io-fields').textContent(),/0x40000008/i);
     assert.deepEqual(await pcie.locator('.io-line time').allTextContents(),['0','20']);
     assert.deepEqual(await ev("(()=>{const s=SF.devicePanels.active('lab-pcie');return [s.rxCount,s.txCount,s.writable,s.raw.map(r=>String(r.time)),s.inspect(1).fields.sequence]})()"),[1,1,false,['120','140'],2748]);
-    assert.match(await ev("SF.devicePanels.active('lab-pcie').message"),/忽略 1/);
     await shot(pcie,'telemetry');
+    await deliver(payloads.slice(0,1));
+    await expect(()=>SF.devicePanels.active('lab-pcie').message.includes('忽略 1'));
+    assert.equal(await ev("SF.devicePanels.active('lab-pcie').raw.length"),2);
     console.log('PASS',native?'Windows localhost UDP':'injected UDP fixture','→ TLP MWr 0x40000008 + DLLP ACK 2748, DMA rejected');
     await ev("SF.devicePanels.active('lab-pcie').dispose()");
     await pcie.locator('[data-kind=link]').click();

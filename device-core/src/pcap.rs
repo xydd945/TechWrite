@@ -352,6 +352,50 @@ struct Packet<'a> {
     bytes: &'a [u8],
     original: u32,
     time: Duration,
+    direction: Option<u32>,
+}
+#[cfg(windows)]
+fn receive(sock: &mut Socket, storage: &mut [u8]) -> std::io::Result<(usize, Option<u32>)> {
+    sock.read(storage).map(|n| (n, None))
+}
+
+#[cfg(target_os = "linux")]
+fn receive(sock: &mut Socket, storage: &mut [u8]) -> std::io::Result<(usize, Option<u32>)> {
+    use std::os::fd::AsRawFd;
+    // AF_PACKET identifies the interface direction even for frames without
+    // IP addresses, and for the two observations of a loopback packet.
+    let mut from = std::mem::MaybeUninit::<libc::sockaddr_ll>::zeroed();
+    let mut len = std::mem::size_of::<libc::sockaddr_ll>() as libc::socklen_t;
+    // SAFETY: both writable buffers are live and have the supplied sizes.
+    // recvfrom cannot return more than storage.len() without MSG_TRUNC.
+    let n = unsafe {
+        libc::recvfrom(
+            sock.as_raw_fd(),
+            storage.as_mut_ptr().cast(),
+            storage.len(),
+            0,
+            from.as_mut_ptr().cast(),
+            &mut len,
+        )
+    };
+    if n < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: sockaddr_ll contains only integers and the entire struct
+    // was zero-initialized, including bytes not filled by the kernel.
+    let from = unsafe { from.assume_init() };
+    let direction = if len as usize > std::mem::offset_of!(libc::sockaddr_ll, sll_pkttype)
+        && from.sll_family as i32 == libc::AF_PACKET
+    {
+        match from.sll_pkttype {
+            libc::PACKET_OUTGOING => Some(2),
+            libc::PACKET_HOST | libc::PACKET_BROADCAST | libc::PACKET_MULTICAST => Some(1),
+            _ => None,
+        }
+    } else {
+        None
+    };
+    Ok((n as usize, direction))
 }
 enum Reader {
     Socket(Socket),
@@ -372,10 +416,11 @@ impl Reader {
         match self {
             #[cfg(windows)]
             Self::Npcap(reader) => reader.packet(),
-            Self::Socket(sock) => match sock.read(storage) {
-                Ok(n) => Ok(Some(Packet {
+            Self::Socket(sock) => match receive(sock, storage) {
+                Ok((n, direction)) => Ok(Some(Packet {
                     bytes: &storage[..n],
                     original: n as u32,
+                    direction,
                     time: SystemTime::now()
                         .duration_since(UNIX_EPOCH)
                         .unwrap_or_default(),
@@ -425,7 +470,7 @@ fn deliver(
         index,
         packet.bytes,
         packet.original,
-        direction,
+        packet.direction.unwrap_or(direction),
         packet.time,
     )?;
     link.received("capture", &frame);
@@ -673,6 +718,7 @@ mod tests {
                 Packet {
                     bytes: &packet,
                     original: 34,
+                    direction: None,
                     time: Duration::from_nanos(777),
                 },
             )
@@ -688,6 +734,7 @@ mod tests {
             Packet {
                 bytes: &packet,
                 original: 48,
+                direction: Some(2),
                 time: Duration::from_nanos(888),
             },
         )
@@ -718,6 +765,10 @@ mod tests {
             assert_eq!(block.interface_id, index);
             assert_eq!(block.timestamp.as_nanos(), time);
             assert_eq!(block.original_len, len);
+            let expected = if index == 0 { 0 } else { 2 };
+            assert!(
+                matches!(block.options.first(),Some(EnhancedPacketOption::Flags(d)) if *d==expected)
+            );
             assert!(block.data.ends_with(&[0xa5, 0x5a]));
         }
         assert!(reader.next_block().is_none());

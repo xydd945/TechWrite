@@ -107,16 +107,31 @@ fn main() {
         hub.request(json!({"op":"close","session":key})).unwrap();
         let mut reader = pcap_file::pcapng::PcapNgReader::new(&stream[..]).unwrap();
         let (mut udp_seen, mut tcp_seen, mut packets) = (false, false, 0);
+        let (mut rx, mut tx) = (0, 0);
         while let Some(block) = reader.next_block() {
             if let pcap_file::pcapng::Block::EnhancedPacket(p) = block.unwrap() {
                 packets += 1;
+                for opt in p.options {
+                    if let pcap_file::pcapng::blocks::enhanced_packet::EnhancedPacketOption::Flags(
+                        d,
+                    ) = opt
+                    {
+                        match d & 3 {
+                            1 => rx += 1,
+                            2 => tx += 1,
+                            _ => panic!("missing loopback direction"),
+                        }
+                    }
+                }
                 udp_seen |= p.data.ends_with(nonce);
                 tcp_seen |= p.data.ends_with(b"DW-TCP-PAYLOAD");
             }
         }
         assert_eq!((udp_seen, tcp_seen), (want_udp, want_tcp));
         assert_eq!(packets + filtered, observed);
-        println!("DW_RESULT {key} observed={observed} filtered={filtered} packets={packets}");
+        assert_eq!(rx + tx, packets);
+        assert_eq!(rx, tx);
+        println!("DW_RESULT {key} observed={observed} filtered={filtered} packets={packets} rx={rx} tx={tx}");
         if key == "all" {
             println!("DW_PACKETS {}", STANDARD.encode(stream));
         }

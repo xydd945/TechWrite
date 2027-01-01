@@ -218,6 +218,7 @@ impl Reader {
                     Ok(Some(Packet {
                         bytes: std::slice::from_raw_parts(bytes, h.caplen as usize),
                         original: h.len,
+                        direction: None,
                         time: Duration::new(h.seconds as u64, h.micros as u32 * 1000),
                     }))
                 }

@@ -2,6 +2,21 @@
 
 这份 Windows x64 预览基于 v3.10.0 后的源码，使用独立的程序标识和设置目录。它不迁移正式版的配置。测试时先复制 [Atlas](../example/Atlas/) 到可写目录。直接打开自己的工程时，对真实文件的修改仍会写入原位置。
 
+## R4 抓包验证
+
+网络面板默认不限端口。使用 Linux 隔离虚拟机，禁用所有外部网卡，只在回环接口运行 `device-core/examples/capture_loopback.rs`。本次同一组流量得到以下结果。包数包含回环的收发两侧，TCP 还包含连接控制包。不同内核下的具体数量可能变化。
+
+| 采集条件 | 交付 | 过滤 | 接收 | 发送 |
+| --- | ---: | ---: | ---: | ---: |
+| 全部可见报文 | 18 | 0 | 9 | 9 |
+| 实际 UDP 端口 | 2 | 16 | 1 | 1 |
+| 实际 TCP 端口 | 16 | 2 | 8 | 8 |
+| 旧默认 UDP 9000 | 0 | 18 | 0 | 0 |
+
+复测脚本位于源码仓库的 `tools/workbench/capture-loopback.py`。提供 QEMU、受信任的 Linux 内核和为 `x86_64-unknown-linux-musl` 编译的示例程序即可生成 PCAPNG。用 `DW_LOOPBACK_PCAPNG` 指定输出文件，再运行 `node tools/workbench/dual-browser.cjs --packet-check` 校对列表、两个方向和原始载荷。
+
+Windows 测试进程没有网卡采集权限。已核对权限提示和本机 UDP 接收 PCIe 示例报文，未做物理网卡与板卡验收。PCIe 记录来自测试源，不能作为实际链路采集的证据。
+
 ## 先试四个操作
 
 1. **设备。** 网络面板的「本机收发自检」只检查套接字收发。R3 的「网卡抓包」默认不限协议和端口。打开「PCIe → 打开记录」，选择 [pcie-link.jsonl](../../sdk/devices/pcie-link.jsonl)，核对 TLP 写地址 `0x40000008` 和 20 ns 时间差。实板需要[报文数据源](../../sdk/devices/README.md)。
