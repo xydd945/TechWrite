@@ -21,7 +21,7 @@ fn main() {
         eprintln!("Only run in a disposable, offline initramfs as PID 1.");
         return;
     }
-    let nic = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let setup = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::DGRAM, None).unwrap();
     let mut req: libc::ifreq = unsafe { std::mem::zeroed() };
     use std::os::fd::AsRawFd;
     req.ifr_name[0] = b'l' as _;
@@ -37,16 +37,18 @@ fn main() {
         libc::if_freenameindex(devices);
         assert!(isolated);
         assert_eq!(
-            libc::ioctl(nic.as_raw_fd(), libc::SIOCGIFFLAGS as _, &mut req),
+            libc::ioctl(setup.as_raw_fd(), libc::SIOCGIFFLAGS as _, &mut req),
             0
         );
         req.ifr_ifru.ifru_flags |= libc::IFF_UP as i16;
         assert_eq!(
-            libc::ioctl(nic.as_raw_fd(), libc::SIOCSIFFLAGS as _, &req),
+            libc::ioctl(setup.as_raw_fd(), libc::SIOCSIFFLAGS as _, &req),
             0
         );
     }
 
+    drop(setup);
+    let nic = UdpSocket::bind("127.0.0.1:0").unwrap();
     let hub = Devices::default();
     let catalog = hub.request(json!({"op":"captureInterfaces"})).unwrap();
     let id = catalog["interfaces"][0][0].as_str().unwrap();

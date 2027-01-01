@@ -5,7 +5,7 @@
   else root.SF.pcieTrace=factory(root.SF.wire);
 })(globalThis,function(wire){
   'use strict';
-  const encoder=new TextDecoder('utf-8',{fatal:true});
+  let decoder;
   function record(input){
     const protocol=String(input?.protocol||'').toLowerCase();
     if(!['tlp','dllp'].includes(protocol))throw Error('协议必须是 TLP 或 DLLP');
@@ -24,7 +24,8 @@
   }
   function datagram(bytes,format,arrival){
     if(format==='json'){
-      const value=JSON.parse(encoder.decode(bytes));
+      decoder??=new TextDecoder('utf-8',{fatal:true});
+      const value=JSON.parse(decoder.decode(bytes));
       return record(value);
     }
     const result=record({protocol:format,bytes,time:arrival});
