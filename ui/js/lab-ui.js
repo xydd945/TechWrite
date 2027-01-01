@@ -33,10 +33,19 @@
     else node.value=value??'';
     return node;
   }
+  let noteId=0;
   function label(input,tip){
-    const wrap=el('label','lab-field');
-    wrap.append(el('span','',input.getAttribute('aria-label')),input);
-    if(tip)wrap.append(el('small','',tip));
+    const choice=input.type==='checkbox'||input.type==='radio';
+    const wrap=el('label',choice?'lab-field lab-choice':'lab-field');
+    const caption=el('span','',input.getAttribute('aria-label'));
+    if(choice)wrap.append(input,caption);
+    else wrap.append(caption,input);
+    if(tip){
+      const hint=el('small','',tip);
+      hint.id='lab-hint-'+(++noteId);
+      input.setAttribute('aria-describedby',[input.getAttribute('aria-describedby'),hint.id].filter(Boolean).join(' '));
+      wrap.append(hint);
+    }
     return wrap;
   }
   function row(...items){const r=el('div','lab-row');r.append(...items.filter(Boolean));return r;}

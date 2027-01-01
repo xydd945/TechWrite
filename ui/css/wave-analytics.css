@@ -68,7 +68,6 @@
 .freq-empty strong{font-size:15px}.freq-empty .lab-row{justify-content:center}
 .freq-settings .freq-band>.lab-field:first-child{flex:2 1 165px}
 .freq-settings .lab-row>.lab-row{flex:2 1 205px}
-.freq-settings .lab-control[type=checkbox]{justify-self:start}
 @container frequency (height < 410px){
   .freq-controls,.freq-meta,#wb-view-lab-spectrum>.wb-note:not([data-error=true]){display:none}
   .freq-reading{padding:4px 6px}.freq-reading small{display:inline;margin-inline-end:6px}.freq-reading strong{font-size:12px}
@@ -87,8 +86,6 @@
 .logic-preview{border:1px solid var(--line-soft);background:var(--paper-2);padding:10px 14px;border-radius:7px;display:grid;gap:4px}
 .logic-preview code{font:600 13px/1.6 var(--font-mono);color:var(--accent);overflow-wrap:anywhere;max-height:76px;overflow:auto}
 .logic-preview.has-error code{color:var(--term-red);font:inherit}
-.logic-dialog .lab-field:has(input[type=checkbox]){display:flex;align-items:center;gap:6px;justify-content:flex-start}
-.logic-dialog .lab-field input[type=checkbox]{order:-1}
 .logic-dialog .wb-note{padding:2px 0;font-size:11px}
 
 /* MDA uses word addresses. Matrix columns scroll together with the header. */
@@ -176,8 +173,9 @@
 .fsm-line small{width:38px;flex:none}.fsm-line strong{flex:1 1 140px}.fsm-line span{flex:0 1 105px;font-size:11px}
 .fsm-line.is-observed{color:var(--ink)}.fsm-line:hover,.fsm-line.is-current{color:var(--accent);background:var(--accent-bg)}
 .fsm-detail,#wb-view-lab-fsm>.wb-note{font-size:11px;line-height:1.6;color:var(--ink-soft);flex:none;padding:2px;overflow-wrap:anywhere}
-.fsm-choice{display:flex;align-items:center;gap:12px;padding:9px 8px;border-block-end:1px solid var(--line-soft);cursor:pointer}
-.fsm-choice:hover{background:var(--paper-2)}.fsm-choice .wb-note{padding:3px 0 0}
+.fsm-choice{display:flex;align-items:flex-start;gap:8px;padding:9px 8px;border-block-end:1px solid var(--line-soft);cursor:pointer;overflow-wrap:anywhere}
+.fsm-choice>input.lab-control{margin-top:calc((1lh - 15px)/2)}
+.fsm-choice:hover{background:var(--paper-2)}.fsm-choice .wb-note{padding:3px 0 0;margin:0}
 @container state (width < 750px){.fsm-main{grid-template-columns:1fr;grid-template-rows:minmax(185px,1fr) minmax(145px,1fr);flex-basis:350px}}
 @container state (height < 390px){#wb-view-lab-fsm>.wb-note:not([data-error=true]){display:none}.fsm-info button{font-size:11px;padding:3px 6px}}
 

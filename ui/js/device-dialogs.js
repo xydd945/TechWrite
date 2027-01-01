@@ -279,8 +279,9 @@
       const size=field('位宽',String(p.size||2),[['1','8'],['2','16'],['3','24'],['4','32']]);
       const little=check('小端',p.little),signed=check('有符号',p.signed??true),payload=check('相对载荷',p.payload??true);
       const record={name,offset,size,little,signed,payload};list.push(record);
-      const node=row(label(name),label(offset),label(size),label(little),label(signed),label(payload),
-        btn('删除通道','close',()=>{node.remove();list.splice(list.indexOf(record),1);}));
+      const flags=row(label(little),label(signed),label(payload));
+      const remove=btn('删除通道','close',()=>{node.remove();list.splice(list.indexOf(record),1);});
+      const node=row(label(name),label(offset),label(size),flags,remove);
       fieldset.append(node);
     }
     (s.channels?.length?s.channels:[{}]).forEach(add);

@@ -318,7 +318,9 @@
       control.type='checkbox';control.checked=p.enabled;
       control.setAttribute('aria-label','启用 '+m.title);
       control.onchange=()=>SF.plugins.setEnabled(id,control.checked);
-      header.append(control,el('strong','',m.title),el('code','',m.version));
+      const choice=el('label','choice-line');
+      choice.append(control,el('strong','',m.title));
+      header.append(choice,el('code','',m.version));
       row.append(header,el('p','',m.description),el('small','',m.permissions.map(describe).join(' · ')||'无额外权限'));
       const tools=el('div','wb-buttons');
       if(p.enabled)tools.append(btn('打开面板',null,()=>SF.workbench.open(handle(id)),'wb-accent'));

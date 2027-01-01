@@ -105,13 +105,21 @@
 .io-info{display:block;overflow:hidden;flex:1;min-width:0;text-overflow:ellipsis}
 .device-form,.device-interfaces,.device-library,.device-channels{display:flex;flex-direction:column;gap:7px}
 .device-interfaces,.device-library,.device-channels{max-height:42dvh;overflow:auto;scrollbar-width:thin}
-.device-interfaces label{font:12px var(--font-mono);overflow-wrap:anywhere}
+.device-form>.wb-note{margin:0;padding-inline:0}
+.device-interfaces{gap:3px;overscroll-behavior:contain}
+.device-interfaces .lab-choice{flex:none;margin:0;padding:6px 9px;border-radius:5px;font:12px/1.5 var(--font-mono)}
+.device-interfaces .lab-choice:has(:checked){background:var(--accent-bg)}
+.device-interfaces .lab-choice:is(:hover,:focus-within):not(:has(:disabled)){box-shadow:inset 0 0 0 1px var(--accent)}
 .device-library button{max-width:100%;overflow-wrap:anywhere}
 .device-library code{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .device-report{height:min(48vh,480px)}
 .device-report .lab-row>span:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.device-channels .lab-control{min-width:42px}
-.device-channels .lab-field:not(:has(input[type=checkbox])){flex:1}
+.device-channels>.lab-row{align-items:flex-end;row-gap:0}
+.device-channels>.lab-row+.lab-row{border-top:1px solid var(--line-soft);padding-top:5px}
+.device-channels .lab-field:not(.lab-choice){flex:1 1 72px}
+.device-channels .lab-row>.lab-row{margin:0 auto 8px 0;column-gap:12px}
+.device-channels .lab-choice{margin:0;min-height:30px}
+.device-channels .lab-row>button{margin-bottom:8px}
 .lab-modal .device-form[hidden],.lab-modal .lab-row[hidden],.lab-modal .lab-field[hidden]{display:none!important}
 @container device (min-width:1081px){
   .io-view .io-line,.io-columns{grid-template-columns:4em 10.6em 3em minmax(100px,16%) minmax(86px,19%) 4em minmax(0,1fr);font-size:12px}

@@ -263,6 +263,10 @@ html:not(.reduce-motion) #panel-options[open]{animation:dw-dialog-enter var(--mo
 #panel-options .po-toggle svg {flex:none;color:var(--ink-faint)}
 #panel-options .po-toggle[aria-pressed=true],#panel-options .po-toggle[aria-pressed=true] svg{color:var(--dw-ink)}
 #panel-options .po-warning:not(:empty){color:var(--dw-warning);padding:6px 16px}
+/* Keep the selector and its name together as surrounding metadata wraps. */
+.choice-line{display:inline-grid;grid-template-columns:14px minmax(0,1fr);align-items:start;gap:7px;min-width:0;max-width:100%;
+  vertical-align:top;line-height:1.5;overflow-wrap:anywhere;cursor:pointer}
+.choice-line>input{width:14px;height:14px;font:inherit;margin:max(0px,calc((1lh - 14px)/2)) 0 0;cursor:inherit;accent-color:var(--accent)}
 #settings-editor .ability-row{align-items:center;gap:12px}
 #settings-editor .ability-row label{display:flex;align-items:center;gap:7px;flex:1;cursor:pointer}
 #settings-editor .ability-row input{margin:0;width:14px;height:14px}

@@ -8639,8 +8639,10 @@
     var contrib = document.createElement('span');
     contrib.className = 'plugin-contrib';
     contrib.textContent = '命令 ' + item.commandCount + ' · 面板 ' + item.panelCount;
-    row.appendChild(box);
-    row.appendChild(title);
+    var choice = document.createElement('label');
+    choice.className = 'choice-line';
+    choice.append(box, title);
+    row.appendChild(choice);
     row.appendChild(meta);
     row.appendChild(desc);
     row.appendChild(contrib);

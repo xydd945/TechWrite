@@ -42,7 +42,7 @@
 :is(.wb-settings,.wb-surface) button.wb-accent:hover{background:color-mix(in srgb,var(--dw-tone) 81%,var(--ink));color:var(--paper)}
 .wb-surface{position:relative;display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;overflow:auto;
   font:var(--panel-font-size,13px)/1.5 var(--interface);color:var(--ink);scrollbar-width:thin;container:worktool / inline-size}
-.wb-surface :is(input,select,textarea){font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);
+.wb-surface :is(input,select,textarea):where(:not([type=checkbox],[type=radio])){font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);
   border-radius:6px;min-width:0;padding:5px 7px}
 .wb-surface button{border-color:var(--line);min-height:var(--dw-control)}
 .wb-surface :is(input,select,textarea,code,dd,pre){user-select:text}
@@ -87,14 +87,26 @@
 .lab-field{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:5px 0 8px;min-width:0;color:var(--ink)}
 .lab-field>span{font:500 11px/1.6 var(--interface);color:var(--ink-soft)}
 .lab-field>small{color:var(--ink-soft);overflow-wrap:anywhere}
-.lab-control{background:var(--paper-2);border:1px solid var(--line-soft);border-radius:6px;color:var(--ink);
-  box-sizing:border-box;font:inherit;min-width:0;padding:5px 7px;accent-color:var(--accent)}
+.lab-control{box-sizing:border-box;font:inherit;min-width:0;accent-color:var(--accent)}
+.lab-control:where(:not([type=checkbox],[type=radio])){background:var(--paper-2);border:1px solid var(--line-soft);border-radius:6px;color:var(--ink);padding:5px 7px}
 .lab-control:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
 .lab-control:disabled{opacity:.58}
 .lab-control:is(textarea){font:12px/1.65 var(--font-mono);resize:vertical;tab-size:4}
 .lab-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0}
 .lab-row>.lab-field,.lab-row>.lab-control{flex:1 1 110px;min-width:0}
 .lab-row>.lab-field{align-self:start}
+/* A choice shares its first line with its caption. Wrapped text and help
+   stay in the text column, even inside a row of regular form fields. */
+.lab-field.lab-choice{display:grid;grid-template-columns:15px minmax(0,1fr);gap:0 8px;align-content:center;align-items:start;
+  box-sizing:border-box;max-width:100%;min-height:26px;margin:3px 0;font:13px/1.5 var(--interface);cursor:pointer}
+.lab-field.lab-choice>span{grid-column:2;min-width:0;white-space:normal;overflow-wrap:anywhere;font:inherit;color:inherit}
+.lab-choice>small{grid-column:2;margin-top:2px;font:normal 11.5px/1.55 var(--interface)}
+.lab-control:is([type=checkbox],[type=radio]){flex:none;width:15px;height:15px;margin:0;padding:0;cursor:pointer}
+.lab-choice>.lab-control{grid-column:1;justify-self:start;margin-block-start:calc((1.5em - 15px)/2)}
+.lab-choice>.lab-control:focus-visible{outline-offset:2px}
+.lab-choice:has(>:disabled),.lab-choice>.lab-control:disabled{cursor:not-allowed;color:var(--ink-soft)}
+.lab-row>.lab-choice{align-self:center;flex:0 1 auto}
+.lab-row:has(>.lab-field:not(.lab-choice))>.lab-choice{align-self:flex-end;min-height:30px;margin-bottom:8px}
 .lab-snippets{display:flex;flex-wrap:wrap;gap:5px}
 .lab-snippets button{border:1px solid var(--line-soft);font-family:var(--font-mono)}
 .lab-scroll{min-height:0;flex:1;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}

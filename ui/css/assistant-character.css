@@ -49,7 +49,7 @@
 .avatar-version{background:var(--accent-bg);padding:3px 6px;border-radius:4px;font-size:11px}
 .avatar-index-details{user-select:text;font:12px/1.8 var(--font-mono,monospace);padding:0 12px 8px 28px;color:var(--ink-soft);overflow-wrap:anywhere}
 .avatar-index-details code{color:var(--ink)}
-.avatar-pick{display:flex;gap:8px;padding:6px;align-items:center;overflow-wrap:anywhere;cursor:pointer}
+.avatar-pick{display:flex;gap:8px;padding:6px;align-items:flex-start;overflow-wrap:anywhere;cursor:pointer}
 .avatar-pick:hover{background:var(--accent-bg)}
-.avatar-pick input[type=checkbox]{width:auto;flex:none;accent-color:var(--accent)}
+.avatar-pick input[type=checkbox]{flex:none;margin-top:calc((1lh - 15px)/2);accent-color:var(--accent)}
 .avatar-entry button{flex-shrink:0}

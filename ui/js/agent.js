@@ -841,7 +841,9 @@
           let name=skill.name,copy=1;
           while(used.has(name))name=skill.name+'-'+(++copy);
           used.add(name);box.setAttribute('aria-label','导入 '+name);
-          head.append(box,node('strong','',name),node('small','',skill.path));
+          const choice=node('label','choice-line');
+          choice.append(box,node('strong','',name));
+          head.append(choice,node('small','',skill.path));
           card.append(head,node('p','',skill.description),node('pre','',skill.body));
           list.append(card);choices.push({box,name,skill});
         }

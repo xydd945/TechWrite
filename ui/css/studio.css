@@ -26,8 +26,8 @@
 .dw-sheet button:is(.primary,:hover){background:var(--accent);color:var(--on-accent)}
 .dw-sheet button:disabled{opacity:.5;cursor:default}
 .skill-picker section{max-height:38vh;overflow:auto;overflow-wrap:anywhere}
-.skill-picker summary{padding:8px;border-top:1px solid var(--line-soft);cursor:pointer}
-.skill-picker summary small{margin-left:8px;color:var(--ink-3)}
+.skill-picker summary{list-style-position:outside;margin-inline-start:1.25em;padding:8px 6px 8px 4px;border-top:1px solid var(--line-soft);cursor:pointer}
+.skill-picker summary small{display:block;margin:2px 0 0 21px;color:var(--ink-3)}
 .skill-picker pre{padding:10px;background:var(--bg);white-space:pre-wrap;user-select:text}
 .skill-picker footer{margin-top:12px}
 .skill-picker .flow-row input{flex:1}
@@ -44,7 +44,8 @@
 #settings-editor .settings-section{border:0}
 #settings-editor .settings-section-title{position:sticky;top:0;z-index:2;padding:17px 0 14px;font:650 18px/1.35 var(--interface);color:var(--ink);background:var(--paper);cursor:default;border-bottom:1px solid var(--line-soft)}
 #settings-editor .settings-section-body{padding:12px 0;line-height:1.65;user-select:text}
-#settings-editor .settings-section-body>label{box-sizing:border-box;display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:38px;margin:0;padding:7px 2px;border-bottom:1px solid var(--line-soft);font-size:13px;color:var(--ink)}
+#settings-editor .settings-section-body>label{box-sizing:border-box;display:flex;align-items:center;gap:8px;min-height:38px;margin:0;padding:7px 2px;border-bottom:1px solid var(--line-soft);font-size:13px;color:var(--ink)}
+#settings-editor .settings-section-body>label:not(.settings-check){flex-wrap:wrap}
 #settings-editor .settings-section-body>label>select{margin-left:auto;width:min(56%,260px);min-width:90px}
 #settings-editor :is(label,legend,p,.ability-row){scroll-margin-top:64px}
 #settings-editor .prefs-hit{background:var(--accent-bg);border-radius:5px;outline:2px solid var(--studio-ring)}

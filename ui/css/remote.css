@@ -431,7 +431,7 @@
 #x11-profile .x11-grid [hidden]{display:none}
 #x11-profile .x11-grid :is(input,select){width:100%;min-width:0;height:32px;box-sizing:border-box;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:0 8px}
 #x11-profile .x11-check{display:flex;align-items:center;gap:7px;font-size:13px}
-#x11-profile .x11-check input{width:15px;height:15px;accent-color:var(--accent)}
+#x11-profile .x11-check input{flex:none;align-self:flex-start;font:inherit;width:15px;height:15px;margin:max(0px,calc((1lh - 15px)/2)) 0 0;accent-color:var(--accent)}
 #x11-profile .settings-hint{margin:0}
 .x11-custom{padding-block:9px;border-block:1px solid var(--line-soft);margin-bottom:12px}
 .x11-custom summary{cursor:pointer;font-size:13px;color:var(--ink-soft)}
