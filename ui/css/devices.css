@@ -117,9 +117,9 @@
 .device-channels>.lab-row{align-items:flex-end;row-gap:0}
 .device-channels>.lab-row+.lab-row{border-top:1px solid var(--line-soft);padding-top:5px}
 .device-channels .lab-field:not(.lab-choice){flex:1 1 72px}
-.device-channels .lab-row>.lab-row{margin:0 auto 8px 0;column-gap:12px}
+.device-channels .lab-row>.lab-row{flex:1 1 auto;flex-wrap:nowrap;margin-bottom:8px}
 .device-channels .lab-choice{margin:0;min-height:30px}
-.device-channels .lab-row>button{margin-bottom:8px}
+.device-channels .lab-row>button{flex:none;margin-left:auto}
 .lab-modal .device-form[hidden],.lab-modal .lab-row[hidden],.lab-modal .lab-field[hidden]{display:none!important}
 @container device (min-width:1081px){
   .io-view .io-line,.io-columns{grid-template-columns:4em 10.6em 3em minmax(100px,16%) minmax(86px,19%) 4em minmax(0,1fr);font-size:12px}
