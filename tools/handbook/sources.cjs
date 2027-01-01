@@ -73,7 +73,7 @@ const notices = [
 const samplePanel = [
   ...['atlas-graph.json','atlas-evidence.json','DESIGN.md'].map(f=>'docs/example/Engineering/'+f),
   'sdk/hdl/Makefile',
-  'sdk/devices/README.md','sdk/devices/pcie_adapter.py',
+  'sdk/devices/README.md','sdk/devices/pcie_adapter.py','sdk/devices/pcie-link.jsonl',
   'sdk/trace/README.md','sdk/trace/reference.py','sdk/trace/atlas.json',
   'sdk/simulation/README.md','sdk/simulation/model.cpp','sdk/simulation/session.py','sdk/simulation/Makefile','sdk/simulation/debug_dut.sv',
   'sdk/README.md','sdk/digwriter.d.ts','sdk/atlas-monitor/atlas-monitor.dwpanel',

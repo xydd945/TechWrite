@@ -1,8 +1,34 @@
 # PCIe 适配器和面板数据接口
 
-## 选择接收通道
+## 抓取 PCIe 报文
 
-在 **面板 → 连接与设备 → PCIe** 中选择 **系统设备**。设备清单在弹窗打开时刷新，拔出原设备会清除选择，连接前重新核对标识。打开列表只枚举内核已发布的接口。没有开放本机接收通道的 PCI 设备可按需显示。
+工程预览版 R3 的 **PCIe → 抓取 PCIe 报文** 只列出声明 `tlp` 或 `dllp` 的适配器设备。所选本机程序需要实现下述 `digwriter.pcie/1` 接口。首次刷新由用户触发，默认随后每 2.2 秒查询一次。连接时再次校验标识和能力，只消费 `link` 记录。适配器若兼有 DMA 和发包能力，请从 **其他适配器** 单独使用。
+
+普通系统 PCI 枚举、配置空间和 DMA 流都不提供通用的 PCIe 链路观察点。硬件若只暴露事务层，只能记录对应的 TLP。DLLP 需要设备另行提供链路层跟踪。[AMD 数据链路层说明](https://docs.amd.com/r/en-US/pg054-7series-pcie/Data-Link-Layer)
+
+## 接收已有跟踪源
+
+选择 **接收报文流**，选择已获授权的本地或远端接收接口和端口。默认地址仅供同一主机的工具测试。收到内容有以下三种约定。
+
+| 格式 | 一个 UDP 数据报的内容 | 时间和方向 |
+| --- | --- | --- |
+| 单个 TLP | 传统 3DW / 4DW TLP，从 DW0 起，每个 DW 的高字节在前。不含链路序号和 LCRC | UDP 到达时间，方向未知 |
+| 单个 DLLP | 从类型字节起的单个 DLLP | UDP 到达时间，方向未知 |
+| JSON 记录 | UTF-8 编码，每包一条。字段见 [pcie-link.jsonl](pcie-link.jsonl) | `time` 为源端十进制纳秒字符串，`direction` 为 `rx` 或 `tx`。缺失时保持未知 |
+
+JSON 中的 `protocol` 取 `tlp` 或 `dllp`，`hex` 为按字节表示的十六进制数据。可选的 `channel` 默认为 `link`，端点侧的 TLP 也可填 `transaction`。请勿将普通 DMA 数据标记成链路报文。接收器不会向设备回写。UDP 传输本身无法保证完整性或顺序，捕获完整性需要用源端记录核对。
+
+**离线核对**　直接选择 **打开记录** 导入 [两条示例记录](pcie-link.jsonl)。时间差应为 20 ns。也支持每行一个 HEX 报文的 `.tlp` / `.dllp`，或以下列顺序的 UTF-8 CSV。纯 HEX 文件没有方向和时间。导出为 PCAPNG 可保留缺失时间的记录及其方向。TLP / DLLP 使用私有链路号 148 / 149 加 DigWriter 元数据，不能只凭链路号推断任意抓包文件的协议。
+
+```csv
+time_ns,direction,protocol,hex
+120,rx,tlp,400000011234560F40000008DEADBEEF
+140,tx,dllp,00000ABC
+```
+
+## 选择 DMA 数据通道
+
+在 **面板 → 连接与设备 → PCIe** 中选择 **DMA 数据接收**。设备清单在弹窗打开时刷新，拔出原设备会清除选择，连接前重新核对标识。打开列表只枚举内核已发布的接口。没有开放本机接收通道的 PCI 设备可按需显示。
 
 | 主机 | 接收入口 | 边界 |
 | --- | --- | --- |
@@ -15,7 +41,7 @@
 ## 先验证适配器
 
 1. 在桌面版工作区中准备 Python 3.9 或更高版本，把 `pcie_adapter.py` 放在工作区根目录。
-2. 在 PCIe 调试中选 **厂商适配器**。选择设备系列，将 Python 可执行文件的绝对路径填入程序框，参数填 `["-I","-B","pcie_adapter.py"]`。检查程序和参数后点击 **刷新设备**，选择模拟通道并连接。
+2. 在 PCIe 调试中选 **抓取 PCIe 报文**，设备系列选协议分析仪。用 **选择程序** 选择 Python，参数填 `["-I","-B","pcie_adapter.py"]`。检查程序和参数后点击 **刷新设备**，选择模拟通道并连接。若要验证 DMA 或测试发送，请用 **其他适配器**。
 3. 选择 XDMA、QDMA、Intel 或自研端点，会得到只提供 DMA 回环的虚拟设备。发送 `00 FF 17 03` 应收到相同字节。链路采集和生成菜单应禁用。
 4. 选择分析仪，第一条是对地址 `0x40000008` 的事务，第二条是序号 2748 的 ACK。可在 **生成测试报文** 中用 `00 00 0A BC` 验证虚拟发送端和接收端两条记录。真实设备不能据此判定已完成联合调试。
 
@@ -29,7 +55,7 @@
 | --- | --- |
 | `pcie.list` | 可选。输入 protocol 和 family。返回 `{protocol, devices: [...]}`，每项包含与 hello 相同的声明及可选 label。device 必须唯一且稳定。允许周期查询，不占用通道，不开始采集。确认连接时用新的适配器进程执行 hello，标识必须一致 |
 | `pcie.hello` | 输入 protocol、family 和 device 选择器。返回 protocol、family、device 唯一标识、driver、virtual 布尔值和 capabilities 数组 |
-| `pcie.open` | 输入 id 和 inputOnly，为接收分配资源。禁止自动发送测试包 |
+| `pcie.open` | 输入 id 和 inputOnly，为接收分配资源。专用抓包入口还发送 channels 数组（仅 link）和用户所选设备支持的 protocols 数组。禁止自动发送测试包 |
 | `pcie.read` | 输入 id、maxBytes。返回 records、pending 和 closed，空闲时尽快返回空数组 |
 | `pcie.write` | 仅 dmaWrite 可用。输入 id、Base64 数据 data。返回 written 和实际 time |
 | `pcie.generate` | 仅 generate 可用。输入 id、protocol 和 data，返回 accepted。需用独立记录校对对端结果 |

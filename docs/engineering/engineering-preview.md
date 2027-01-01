@@ -4,7 +4,7 @@
 
 ## 先试四个操作
 
-1. **设备。** 从「面板 → 连接与设备 → 网络」运行本机收发自检。打开「PCIe → 虚拟设备」，查看 TLP 写请求的地址 `0x40000008`。如需接实板，请先看[接收通道说明](../../sdk/devices/README.md)。
+1. **设备。** 网络面板的「本机收发自检」只检查套接字收发。R3 的「网卡抓包」默认不限协议和端口。打开「PCIe → 打开记录」，选择 [pcie-link.jsonl](../../sdk/devices/pcie-link.jsonl)，核对 TLP 写地址 `0x40000008` 和 20 ns 时间差。实板需要[报文数据源](../../sdk/devices/README.md)。
 2. **波形。** 选择「预设 → 波形调试」，载入示例，单击波形再按 `Ctrl+A`。从名称右键菜单调整多条信号颜色，在局部视图菜单调整字号、线宽和全局颜色。
 3. **工程助手。** 打开「工程 → 工程助手」，导入[关系图](../example/Engineering/atlas-graph.json)、[模拟证据](../example/Engineering/atlas-evidence.json)或[配色规范](../example/Engineering/DESIGN.md)。本地浏览无需模型。
 4. **工作台控制。** 配置模型和本机 DSH 后，右键面板标签选择「让助手操作此面板」。例如「查看已添加信号，切到波形预设，把已显示的时钟线调成蓝色」。核对授权和修改预览。参阅[完整操作清单](../guide/engineering-assistant.md)。
