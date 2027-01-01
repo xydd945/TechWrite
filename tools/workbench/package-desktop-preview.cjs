@@ -21,7 +21,7 @@ async function make(label){
   assert.equal(cfg.identifier,'com.digwriter.'+identity.toLowerCase());assert.equal(cfg.version,version);
   const code=load('src-tauri/src/main.rs').toString();
   assert(code.includes('DigWriter.'+identity)&&code.includes('DigWriter-'+identity)&&!code.includes('    migrate_legacy_app_dirs();'));
-  if(preview.prefix==='wavepreview'||preview.prefix==='rtlpreview'){
+  if(['wavepreview','rtlpreview','engpreview'].includes(preview.prefix)){
     // Reproduce just the three identity changes made by dual-build. Reject
     // a stale binary even when the only change is in early WebView startup.
     const expected=read('src-tauri/src/main.rs').toString()
@@ -36,6 +36,22 @@ async function make(label){
   if(preview.prefix==='rtlpreview')extra.push('ui/js/rtl-instance-core.js','ui/js/rtl-instance.js',
     'ui/js/trace-native.js','src-tauri/src/wave_service.rs','src-tauri/src/wave_service/fsdb.rs',
     'ui/css/rtl-instance.css','ui/js/hdl.js','ui/js/hdl-design.js','ui/js/file-outline.js','ui/js/remote-workspace.js');
+  if(preview.prefix==='engpreview'){
+    for(const rel of ['ui/js','ui/css','ui/assets/engineering','device-core/src','src-tauri/src']){
+      for(const name of fs.readdirSync(path.join(root,rel),{recursive:true})){
+        const file=rel+'/'+name.replaceAll('\\','/');
+        if(file!=='src-tauri/src/main.rs'&&fs.statSync(path.join(root,file)).isFile()&&/\.(rs|css|js|json|txt)$/.test(name))extra.push(file);
+      }
+    }
+    for(const file of ['src-tauri/Cargo.toml','src-tauri/Cargo.lock','device-core/Cargo.toml']) {
+      const canonical=read(file).toString('utf8').replaceAll('\r\n','\n');
+      const staged=load(file).toString('utf8').replaceAll('\r\n','\n');
+      assert.equal(staged,canonical+(file==='src-tauri/Cargo.toml'?'\n[[bin]]\nname = "'+preview.binary+'"\npath = "src/main.rs"\n':''),file);
+    }
+    for(const name of ['digwriter-server-windows-x64.exe','digwriter-server-linux-x64']){
+      assert.equal(digest(load('bin/digwriter-server/'+name)),digest(read('src-tauri/resources/digwriter-server/'+name)));
+    }
+  }
   if(preview.prefix==='wavepreview')extra.push('ui/js/hdl.js','ui/js/hdl-wave.js','ui/js/scope.js',
     'ui/js/wave-browser.js','ui/css/wave-browser.css','ui/js/wave-roster.js','ui/js/trace-native.js',
     'ui/js/desk-wave.js','ui/js/desk-pair.js','ui/js/wave-deck.js','ui/js/wave-picker.js','ui/js/wave-measure.js',
@@ -64,7 +80,8 @@ async function make(label){
   const inputs=await payload(true);
   const exe=load('bin/dig-writer.exe');
   assert.equal(exe.subarray(0,2).toString(),'MZ');
-  assert.equal(digest(exe),digest(read('src-tauri/target/release/'+preview.binary+'.exe')));
+  const target=preview.prefix==='engpreview'?'.tmp-build/dual-target':'src-tauri/target';
+  assert.equal(digest(exe),digest(read(target+'/release/'+preview.binary+'.exe')));
   assert.notEqual(digest(exe),digest(inputs.get('dig-writer.exe')));
   inputs.set('dig-writer.exe',exe);
   inputs.set('PREVIEW.md',read(preview.guide));
@@ -73,7 +90,10 @@ async function make(label){
     assert(!name.match(/\.dwpack$|\.moc3?$|\.digwriter|lumi\.json$/i));
   }
   const labelDir=preview.directory(version);
-  const dist=path.join(root,'dist'),dest=path.join(dist,labelDir),zip=dest+'.zip';
+  const stage=process.argv.includes('--stage');
+  const dist=stage?path.join(dir,'review'):path.join(root,'dist');
+  if(stage)fs.mkdirSync(dist);
+  const dest=path.join(dist,labelDir),zip=dest+'.zip';
   const sums=dest+'.sha256.txt';
   assert.equal(fs.realpathSync(dist).toLowerCase(),dist.toLowerCase());
   for(const item of [zip,dest,sums])assert(!fs.existsSync(item),'Refusing to replace '+item);

@@ -2,6 +2,8 @@
 
 # DigWriter 使用手册
 
+[工程预览版 · 工作台控制、工程助手和权限](engineering-assistant.md) · [验证记录](../engineering/engineering-preview.md)
+
 [文件树和大纲 · 缩略图、标尺、分屏与日志定位](../engineering/document-map.md)
 
 [统一工作台 · 18 套预设、HDL 验证、SSH 与悬浮精灵](../engineering/unified-studio.md)
@@ -25,6 +27,7 @@
 |采集、回放和分析测试数据|[网络、串口与 PCIe](devices.md)|查看 ADC 序号缺口，在两路虚拟串口分别核对 CRC 与超时|
 |复核构建记录或访问远端|[终端、分屏、SSH、SFTP、Remote-SSH、X11](terminals.md)|在本机并排运行端口与地址检查|
 |让模型解读指定资料|[AI 问答、上下文、历史与工作区助手](assistant.md)|核对服务和具体发送的行，再回到原始文件验证结论|
+|让助手查看或控制面板|[工作台接口与工程技能](engineering-assistant.md)|在 Atlas 副本中创建一份评审记录，再读回核对|
 |准备评审和交付|[备份、Git、冲突、协作数据与 HTML 导出](collaboration.md)|按 [联调清单](../example/Atlas/Review.md) 保留复现条件和验证记录|
 |复用评审资料|[结构数据、验证记录、本地插件和性能 HUD](extensions.md)|复制当前文档结构，或给团队添加一个本地统计命令|
 |复现性能数据|[架构与构建](development.md) · [测量记录](../engineering/工作台升级.md)|先确定样本规模、启动状态、观察范围和统计口径|

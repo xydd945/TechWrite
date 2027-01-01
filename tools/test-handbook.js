@@ -109,7 +109,8 @@ async function main() {
     const local=/(?:[a-z]:[\\/]+Users[\\/]+(?!User[\\/]|Public[\\/])[^\s\\/]+|file:\/\/\/[A-Za-z]:|-----BEGIN (?:OPENSSH |RSA )?PRIVATE KEY-----|authorization:\s*bearer\s+\S{15,})/i;
     assert.ok(!local.test(bytes.toString('utf8')),'Review offline attachment '+file);
   }
-  assert.equal(manifest.length,84);
+  assert.equal(manifest.length,90);
+  for(const name of ['assistant-control.png','engineering-links.png','engineering-design.png','wave-appearance.png','network-monitor.png','pcie-monitor.png'])assert(manifest.some(row=>row.name===name));
   for(const name of ['dual-layout.png','dual-narrow.png','wave-box-zoom.png','html-report.png','verification-matrix.png','studio-preview.png','studio-companion.png','studio-quick.png','map-hdl.png','map-markdown.png','map-pair.png','map-log.png','map-pdf.png','fsdb-interactive.png','find-replace.png','assistant-follow.png'])assert(manifest.some(row=>row.name===name));
   assert(chapters.some(c=>c.id==='dual-workbench'));
   assert(chapters.some(c=>c.id==='dual-validation'));

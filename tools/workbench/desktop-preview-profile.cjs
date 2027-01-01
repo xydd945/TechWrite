@@ -2,6 +2,7 @@
 // Optimized previews must not share the installed app's process, data
 // directory or output files. Keep packaging and desktop tests in sync.
 const editions=[
+  ['engpreview','Engineering','Engineering','engineering-preview'],
   ['rtlpreview','Rtl','RTL','rtl-preview'],
   ['fsdbpreview','Fsdb','Workbench','desktop-preview'],
   ['mdpreview','Markdown','Markdown','markdown-preview'],

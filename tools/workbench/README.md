@@ -1,6 +1,38 @@
 # Windows 工作台验收
 
-本目录只生成测试副本，在本机的 Tauri + WebView2 Release 应用中运行。测试入口、截图命令与内部控制接口不会链接到正式程序。不启动调试服务器。仅在本地生成的 AtlasProject 工作区操作，测试用户目录、写入和输出均位于仓库下被忽略的 `.tmp-workbench`。需要本仓库的 Windows 编译环境、WebView2、Node 及已下载的 Cargo 依赖。
+这些检查使用隔离的测试应用和生成的工作区。基准运行器使用测试入口，桌面交互检查通过临时本机调试端口连接指定的 WebView2 实例。测试入口和截图脚本不会链接到正式程序。测试配置、写入和输出位于仓库忽略的临时目录。需要本仓库的 Windows 编译环境、WebView2、Node 和本机已下载的 Cargo 依赖。
+
+## 工程助手和设备预览
+
+浏览器检查需要 Node.js、Playwright 和 Edge。可在专用测试目录安装 Playwright 并将其 node_modules 追加到 `NODE_PATH`。运行以下单元与交互检查，不需要模型密钥和板卡。
+
+```powershell
+node tools/test-engineering-desk.js
+node tools/workbench/dual-browser.cjs --engineering
+node tools/workbench/dual-browser.cjs --workbench-agent
+node tools/workbench/dual-browser.cjs --instruments
+node tools/workbench/dual-browser.cjs --wave-style
+node tools/workbench/dual-browser.cjs --wave-browser
+node tools/workbench/dual-browser.cjs --surface-check
+```
+
+`--workbench-agent` 遍历当前注册表，查询每个面板的命令，验证控件失效、用户拒绝、取消、波形操作与问答模式隔离。`--surface-check` 检查 42 次跨行滚动、菜单关闭、画布清理、原理图缩放与尺寸变化、图谱滚轮和标签切换。检查的是页面状态与采样结果，仍需在出现残影的显卡环境复核。
+
+打包时使用独立标识，工作目录选仓库根目录。先准备锁定的依赖和资源。测试标签不可重用。同一版本已有输出时先保留原件，再选择独立的测试目录。
+
+```powershell
+$env:CARGO_TARGET_DIR = Join-Path (Get-Location) '.tmp-build\dual-target'
+node tools/workbench/dual-build.cjs engpreview0101
+$env:DW_DUAL_CHECK = 'instruments-check'
+.\tools\workbench\dual-desktop.ps1 -Label engpreview0101 -Count 1
+.\tools\workbench\dual-package.ps1 -Label engpreview0101
+```
+
+- `DW_DUAL_CHECK` 也支持 `engineering-check`、`wave-style-check`、`wave-browser`、`surface-check` 和 `window-check`。桌面测试启动独立 WebView2，并通过仅绑定回环地址的临时调试端口模拟输入。测试结束后释放临时用户目录。`DW_VERIFY_PREVIEW_PACKAGE=1` 会先核对包内程序和测试副本，再运行解压目录中的程序。
+- `device-soak` 每轮建立一对独立的 UDP 回环会话，按不同的空闲间隔发送 15 个带序号的数据报并返回 1 个应答。每组 72 轮，可用 `-Repeats 3` 重复。失败时分别检查 WebView 收到的 IPC 批次与最终呈现记录。启用 `DW_OFFICE_PACK=1` 后，`instruments-check` 还会检查预载精灵是否避开发送区。
+- `assistant-control-check` 需要把 `DW_LOCAL_DSH` 设为受信任的本机 `dsh.cmd` 绝对路径。测试在隔离配置中启动 DSH，使用本机模拟模型和预设的测试文件。不得使用真实工程、账号或外部模型端点。产品工作台 MCP 和测试调试端口相互独立。
+- `engineering-live-check` 按 `DW_LIVE_GRAPHIFY`、`DW_LIVE_REA` 和 `DW_LIVE_CLAW` 选择真实本机程序，分别在临时目录使用生成的 Python / RTL、DTB 和 CLI 状态。未配置的程序不会启动。`engineering-check` 的可选 `DW_TEST_ENGINE_FIXTURES` 指向本地协议夹具目录，测试文件为 `engineering-cli-fixture.rs`，不连接远程服务。
+- 更新随附技能时，先按 `engineering-pack.cjs` 中的固定修订准备本机 Git 镜像及正文对象。镜像命名为 `组织-项目.git`，执行 `node tools/workbench/engineering-pack.cjs <镜像目录>` 并复核正文、许可和摘要。工具不执行上游安装脚本。
 
 ## 助手跟随、Tab 输入与终端预设
 

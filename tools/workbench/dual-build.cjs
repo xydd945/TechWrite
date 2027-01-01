@@ -38,7 +38,7 @@ const binary=preview?preview.binary:quick?'digwriter-ui-test':'dig-writer';
 if(quick||optimized){
   const manifest=path.join(staging,'src-tauri','Cargo.toml');
   fs.appendFileSync(manifest,'\n[[bin]]\nname = "'+binary+'"\npath = "src/main.rs"\n');
-  process.env.CARGO_TARGET_DIR=path.join(root,'src-tauri','target');
+  process.env.CARGO_TARGET_DIR=preview?.prefix==='engpreview'?target:path.join(root,'src-tauri','target');
 }
 const build=cp.spawnSync('cargo',['build','--offline','--locked',...(quick?['--bin',binary]:optimized?['--release','--bin',binary,'--features','tauri/custom-protocol']:['--release']),'--manifest-path',path.join(staging,'src-tauri','Cargo.toml')],{cwd:staging,stdio:'inherit'});
 if(build.status!==0)process.exit(build.status||1);

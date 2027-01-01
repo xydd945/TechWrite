@@ -586,5 +586,47 @@
     "height": 946,
     "bytes": 192803,
     "sha256": "2a61c7326b7890d8a02cdb86bbc3a8e7a96132555cc8af10437a2545d8736da6"
+  },
+  {
+    "name": "assistant-control.png",
+    "width": 2160,
+    "height": 1410,
+    "bytes": 205663,
+    "sha256": "f26595cf345e9d52aa1f65b9d02c56692d1b8bfb90976c80ca64565178e4412a"
+  },
+  {
+    "name": "engineering-links.png",
+    "width": 2160,
+    "height": 1410,
+    "bytes": 281750,
+    "sha256": "79f1bef26de0e1e5888b895a2f1c304a0f955d8276955437fa672365db818a77"
+  },
+  {
+    "name": "engineering-design.png",
+    "width": 2160,
+    "height": 1410,
+    "bytes": 276218,
+    "sha256": "51b75ebac2fd089df75ea2a60ce67bdf58259d0187010f52a39917add4605ca3"
+  },
+  {
+    "name": "wave-appearance.png",
+    "width": 2160,
+    "height": 1410,
+    "bytes": 266863,
+    "sha256": "5d023e32b9407b384a551d15ba0870caf275a7fc8a8e452000ceaf2e4d317075"
+  },
+  {
+    "name": "network-monitor.png",
+    "width": 2160,
+    "height": 1410,
+    "bytes": 394544,
+    "sha256": "08fa6684801b190b0ecb27fc81f08402215a6789a8c40599a443927be2ec8edb"
+  },
+  {
+    "name": "pcie-monitor.png",
+    "width": 2160,
+    "height": 1410,
+    "bytes": 142677,
+    "sha256": "4c1ea198c798d1f0e9b7d4e88c2eaa1cf98d9ec88692514db3b5183a046f532a"
   }
 ]

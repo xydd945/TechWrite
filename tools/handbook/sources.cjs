@@ -31,12 +31,15 @@ const chapters = [
   ['terminals', '远程连接与终端', '联调与交付'],
   ['devices', '网络、串口与 PCIe'],
   ['assistant', 'AI 助手'],
+  ['engineering-assistant','工作台控制与工程助手'],
   ['collaboration', '版本、恢复与交付'],
   ['extensions', '工程数据与插件'],
   ['shortcuts', '快捷键', '查阅与开发'],
   ['troubleshooting', '常见问题'],
   ['development', '架构与构建'],
   ['validation', '实测与验收', '', 'docs/engineering/验收.md'],
+  ['eng-preview','工程预览与复测范围','','docs/engineering/engineering-preview.md'],
+  ['historical','历史性能对照','','docs/engineering/performance-history.md'],
   ['changes', '本次变更', '附录', 'CHANGELOG.md'],
   ['setup', '安装向导', '', 'docs/reports/2026-12-26-安装向导.md'],
   ['architecture', '工作台升级记录', '', 'docs/engineering/工作台升级.md'],
@@ -57,6 +60,8 @@ const lessons = [
 ].map(file=>demo+file);
 
 const notices = [
+  'ui/assets/engineering/mattpocock-skills.LICENSE.txt','ui/assets/engineering/affaan-m-ECC.LICENSE.txt',
+  'ui/assets/engineering/DietrichGebert-ponytail.LICENSE.txt','licenses/engineering-skills-MIT.txt',
   'LICENSE','ui/vendor/editor/LICENSES.txt','ui/vendor/editor/DOMPurify-LICENSE.txt',
   'licenses/pcap-runtime.txt','licenses/device-runtime.txt','licenses/wave-runtime.txt','licenses/ziroeda/LICENSE','licenses/ziroeda/NOTICE.md','licenses/ziroeda/kicad-libraries.md',
   'ui/vendor/ocr/LICENSE','ui/vendor/ocr/THIRD-PARTY.txt','ui/vendor/xterm/LICENSE',
@@ -66,6 +71,7 @@ const notices = [
       'fmt-MIT','getrandom-MIT','portable-pty-MIT','wry-MIT','subtle-BSD-3-Clause','reqwest-MIT','slang-MIT','sv-elab-ISC','yosys-ISC'].map(name=>'licenses/'+name+'.txt')
 ];
 const samplePanel = [
+  ...['atlas-graph.json','atlas-evidence.json','DESIGN.md'].map(f=>'docs/example/Engineering/'+f),
   'sdk/hdl/Makefile',
   'sdk/devices/README.md','sdk/devices/pcie_adapter.py',
   'sdk/trace/README.md','sdk/trace/reference.py','sdk/trace/atlas.json',
