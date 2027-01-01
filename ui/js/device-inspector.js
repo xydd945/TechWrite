@@ -17,10 +17,13 @@
     const info=s.inspect(item.index),bytes=item.bytes,head=el('div','io-detail-head');
     const copy=btn('复制 HEX','copy',handle(()=>navigator.clipboard.writeText(wire.hex(bytes))));
     head.append(el('strong','','#'+(item.index+1)+' · '+info.label),copy);
-    const stamp=note(item.time==null?'没有原始时间戳':item.time+' ns · UTC '+time(item.time)+String(item.time%1000n).padStart(3,'0'));
-    const meta=note([item.peer&&item.peer!==s.id?item.peer:'',item.channel||'',item.bytes.length+' B',
+    const stamp=note(item.time==null?'没有原始时间戳':s.panel==='lab-pcie'?
+      '记录时间 '+item.time+' ns · Δt '+(BigInt(item.time)-s.firstPacketTime)+' ns':
+      item.time+' ns · UTC '+time(item.time)+String(item.time%1000n).padStart(3,'0'));
+    const meta=note([s.kind==='capture'||s.kind==='offline'?item.source:'',item.peer&&item.peer!==s.id?item.peer:'',item.channel||'',item.bytes.length+' B',
       item.original>item.bytes.length?'原长 '+item.original+' B':''].filter(Boolean).join(' · '));
     host.append(head,stamp,meta);
+    if(item.annotation)host.append(note(item.annotation));
     if(item.errors.length)host.append(note(item.errors.join(' · '),true));
     const box=el('div','io-bytes'),caption=el('span',''),fields=el('div','io-fields');
     const pages=Math.max(1,Math.ceil(bytes.length/256)),segments=[];

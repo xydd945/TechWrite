@@ -17,7 +17,7 @@
     if(id==='lab-pcie')return SF.pcie.choose();
     const serial=id==='lab-serial',sources=refs(),scope=project();
     const types=serial?[['serial','物理串口'],['loop','虚拟串口 · Modbus 回环']]:
-      [['udp','UDP 收发'],['client','TCP 客户端'],['server','TCP 服务端'],['capture','测试接口采集']];
+      [['capture','网卡抓包'],['udp','UDP 收发'],['client','TCP 客户端'],['server','TCP 服务端']];
     const mode=field('连接方式',kind||types[0][0],types);
     const remote=field('运行位置','',[['','本机'],...sources.map(s=>[s.sessionId,s.label])]);
     const alias=field('会话别名','',null,{placeholder:'可选，便于区分多台设备'});
@@ -38,9 +38,44 @@
     local.oninput=ip.onchange=explain;explain();
     const bind=form(labeled(ip,local),bindHelp);
     const dest=form(label(target,'例如 127.0.0.1:9000，IPv6 地址使用方括号。UDP 可稍后填写。'));
-    const driver=note(''),interfaces=el('div','device-interfaces'),protocol=field('测试协议','udp',[['udp','UDP'],['tcp','TCP']]);
-    const testPort=num('测试端口',9000,1,65535),confirm=check('已获授权采集所选测试接口和端口');
-    const capture=form(driver,interfaces,labeled(protocol,testPort),label(confirm,'内置采集无需额外安装。仅保留所选 TCP 或 UDP 端口，使用系统授予的权限。内置和外部接口请分开建会话。'));
+    const driver=note(''),interfaces=el('div','device-interfaces');
+    const backend=field('采集来源','',[]),backendRow=label(backend);
+    const protocol=field('采集协议','all',[['all','全部可见报文'],['udp','UDP'],['tcp','TCP'],['icmp','ICMP / ICMPv6'],['arp','ARP']]);
+    const testPort=num('端口（可选）','',1,65535),portField=label(testPort);
+    testPort.placeholder='留空不限 · 匹配源或目标';
+    const confirm=check('已获授权采集以下范围的报文'),summary=note(''),warning=note('',true);
+    const capture=form(backendRow,driver,interfaces,row(label(protocol),portField),warning,label(confirm),summary);
+    capture.classList.add('io-capture-form');summary.classList.add('io-capture-scope');
+    let catalog=null;
+    const provider=id=>id.startsWith('builtin:')?'native':id.startsWith('npcap:')?'npcap':'external';
+    const canPort=()=>!['icmp','arp'].includes(protocol.value);
+    const legacy=()=>!!remote.value&&catalog?.filterVersion!==2;
+    function scopeChanged(){
+      confirm.checked=false;
+      portField.hidden=!canPort();
+      testPort.placeholder=legacy()?'此远端版本必须指定端口':'留空不限 · 匹配源或目标';
+      const builtin=backend.value==='native',ip=builtin&&catalog?.builtinLayer==='ipv4';
+      const count=devices().length;
+      const invalid=builtin&&catalog?.builtinError||ip&&protocol.value==='arp'&&'ARP 需要支持以太网帧的接口。'||
+        legacy()&&(!['tcp','udp'].includes(protocol.value)||!testPort.value)&&'旧远端服务只支持 UDP 或 TCP 加指定端口，请更新工作区服务或填写条件。';
+      warning.hidden=!invalid;warning.textContent=invalid||'';
+      const layer=ip?'内置 IPv4 · 无以太网头':backend.value==='npcap'?'Npcap · 网卡及本机回环':builtin?'内置 · 链路帧':'外部采集工具';
+      driver.textContent=layer+' · '+interfaces.childElementCount+' 个接口';
+      summary.textContent='已选 '+count+' 个接口　·　'+(protocol.selectedOptions[0]?.text||'')+
+        (canPort()?(testPort.value?'　·　'+(protocol.value==='all'?'TCP / UDP ':'')+'端口 '+testPort.value:'　·　不限端口'):'');
+      tip.textContent=ip?'仅采集经过所选地址的 IPv4 流量。以太网、ARP、IPv6 或本机回环建议选择 Npcap。':
+        '只接收所选接口可见的流量，不开启混杂模式。抓包后仍可在列表中筛选。';
+    }
+    function showInterfaces(keep=new Set()){
+      const rows=(catalog?.interfaces||[]).filter(([id])=>provider(id)===backend.value);
+      interfaces.replaceChildren(...rows.map(([id,name])=>{
+        const input=check(name);input.value=id;input.checked=keep.has(id);return label(input);
+      }));
+      scopeChanged();
+      if(!rows.length)driver.textContent='没有可用的采集接口，请检查网卡和权限后刷新。';
+    }
+    interfaces.onchange=protocol.onchange=testPort.oninput=scopeChanged;
+    backend.onchange=()=>showInterfaces();
     const tip=note(''),refresh=btn('刷新设备',null,()=>load(true));
     const devices=()=>interfaces.querySelectorAll('input:checked');
     let token=0,latest='',loading=false;
@@ -54,9 +89,13 @@
         Object.assign(cfg,{port:port.value,baud:+baud.value,dataBits:+bits.value,stopBits:+stop.value,parity:parity.value,
           flow:flow.value,reconnect:reconnect.checked});
       }else if(kind==='capture'){
-        valid(testPort);
+        if(!catalog)throw Error('请先刷新采集接口');
+        if(!warning.hidden)throw Error(warning.textContent);
+        if(canPort()&&(testPort.value!==''||testPort.validity.badInput))valid(testPort);
         if(!devices().length||!confirm.checked)throw Error('请先选择接口并确认授权');
-        Object.assign(cfg,{interfaces:[...devices()].map(input=>input.value),captureProtocol:protocol.value,capturePort:+testPort.value,consent:true});
+        const portNumber=canPort()?Number(testPort.value):0;
+        Object.assign(cfg,{interfaces:[...devices()].map(input=>input.value),captureProtocol:protocol.value,
+          capturePort:portNumber,captureAllPorts:!portNumber,consent:true});
       }else if(kind!=='loop'){
         if(kind!=='client'){
           valid(ip,local);cfg.bind=(ip.value.includes(':')?'['+ip.value+']':ip.value)+':'+local.value;
@@ -88,9 +127,10 @@
       bind.hidden=!['server','udp'].includes(type);dest.hidden=!['client','udp'].includes(type);
       serialPanel.hidden=type!=='serial';capture.hidden=type!=='capture';
       refresh.hidden=type==='client'||type==='loop';
-      tip.textContent=type==='loop'?'不访问物理设备。功能码 03 和 06 模拟寄存器，其余字节原样返回。':'';
+      if(force||type!=='capture')tip.textContent=type==='loop'?'不访问物理设备。功能码 03 和 06 模拟寄存器，其余字节原样返回。':'';
       if(refresh.hidden){loading=false;return;}
-      if(force){latest='';confirm.checked=false;port.replaceChildren();interfaces.replaceChildren();}
+      if(force){latest='';confirm.checked=false;catalog=null;port.replaceChildren();interfaces.replaceChildren();
+        backendRow.hidden=warning.hidden=true;driver.textContent='正在列出可用网卡…';summary.textContent='';}
       loading=true;
       try{
         const result=await hub.request(remote.value,type==='serial'?'ports':type==='capture'?'captureInterfaces':'interfaces');
@@ -106,12 +146,14 @@
         }else if(type==='capture'){
           if(sig===latest)return;
           const keep=new Set([...devices()].map(d=>d.value));
-          confirm.checked=false;
-          driver.textContent=result.driver+' · '+result.interfaces.length+' 个接口';
-          tip.textContent='只需记录本应用收发时，可直接在 TCP 或 UDP 会话中点击“录制”，无需管理员权限。';
-          interfaces.replaceChildren(...result.interfaces.map(([id,name])=>{
-            const input=check(name);input.value=id;input.checked=keep.has(id);return label(input);
-          }));
+          if(!Array.isArray(result?.interfaces))throw Error('工作区服务不支持网卡枚举，请检查服务版本');
+          catalog=result;
+          const sources=[['npcap','Npcap · 链路帧与回环'],['external','dumpcap / tcpdump'],['native',result.driver||'内置抓包']];
+          if(result.builtinLayer==='ethernet'&&!result.builtinError)sources.unshift(sources.pop());
+          const available=sources.filter(([key])=>result.interfaces.some(([id])=>provider(id)===key));
+          options(backend,available,force?'':backend.value);backendRow.hidden=available.length<2;
+          delete tip.dataset.error;
+          showInterfaces(keep);
         }else{
           if(sig===latest)return;
           const seen=new Set(['127.0.0.1','0.0.0.0','::']),prior=ip.value;
@@ -122,7 +164,8 @@
           tip.textContent=type==='udp'?'目标地址仅用于发送。接收端口由本地端口决定。':'服务端等待客户端连接后可以回复。';
         }
         latest=sig;
-      }catch(e){if(t===token){latest='';tip.textContent=reason(e);tip.dataset.error='true';port.replaceChildren();interfaces.replaceChildren();}}
+      }catch(e){if(t===token){latest='';tip.textContent=reason(e);tip.dataset.error='true';port.replaceChildren();interfaces.replaceChildren();
+        if(type==='capture'){catalog=null;confirm.checked=false;driver.textContent='网卡枚举失败';summary.textContent='';}}}
       finally{if(t===token)loading=false;}
     }
     mode.onchange=remote.onchange=()=>{delete tip.dataset.error;tip.textContent='';load(true);};

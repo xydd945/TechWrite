@@ -8,6 +8,7 @@
   'use strict';
   const title={raw:'原始字节',fields:'自定义字段',modbusRtu:'Modbus RTU',modbusTcp:'Modbus TCP',
     can:'CAN · SocketCAN',canfd:'CAN FD · SocketCAN',ethernet:'Ethernet II',arp:'ARP',
+    loopback:'Loopback',sll:'Linux SLL',sll2:'Linux SLL2',
     ipv4:'IPv4',ipv6:'IPv6',udp:'UDP',tcp:'TCP',icmp:'ICMP',icmp6:'ICMPv6',
     tlp:'PCIe · TLP',dllp:'PCIe · DLLP',usb:'USB 2.0',jesd:'JESD204B · 传输层'};
   function bytes(input){
@@ -177,7 +178,21 @@
         cur.length=at-p;payload=at;payloadEnd=limit;
         if(kind&&at<=limit)network(kind,at,limit,depth+1);
       };
-      if(proto==='ethernet'){
+      if(proto==='loopback'){
+        if(!expect(p,4,end))return;
+        // DLT_NULL uses host byte order, DLT_LOOP network byte order.
+        const family=u32(p)||0,af=family<256?family:u32(p,true);
+        put('family',af,p,4);
+        next(af===2?'ipv4':[10,23,24,28,30].includes(af)?'ipv6':null,p+4);
+      }else if(proto==='sll'||proto==='sll2'){
+        const v2=proto==='sll2',length=v2?20:16;
+        if(!expect(p,length,end))return;
+        const at=v2?p:p+14,key=u16(at);
+        put('etherType','0x'+key.toString(16).padStart(4,'0'),at,2);
+        if(v2)put('ifIndex',u32(p+4),p+4,4);
+        put('packetType',v2?data[p+10]:u16(p),v2?p+10:p,v2?1:2);
+        next(ethType(key),p+length);
+      }else if(proto==='ethernet'){
         if(!expect(p,14,end))return;
         put('destination',hexAt(p,6,':'),p,6);put('source',hexAt(p+6,6,':'),p+6,6);
         let key=u16(p+12),off=p+14,index=0;
@@ -340,7 +355,7 @@
       put('N',bits);put('Nprime',width);put('M',m);put('samples',values,0,n);
     }
     if(!Object.hasOwn(title,id))throw Error('未知协议 '+id);
-    if(['ethernet','arp','ipv4','ipv6','tcp','udp','icmp','icmp6'].includes(id))network(id);
+    if(['loopback','sll','sll2','ethernet','arp','ipv4','ipv6','tcp','udp','icmp','icmp6'].includes(id))network(id);
     else{
       record(id,0,n);
       if(id==='fields')fields();

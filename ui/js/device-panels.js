@@ -5,9 +5,9 @@
   const {deviceHub:hub,deviceDialogs:dialog,deviceInspector:inspect,deviceData:data,lab,wire}=SF;
   const {wb,el,btn,field,row,options,note,modal,handle,reason,virtual}=lab;
   const panels={
-    'lab-network':{name:'网络调试',icon:'ethPort',title:'网络收发与报文分析',intro:'建立 TCP 或 UDP 会话，也可从测试接口采集或打开 PCAP、PCAPNG。',sample:'查看双通道 ADC 示例'},
+    'lab-network':{name:'网络调试',icon:'ethPort',title:'网络抓包与收发',intro:'选择网卡查看本机可见报文，或单独建立 TCP / UDP 收发会话。',sample:'查看双通道 ADC 示例'},
     'lab-serial':{name:'串口调试',icon:'serialPort',title:'串口监测与测试序列',intro:'连接串口或创建模拟回环，按帧头、帧尾、长度和协议检查收发记录。',sample:'打开虚拟 Modbus 端口'},
-    'lab-pcie':{name:'PCIe 调试',icon:'pciePort',title:'PCIe 设备与链路记录',intro:'按设备能力区分 DMA、事务记录、链路报文和测试发送。',sample:'查看虚拟分析仪'}
+    'lab-pcie':{name:'PCIe 调试',icon:'pciePort',title:'PCIe 报文分析',intro:'采集 TLP 和 DLLP 需要协议分析仪或端点跟踪源。可直接接收导出的报文，或打开已有记录。',sample:'查看虚拟分析仪'}
   };
   const stateLabels={offline:'离线',playing:'回放',online:'已连接',error:'已断开',opening:'连接中',loading:'导入中',retry:'等待重连'};
   const surfaces=new Map(),current=new Map();
@@ -88,7 +88,7 @@
     s.append(data.udpDemo());s.select(8);return s;
   }
   function openLog(id){
-    lab.file('.pcap,.pcapng,.cap',async file=>{
+    lab.file(id==='lab-pcie'?'.pcap,.pcapng,.cap,.tlp,.dllp,.jsonl,.ndjson,.csv':'.pcap,.pcapng,.cap',async file=>{
       const s=new hub.Session(id,file.name);await s.importFile(file);if(s.items.length)s.select(0);
     });
   }
@@ -116,8 +116,8 @@
       id:id+'.'+key,label,glyph,core,action:attempt(run),disabled:!enabled,reason:why
     });
     const result=[
-      cmd('connect','新建'+(pcie?'设备连接':'会话')+'…','plus',()=>dialog.connect(id),true,'',1),
-      cmd('open','打开 PCAP / PCAPNG…','files',()=>openLog(id),true,'',2),
+      cmd('connect',pcie?'抓取 PCIe 报文…':'新建会话…','plus',()=>dialog.connect(id),true,'',1),
+      cmd('open',pcie?'打开 PCIe 记录…':'打开 PCAP / PCAPNG…','files',()=>openLog(id),true,'',2),
       cmd('demo',panels[id].sample,panels[id].icon,()=>demo(id),true,'',ready?0:3),
       cmd('pause',s?.paused?'恢复列表刷新':'暂停列表刷新',s?.paused?'run':'pause',()=>pause(s),ready,'请先打开记录',ready?3:0),
       cmd('decode','解析与分帧…','scopeDecode',()=>dialog.decode(s),ready&&!s.working,'打开会话并停止序列或回放',ready?4:0),
@@ -133,10 +133,12 @@
       cmd('wave','发送到波形图…','hdl',()=>inspect.analyse(s,'wave'),rows,'暂无采样数据'),
       cmd('fft','采样 FFT…','scopeSpectrum',()=>inspect.analyse(s,'fft'),rows,'暂无采样数据')
     ];
-    if(network)result.push(cmd('capture','选择授权测试接口…','ethPort',()=>dialog.connect(id,'capture')),
+    if(network)result.push(cmd('capture','网卡抓包…','ethPort',()=>dialog.connect(id,'capture')),
       cmd('selftest','本机收发自检','ethPort',loopback,!checking,'自检正在进行'));
     if(!pcie)result.push(cmd('modbus','生成 Modbus 寄存器报文…','registers',()=>dialog.modbus(s,(v,m)=>compose(s,v,m)),ready&&s.kind!=='offline'&&s.kind!=='capture','请打开可发送的端口'));
     if(pcie)result.push(
+      cmd('trace-stream','接收 PCIe 报文流…','ethPort',()=>SF.pcie.choose('stream')),
+      cmd('dma','DMA 数据接收…','pciePort',()=>SF.pcie.choose('native')),
       cmd('features','查看设备能力…','pciePort',()=>SF.pcie.capabilities(s),!!s?.endpoint?.capabilities,'请先连接 PCIe 适配器'),
       cmd('generate','生成测试报文…','up',()=>SF.pcie.generate(s),live&&yes('generate'),'需单独开放报文生成功能，DMA 不等于发包'),
       ...['transactions','tlp','dllp'].map(k=>cmd('only-'+k,'筛选'+SF.pcie.features[k],'search',()=>{
@@ -181,9 +183,11 @@
     const text=previewText(data.bytes,s.format);
     const dir=el('b','',data.direction==='tx'?'TX':data.direction==='rx'?'RX':'—');
     const bytes=el('code','',s.format==='hex'&&data.summary?data.summary+'   ·   '+text:text);
-    const origin=data.channel||data.peer||(data.transport==='simulation'?'模拟数据':data.transport)||'—';
+    const origin=data.channel||data.peer||(data.transport==='simulation'?'模拟数据':data.transport)||data.source||'—';
     const protocol=data.source==='本机回环'?data.transport:data.label;
-    b.append(el('span','',index+1),el('time','',inspect.time(data.time)),dir,el('span','',protocol),el('span','',data.bytes.length),bytes,el('span','io-origin',origin));
+    const instant=el('time','',ui.id==='lab-pcie'&&data.time!=null?String(BigInt(data.time)-s.firstPacketTime):inspect.time(data.time));
+    if(data.time!=null)instant.title=data.time+' ns';
+    b.append(el('span','',index+1),instant,dir,el('span','',protocol),el('span','',data.bytes.length),bytes,el('span','io-origin',origin));
     if(bad){b.classList.add('is-error');b.title=data.errors.join(' · ');}
     else if(data.gap){b.classList.add('is-gap');b.title='序号缺失 '+data.gap+' · '+text;}
     else b.title=[origin,text].filter(Boolean).join(' · ');
@@ -206,8 +210,8 @@
       case 'udp':return 'UDP  '+(p.local||s.options.bind);
       case 'server':return 'TCP LISTEN  '+(p.local||s.options.bind)+'   ·   '+s.peers.length+' 客户端';
       case 'client':return 'TCP  '+(p.local||'…')+' → '+(p.target||s.options.target);
-      case 'capture':return s.options.captureProtocol.toUpperCase()+'  :'+s.options.capturePort+' · '+s.options.interfaces.length+' 个接口';
-      case 'pcie':return [p.virtual?'模拟':'',p.device||s.name,p.driver].filter(Boolean).join(' · ');
+      case 'capture':return [p.driver,p.layer==='ipv4'?'IPv4':'',p.filter||'全部可见报文',s.options.interfaces.length+' 个接口'].filter(Boolean).join(' · ');
+      case 'pcie':return [p.virtual?'模拟':'',p.device||s.name,p.driver,p.local].filter(Boolean).join(' · ');
       default:return s.name;
     }
   }
@@ -216,8 +220,16 @@
     if(s.state==='opening')return '正在打开接收端…';
     if(!s.streaming)return s.state==='loading'?'正在读取记录…':'暂无记录';
     if(s.matcher.pending())return '已接收 '+s.matcher.pending()+' B，正在等待完整帧。检查帧长、帧头或分隔符';
-    if(s.kind==='pcie')return s.bridge?.info?.virtual&&s.writable?'虚拟 DMA 已就绪。发送字节后可在这里查看回环数据':'正在等待设备记录，检查接收队列与板端数据源';
-    if(s.kind==='capture')return '等待匹配的报文，检查所选网卡、协议、端口和授权';
+    if(s.kind==='pcie'){
+      if(s.endpoint?.stream)return '正在监听 '+s.endpoint.local+'，请让跟踪源将每条 PCIe 记录作为一个 UDP 数据报发送。';
+      if(s.endpoint?.linkCapture)return '正在等待分析仪输出 '+s.endpoint.capabilities.join(' / ').toUpperCase()+'，请检查设备采集状态和触发条件。';
+      return s.bridge?.info?.virtual&&s.writable?'虚拟 DMA 已就绪。发送字节后可在这里查看回环数据':'正在等待设备记录，检查接收队列与板端数据源';
+    }
+    if(s.kind==='capture'){
+      if(s.captureStats?.filtered)return '网卡已收到 '+s.captureStats.observed.toLocaleString()+' 包，已过滤 '+s.captureStats.filtered.toLocaleString()+' 包。请核对协议和端口，或重新抓取全部可见报文。';
+      if(s.endpoint?.layer==='ipv4')return '等待该网卡的 IPv4 报文。请确认地址与实际路由一致。ARP、IPv6 及本机回环请使用 Npcap。';
+      return '等待网卡报文。请核对所选接口和流量来源。'+(s.endpoint?.filter?'采集过滤条件为 '+s.endpoint.filter:'');
+    }
     if(s.kind==='udp'||s.kind==='server'){
       const local=s.endpoint?.local||'';
       if(s.kind==='server'&&s.peers.length)return '已有客户端连接，正在等待数据';
@@ -228,10 +240,19 @@
   function monitor(ui,s){
     const put=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
     const end=address(s);
-    put(ui.endpoint,end);ui.endpoint.title=end;
+    put(ui.endpoint,end);ui.endpoint.title=[end,...(s.endpoint?.names||[])].join(' · ');
+    const capture=s.kind==='capture';
+    ui.captured.hidden=!capture&&!s.unknownCount&&!s.endpoint?.linkCapture&&!s.endpoint?.stream;
+    if(!ui.captured.hidden){
+      put(ui.captured,(capture?'已捕获 ':'共 ')+s.raw.length.toLocaleString()+' 包'+
+        (s.unknownCount?' · 未标方向 '+s.unknownCount.toLocaleString():'')+
+        (s.captureStats?.filtered?' · 过滤 '+s.captureStats.filtered.toLocaleString():''));
+      ui.captured.title='方向未知 '+s.unknownCount.toLocaleString()+' 包'+(s.captureStats?' · 接口收到 '+s.captureStats.observed.toLocaleString()+' 包':'');
+    }
     ui.copy.hidden=!s.endpoint?.local;
     for(const d of ['rx','tx']){
       const n=s[d+'Count'],size=s[d+'Bytes'];
+      ui[d].hidden=!!s.unknownCount&&!s.rxCount&&!s.txCount;
       put(ui[d],n.toLocaleString()+'  ·  '+units(size));
       ui[d].title=n+' 条记录，'+size+' 字节';
     }
@@ -296,6 +317,7 @@
     monitor(ui,s);
     if(change){
       ui.bound=s;ui.seen=undefined;ui.peerKey=null;ui.followTail=s.follow;ui.detail.scrollTop=0;
+      ui.originColumn.textContent=id==='lab-pcie'?'通道':s.kind==='capture'?'网卡':'对端';
       ui.search.value=s.query.term||'';ui.direction.value=s.query.errors?'error':s.query.direction||'';
       ui.display.value=s.format;ui.mode.value=s.draftMode||'hex';ui.text.value=s.draft||'';
       ui.udp.value=s.peer||'';
@@ -303,7 +325,7 @@
     }
     const m=s.metrics;
     ui.udp.placeholder=s.endpoint?.target||'目标 IP:端口';
-    ui.status.dataset.state=s.state;ui.status.textContent=stateLabels[s.state];
+    ui.status.dataset.state=s.state;ui.status.textContent=s.streaming&&(s.kind==='capture'||s.endpoint?.linkCapture)?'抓包中':stateLabels[s.state];
     ui.info.textContent=[s.error,s.paused?'列表已暂停':'',s.endpoint?.local,s.hostLabel&&s.hostLabel!=='local'?s.hostLabel:'',
       s.bridge?.info?.virtual?'虚拟设备':'',s.spec.parser==='auto'?'自动识别':wire.title[s.spec.parser]||s.spec.parser,
       s.matcher.pending()?s.matcher.pending()+' B 待组帧':'',s.message].filter(Boolean).join(' · ');
@@ -324,7 +346,7 @@
     ui.send.disabled=!s.writable||!!s.job||s.kind==='server'&&!s.peer||noTarget;
     ui.send.title=noTarget?'请填写 UDP 目标地址或右键回复接收端':ui.send.disabled?'请连接发送端并选择目标':'发送 · Ctrl+Enter';
     ui.editor.hidden=s.kind==='offline'||s.kind==='capture'||s.kind==='pcie'&&!s.bridge?.writable;
-    ui.control.textContent=s.streaming||s.state==='opening'||s.state==='retry'?'断开':'重新连接';
+    ui.control.textContent=s.kind==='capture'?'停止抓包':s.streaming||s.state==='opening'||s.state==='retry'?'断开':'重新连接';
     ui.control.setAttribute('aria-label',ui.control.textContent);
     ui.control.hidden=s.kind==='offline'||s.kind==='capture'&&!s.streaming||s.working;
     ui.layout.dataset.plot=String(!!s.showPlot);
@@ -358,14 +380,15 @@
     const badge=el('span','io-illustration');badge.append(SF.glyph.icon(model.icon));
     const start=el('div','io-start'),choices=el('div','io-choices');
     const sources=id==='lab-network'?[
+      ['capture','网卡抓包','选择网卡 · 默认采集全部可见报文'],
       ['udp','UDP 收发','绑定本地端口，收发独立数据报'],
       ['server','TCP 服务端','监听连接，选择客户端回复'],
-      ['client','TCP 客户端','连接目标 IP 与端口'],
-      ['capture','网卡采集','按测试接口、协议与端口采集']
+      ['client','TCP 客户端','连接目标 IP 与端口']
     ]:id==='lab-pcie'?[
-      ['native','系统设备','发现本机或远端 DMA 接收通道'],
-      ['external','厂商适配器','枚举设备、链路记录与事务'],
-      ['virtual','虚拟设备','在本机验证 DMA 或 TLP / DLLP 回环']
+      ['link','抓取 PCIe 报文','协议分析仪 · 只列出 TLP / DLLP 跟踪源'],
+      ['stream','接收报文流','从板卡或分析仪接收 UDP 封装的报文'],
+      ['native','DMA 数据接收','单独读取设备数据，不作为链路报文'],
+      ['external','其他适配器','厂商事务记录、测试发送与虚拟设备']
     ]:[['serial','串口连接','设置波特率、校验与流控'],['loop','虚拟串口','用已知数据检查 Modbus 链路']];
     for(const [kind,title,subtitle] of sources){
       const b=btn(title,null,()=>id==='lab-pcie'?SF.pcie.choose(kind):dialog.connect(id,kind),'io-choice');
@@ -380,7 +403,8 @@
     ui.rx=el('span','io-rx');ui.tx=el('span','io-tx');ui.rate=el('span','io-rate');
     ui.pause=btn('暂停显示',null,()=>pause(bound()));ui.pause.title='仅暂停列表，继续接收和录制';
     ui.extra=btn('设备能力',null,()=>run('features'));ui.generate=btn('生成报文',null,()=>run('generate'));
-    strip.append(ui.status,ui.endpoint,ui.copy,ui.rx,ui.tx,ui.rate,ui.extra,ui.generate,ui.pause);
+    ui.captured=el('span','io-captured');ui.captured.hidden=true;
+    strip.append(ui.status,ui.endpoint,ui.copy,ui.captured,ui.rx,ui.tx,ui.rate,ui.extra,ui.generate,ui.pause);
     ui.notice=el('div','io-notice');ui.alert=el('span');ui.alert.setAttribute('role','status');
     ui.retry=btn('重新连接',null,()=>run('reconnect'));ui.reveal=btn('恢复显示',null,()=>pause(bound()));
     ui.notice.append(ui.alert,ui.reveal,ui.retry);
@@ -401,7 +425,9 @@
     ui.clear=btn('清除筛选',null,()=>{clearTimeout(filterTimer);ui.search.value=ui.direction.value='';applyFilter();});
     header.append(ui.search,ui.direction,ui.display,ui.clear,ui.follow,formButton('scopeDecode','解析与分帧',()=>run('decode')));
     const main=el('div','io-main'),head=el('div','io-columns');
-    for(const title of ['#','时间 UTC','方向','协议','B','数据',id==='lab-pcie'?'通道':'对端'])head.append(el('span','',title));
+    for(const title of ['#',id==='lab-pcie'?'Δt / ns':'时间 UTC','方向','协议','B','数据',id==='lab-pcie'?'通道':'对端'])head.append(el('span','',title));
+    if(id==='lab-pcie')head.children[1].title='相对于第一条带时间戳的记录。悬停或选中查看原始纳秒时间。';
+    ui.originColumn=head.lastElementChild;
     main.append(head,ui.lines,ui.blank);
     ui.table=virtual(ui.lines,i=>renderLine(ui,i),28);
     ui.lines.addEventListener('wheel',e=>{if(e.deltaY<0&&bound()?.follow){bound().follow=false;refresh(id);}}, {passive:true});

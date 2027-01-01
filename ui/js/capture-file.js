@@ -31,9 +31,9 @@
     const {link,name}=source;
     return {time,link,source:name||'Interface',original,bytes:bytes.slice(),...meta};
   }
-  function extra(opts,le){
+  function extra(opts,le,simple=false){
     const dir=opts.get(2),out={};
-    if(dir?.length===4)out.direction=['','rx','tx',''][view(dir).getUint32(0,le)&3];
+    if(!simple&&dir?.length===4)out.direction=['','rx','tx',''][view(dir).getUint32(0,le)&3];
     const text=opts.get(1);
     if(text){
       const comment=decode.decode(text);
@@ -43,6 +43,7 @@
           for(const key of ['peer','transport','annotation','protocol','channel','device']){
             if(typeof data[key]==='string')out[key]=data[key];
           }
+          if(simple&&['rx','tx'].includes(data.direction))out.direction=data.direction;
         }catch{out.annotation=comment;}
       }else out.annotation=comment;
     }
@@ -105,7 +106,7 @@
             const offset=op.get(14);
             if(offset)check(offset.byteLength===8,'时间偏移无效');
             this.sources.push({link:d.getUint16(8,le),snap:d.getUint32(12,le),
-              scale,offset:offset?view(offset).getBigInt64(0,le)*ns:0n,
+              scale,offset:offset?view(offset).getBigInt64(0,le)*ns:0n,simple:extra(op,le,true),
               name:decode.decode(op.get(2)||new Uint8Array())||'if'+this.sources.length});
           }else if(tag===6||tag===2){
             check(size>=32,'记录头不完整');
@@ -121,7 +122,7 @@
             const src=this.sources[0];check(!!src&&size>=16,'简单包缺少接口');
             const original=d.getUint32(8,le),cap=Math.min(src.snap||original,original);
             check(size===16+pad(cap),'简单包长度错误');
-            item=makeItem(src,null,part.subarray(12,12+cap),original);
+            item=makeItem(src,null,part.subarray(12,12+cap),original,src.simple);
           }
         }else if(!size){
           if(this.length<16)break;
@@ -152,8 +153,8 @@
   };
   const option=(code,value)=>{check(value.length<65536,'元数据过长');return join([number(code,2),number(value.length,2),value]);};
   const section=()=>block(shb,number(magic),number(1),new Uint8Array(8).fill(255));
-  function idb(item,snap=0){
-    return block(1,number(item.link),number(snap),option(2,utf8.encode(item.source||'capture')),option(9,Uint8Array.of(9)),number(0));
+  function idb(item,snap=0,extra=[]){
+    return block(1,number(item.link),number(snap),option(2,utf8.encode(item.source||'capture')),option(9,Uint8Array.of(9)),...extra,number(0));
   }
   function* write(records,format='pcapng'){
     check(['pcap','pcapng'].includes(format),'导出格式无效');
@@ -175,19 +176,22 @@
         yield join([number(Number(t/ns)),number(Number(t%ns)),number(bytes.length),number(original),bytes]);
         continue;
       }
+      const meta={};
+      for(const name of ['peer','transport','annotation','protocol','channel','device']){
+        if(row[name])meta[name]=String(row[name]);
+      }
+      // Simple Packet Blocks do not have timestamps or an option area.
+      // Store the record's metadata in its dedicated interface block.
+      if(t==null&&row.direction)meta.direction=String(row.direction);
+      const opt=Object.keys(meta).length?[option(1,utf8.encode('DigWriter/1 '+JSON.stringify(meta)))]:[];
       if(t==null){
-        yield section();yield idb({source,link},bytes.length);yield block(3,number(original),bytes);
+        yield section();yield idb({source,link},bytes.length,opt);yield block(3,number(original),bytes);
         yield section();ids.clear();continue;
       }
       check(t>=0n&&t<=0xffffffffffffffffn,'时间不在 PCAPNG 纳秒范围');
       const key=link+'/'+source;
       if(!ids.has(key)){ids.set(key,ids.size);yield idb({link,source});}
       const flags=row.direction==='tx'?2:row.direction==='rx'?1:0;
-      const meta={};
-      for(const name of ['peer','transport','annotation','protocol','channel','device']){
-        if(row[name])meta[name]=String(row[name]);
-      }
-      const opt=Object.keys(meta).length?[option(1,utf8.encode('DigWriter/1 '+JSON.stringify(meta)))]:[];
       yield block(6,number(ids.get(key)),number(Number(t>>32n)),number(Number(t&0xffffffffn)),
         number(bytes.length),number(original),bytes,option(2,number(flags)),...opt,number(0));
     }

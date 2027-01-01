@@ -24,6 +24,8 @@
 .io-monitor .io-status,.io-monitor button,.io-notice button{flex:none;font:12px/1.4 var(--interface)}
 .io-monitor .io-endpoint{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:550;color:var(--ink);user-select:text}
 .io-monitor .io-rx{margin-left:auto}
+.io-monitor .io-captured{flex:none;color:var(--accent);font-weight:600}
+.io-monitor:has(.io-captured:not([hidden])){flex-wrap:wrap;row-gap:5px}
 .io-rx:before,.io-tx:before{font-size:10px;font-weight:700;margin-right:6px;letter-spacing:.05em}
 .io-rx:before{content:'RX';color:var(--accent)}
 .io-tx:before{content:'TX';color:var(--term-ochre)}
@@ -106,6 +108,9 @@
 .device-form,.device-interfaces,.device-library,.device-channels{display:flex;flex-direction:column;gap:7px}
 .device-interfaces,.device-library,.device-channels{max-height:42dvh;overflow:auto;scrollbar-width:thin}
 .device-form>.wb-note{margin:0;padding-inline:0}
+.io-capture-form .io-capture-scope{margin:-6px 0 2px 23px;color:var(--ink-soft);font-size:12px}
+.io-capture-form .wb-note[data-error=true]{color:var(--term-red);line-height:1.5}
+.io-choice[data-kind=capture] strong,.io-choice[data-kind=link] strong{color:var(--accent)}
 .device-interfaces{gap:3px;overscroll-behavior:contain}
 .device-interfaces .lab-choice{flex:none;margin:0;padding:6px 9px;border-radius:5px;font:12px/1.5 var(--font-mono)}
 .device-interfaces .lab-choice:has(:checked){background:var(--accent-bg)}

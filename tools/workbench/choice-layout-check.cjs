@@ -19,9 +19,9 @@ module.exports=async({page,ev,wait,native=false,output})=>{
     const hub=SF.deviceHub;
     window.choiceIO={original:hub.request,opened:0};
     hub.request=async(_remote,op)=>{
-      if(op==='captureInterfaces')return {driver:'内置 PCAP · IPv4 · 需要管理员权限',interfaces:[
-        ['test-lab','内置 · Ethernet0 · 192.0.2.10'],
-        ['test-loop','内置 · Loopback Pseudo-Interface 1 · 127.0.0.1']
+      if(op==='captureInterfaces')return {driver:'内置 PCAP · IPv4 · 需要管理员权限',filterVersion:2,builtinLayer:'ipv4',interfaces:[
+        ['builtin:1:192.0.2.10','内置 · Ethernet0 · 192.0.2.10'],
+        ['builtin:2:127.0.0.1','内置 · Loopback Pseudo-Interface 1 · 127.0.0.1']
       ]};
       if(op==='ports'||op==='interfaces'||op==='pcieDevices')return [];
       choiceIO.opened++;throw Error('Unexpected device I/O');
@@ -106,7 +106,9 @@ module.exports=async({page,ev,wait,native=false,output})=>{
     }
     await close();
     await run('serial',"SF.deviceDialogs.connect('lab-serial','serial');true");
-    await run('PCIe','SF.pcie.choose();true',3);
+    await run('PCIe DMA',"SF.pcie.choose('native');true",3);
+    await run('PCIe link','SF.pcie.choose();true',3);
+    await run('PCIe stream',"SF.pcie.choose('stream');true");
     await run('adapter',"SF.pcie.choose('external');true",2);
     await run('generator','SF.pcie.generate({});true');
     await run('record','SF.deviceArchive.choose({writer:null});true',2);

@@ -133,6 +133,9 @@
   const autoProtocol=row=>{
     if(row.transport==='pcie'&&row.link===148)return 'tlp';
     if(row.transport==='pcie'&&row.link===149)return 'dllp';
+    if(row.link===0||row.link===108)return 'loopback';
+    if(row.link===113)return 'sll';
+    if(row.link===276)return 'sll2';
     if(row.link===1)return 'ethernet';
     if(row.link===228)return 'ipv4';
     if(row.link===229)return 'ipv6';

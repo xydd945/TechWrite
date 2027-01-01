@@ -70,7 +70,7 @@
       if(!this.registered||this.streaming||this.state==='opening'||this.kind==='offline')return;
       if(this.project!==SF.lab.project())throw Error('工作区已经切换，请新建连接');
       if(manual){clearTimeout(this.timer);this.retry=0;}
-      this.message='';this.backlog=0;this.paused=false;this.connectedAt=this.raw.length;
+      this.message='';this.backlog=0;this.captureStats=null;this.paused=false;this.connectedAt=this.raw.length;
       const token=this.token=crypto.randomUUID(),epoch=++this.runId;
       const obsolete=()=>this.runId!==epoch||this.token!==token;
       this.setState('opening');
@@ -97,6 +97,10 @@
         if(this.runId!==epoch)return;
         let changed=this.backlog!==(data.pending||0);
         this.backlog=data.pending||0;
+        if(data.captureStats&&(data.captureStats.observed!==this.captureStats?.observed||
+            data.captureStats.filtered!==this.captureStats?.filtered)){
+          this.captureStats=data.captureStats;changed=true;
+        }
         if(data.peers&&(this.peers.length!==data.peers.length||this.peers.some((p,i)=>p!==data.peers[i]))){
           changed=true;
           this.peers=data.peers;
@@ -111,13 +115,14 @@
           const bytes=row.bytes||decode(row.data);
           if(this.decoder){
             const packets=this.decoder.feed(bytes);
-            if(packets.length)this.append(packets);
+            batch.push(...packets);
           }else{
             const source=this.title;
-            batch.push({time:row.time==null?null:BigInt(row.time),source,direction:row.kind,bytes,original:bytes.length,link:row.link??147,
-              peer:row.peer||this.endpoint?.target||'',transport:this.kind,protocol:row.protocol,channel:row.channel||(this.kind==='pcie'?'dma':'')});
-            if(batch.length===48){this.append(batch);batch=[];}
+            batch.push({time:row.time==null?null:BigInt(row.time),source,direction:row.direction??row.kind,bytes,original:bytes.length,link:row.link??147,
+              peer:row.peer||this.endpoint?.target||'',transport:this.kind,protocol:row.protocol,channel:row.channel||(this.kind==='pcie'?'dma':''),
+              annotation:row.annotation});
           }
+          if(batch.length>=48){this.append(batch);batch=[];}
           if(performance.now()-stamp>6){
             if(batch.length){this.append(batch);batch=[];}
             await sleep(0);if(this.runId!==epoch)return;
@@ -165,7 +170,7 @@
     matchesQuery(item){
       const q=this.query;if(!readable(item,q))return false;
       if(!q.term)return true;
-      if([item.label,item.source,item.peer,item.direction,item.protocol,...(item.errors||[])].join(' ').toLowerCase().includes(q.term))return true;
+      if([item.label,item.summary,item.source,item.peer,item.direction,item.protocol,...(item.errors||[])].join(' ').toLowerCase().includes(q.term))return true;
       if(JSON.stringify(this.inspect(item.index).fields).toLowerCase().includes(q.term)||item.channel?.toLowerCase().includes(q.term))return true;
       if(!q.raw)return false;
       return D.display(item.bytes,'hex').toLowerCase().includes(q.term)||D.display(item.bytes,'utf8').toLowerCase().includes(q.term);
@@ -212,6 +217,12 @@
       const info=route(item,this.spec);item.label=info.label;
       item.payload=info.payload;item.payloadEnd=info.payloadEnd;
       const part=info.layers.at(-1);
+      const ip=info.layers.find(l=>l.protocol==='ipv4'||l.protocol==='ipv6');
+      if(ip?.fields.source&&ip.fields.destination){
+        const ports=info.layers.find(l=>l.protocol==='tcp'||l.protocol==='udp')?.fields;
+        const endpoint=(host,port)=>port==null?host:(host.includes(':')?'['+host+']':host)+':'+port;
+        item.summary=endpoint(ip.fields.source,ports?.sourcePort)+' → '+endpoint(ip.fields.destination,ports?.destinationPort);
+      }
       if(part&&part.protocol==='fields'){
         item.summary=Object.entries(part.fields).slice(0,5).map(([k,v])=>k+' '+String(v).slice(0,32)).join('   ');
       }
@@ -231,6 +242,7 @@
       for(const r of rows){
         const bytes=r.bytes,record={...r,index:this.raw.length,link:r.link??147,original:r.original??bytes.length};
         this.raw.push(record);
+        if(record.time!=null)this.firstPacketTime??=BigInt(record.time);
         if(r.direction==='tx'){this.txBytes+=bytes.length;this.txCount++;}
         else if(r.direction==='rx'){this.rxBytes+=bytes.length;this.rxCount++;this.lastRx=record;}
         else this.unknownCount++;
@@ -371,7 +383,10 @@
         owner:'import.'+this.id,file:file.name,cancel:()=>controller.abort()});
       try{
         this.setState('loading');
-        for await(const batch of cap.parseFile(file,controller.signal,(processed,total)=>job?.update({processed,total,unit:'bytes'}))){
+        const pcieText=this.panel==='lab-pcie'&&/\.(tlp|dllp|csv|jsonl|ndjson)$/i.test(file.name);
+        const parseFile=pcieText?SF.pcieTrace.parseFile:cap.parseFile;
+        for await(const batch of parseFile(file,controller.signal,(processed,total)=>job?.update({processed,total,unit:'bytes'}))){
+          if(controller.signal.aborted||!this.registered)throw cancelled();
           this.append(batch);await sleep(0,controller.signal);
         }
         for(const packet of this.matcher.flush())this.frame(packet);
