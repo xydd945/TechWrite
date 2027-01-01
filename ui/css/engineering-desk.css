@@ -1,0 +1,72 @@
+/* The assistant desk uses the same sheet, typography, menu and colors as
+   the rest of the workbench. No dock reflow when the desk is opened. */
+.lab-modal.eng-hub{width:min(980px,calc(100vw - 36px));height:min(730px,calc(100dvh - 48px));max-height:calc(100dvh - 30px);padding:0;border-radius:14px;overflow:hidden;gap:0}
+.eng-hub [hidden]{display:none!important}
+.eng-hub>header{flex:none;padding:16px 19px 8px;gap:13px}
+.eng-hub header strong{font-size:16px;letter-spacing:.03em}
+.eng-hub header .eng-badge{margin-right:auto;max-width:60%;color:var(--ink-soft);font:12px var(--font-mono);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.eng-hub .lab-body{padding:0;flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.eng-tabs{padding-inline:14px;display:flex;align-items:center;gap:3px;overflow:auto;scrollbar-width:thin;border-bottom:1px solid var(--line);flex:none}
+.eng-hub .eng-tabs button{display:inline-flex;align-items:center;gap:7px;border:0;background:transparent;color:var(--ink-soft);border-radius:0;min-height:40px;padding:6px 11px;white-space:nowrap;font-size:13px}
+.eng-hub .eng-tabs button svg{width:15px;height:15px}
+.eng-hub .eng-tabs button[aria-pressed=true]{color:var(--accent);box-shadow:inset 0 -2px currentColor;background:transparent}
+.eng-hub .eng-tabs button:hover{color:var(--ink)}
+.eng-page{flex:1;min-height:0;min-width:0;display:grid;grid-template-columns:clamp(235px,29%,310px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:0}
+.eng-side{display:flex;flex-direction:column;gap:10px;padding:15px 11px 12px;background:color-mix(in srgb,var(--paper-2) 53%,var(--paper));border-right:1px solid var(--line);min-width:0;min-height:0;overflow:auto}
+.eng-list,.eng-article,.eng-side,.eng-text,.eng-neighbour-list{overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.eng-list{min-height:90px;flex:1}
+.eng-hub .eng-side>.lab-control{flex:none;background-color:var(--paper);min-height:32px}
+.eng-side>.lab-row{justify-content:space-between;flex:none;gap:4px}
+.eng-side>.wb-note{flex:none}
+.eng-hub button.eng-row{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;border:0;border-radius:6px;padding:9px 11px;background:transparent;color:var(--ink);width:100%;min-width:0;gap:4px}
+.eng-hub button.eng-row:hover{background:var(--paper-2)}
+.eng-hub button.eng-row[aria-pressed=true]{background:var(--accent-bg);color:var(--accent)}
+.eng-row strong,.eng-row small{display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.eng-row strong{font-size:13px;font-weight:550}
+.eng-row small{color:var(--ink-soft);font:11px/1.45 var(--font-mono)}
+.eng-article,.eng-task,.eng-output,.eng-trail{display:flex;flex-direction:column;align-items:stretch;gap:12px;min-width:0}
+.eng-article{padding:21px 23px;overflow-wrap:anywhere;min-height:0}
+.eng-article>*,.eng-side>button,.eng-side>.wb-note{flex:none}
+.eng-article .eng-text{flex:1 0 176px}
+.eng-hub .eng-title{margin:0;font-size:18px;line-height:1.45;font-weight:620;letter-spacing:.01em}
+.eng-hub .eng-source{margin:-6px 0 0;color:var(--accent);font:12px/1.6 var(--font-mono)}
+.eng-hub .wb-note,.eng-hub .lab-field{margin:0}
+.eng-hub .wb-note{font-size:12px;line-height:1.65;overflow-wrap:anywhere;white-space:pre-line}
+.eng-hub .eng-text{border:1px solid var(--line-soft);border-radius:8px;padding:14px 16px;background:var(--paper-2);color:var(--ink-2);white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.74 var(--font-mono);tab-size:4;user-select:text;margin:0;min-width:0}
+.eng-hub .eng-task .lab-row{align-items:flex-end}
+.eng-article .lab-control{min-height:32px;width:100%}
+.eng-output:empty,.eng-trail:empty{display:none}
+.eng-output{padding-top:14px;border-top:1px solid var(--line)}
+.eng-output .eng-text,.eng-inspect .eng-text{max-height:39dvh;margin-top:5px}
+.eng-caption,.eng-root-name{font-size:12px;color:var(--ink-soft);font-weight:550}
+.eng-root-name{font:600 13px/1.5 var(--font-mono);color:var(--accent);margin-bottom:9px}
+.eng-neighbour-list{max-height:270px;border-left:2px solid var(--line);padding-left:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(221px,100%),1fr))}
+.eng-neighbour-list button.eng-row{background:var(--paper-2);margin:2px;width:calc(100% - 6px)}
+.eng-neighbour-list button.eng-row:hover{background:var(--accent-bg)}
+.eng-diagram{border:1px solid var(--line-soft);border-radius:9px;margin-bottom:12px;padding:6px 9px;background-color:var(--paper-2);background-image:radial-gradient(circle,var(--line-soft) .85px,transparent .85px);background-size:14px 14px;overflow-x:auto}
+.eng-diagram svg{width:100%;min-width:410px;max-height:265px;display:block}
+.eng-diagram text{fill:var(--ink);font:600 11px var(--font-mono);text-anchor:middle}
+.eng-diagram .eng-sub{fill:var(--ink-soft);font:10px var(--interface)}
+.eng-peer{cursor:pointer;outline:none}
+.eng-diagram rect{fill:var(--paper);stroke:var(--line)}
+.eng-diagram .eng-edge{stroke:var(--accent);fill:none;stroke-width:1.5}
+.eng-target rect,.eng-peer:is(:hover,:focus-visible) rect{stroke:var(--accent);fill:color-mix(in srgb,var(--paper) 88%,var(--accent))}
+.eng-target text:not(.eng-sub){fill:var(--accent)}
+.eng-trail{gap:4px;padding:12px 0;border-block:1px solid var(--line-soft)}
+.eng-inspect summary{cursor:pointer;font-size:13px}
+.eng-palette{display:flex;flex-wrap:wrap;gap:5px}
+.eng-palette button{display:inline-flex;align-items:center;gap:6px;font:11px var(--font-mono)}
+.eng-palette button:before{content:'';width:15px;height:15px;display:block;background:var(--color);border-radius:4px;box-shadow:inset 0 0 0 1px var(--line)}
+.eng-hub .eng-palette button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.eng-hub>footer{flex:none;margin:0;padding:10px 17px;border-top:1px solid var(--line)}
+.eng-feedback{flex:1;color:var(--ink-soft);font-size:12px;text-align:start;max-height:54px;overflow:auto;overflow-wrap:anywhere;user-select:text}
+.eng-feedback[data-error=true]{color:var(--term-red)}
+.agent-skills .agent-skills-toolbar{flex-wrap:wrap}
+@media(max-width:690px){
+  .lab-modal.eng-hub{width:calc(100vw - 16px);height:calc(100dvh - 20px);max-height:calc(100dvh - 20px)}
+  .eng-page{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(150px,32%) minmax(0,1fr)}
+  .eng-hub .eng-tabs button{padding:4px 7px;font-size:12px}
+  .eng-tabs button svg{display:none}
+  .eng-side{padding:9px;border:0;border-bottom:1px solid var(--line);gap:6px}
+  .eng-article{padding:13px}
+}

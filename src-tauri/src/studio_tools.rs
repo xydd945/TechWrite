@@ -89,7 +89,7 @@ async fn write_frame(writer: &mut (impl AsyncWrite + Unpin), message: Value) -> 
     writer.flush().await.map_err(|e| e.to_string())
 }
 
-fn executable(path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn executable(path: &Path) -> Result<PathBuf, String> {
     if !path.is_absolute() || !path.is_file() {
         return Err("请选择本机可执行文件的完整路径".into());
     }

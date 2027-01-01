@@ -423,6 +423,9 @@
     restoreButton.addEventListener('click', restoreBuiltinSkills);
     toolbar.appendChild(newButton);
     toolbar.appendChild(gitSkillPicker());
+    const catalog=node('button','agent-btn','工程技能');
+    catalog.type='button';catalog.onclick=()=>{closeSkills();SF.engineering.open('skills',el.panel.ownerDocument);};
+    toolbar.appendChild(catalog);
     toolbar.appendChild(restoreButton);
     toolbar.appendChild(node('span', 'agent-hint', '内置技能可修改内容，但不能删除或改名'));
 
@@ -1057,7 +1060,7 @@
     el.toolsMode.setAttribute('aria-pressed',String(tools));
     el.target.textContent=tools ? (state.authorization?.model||'DSH · 未连接') : (config?.modelId||'配置模型');
     el.target.title=tools?(state.authorization?.service||'使用前需要确认授权范围'):(config?.baseUrl||'在设置中配置模型');
-    el.hint.textContent=tools?(state.authorization?'可用工具':'待授权'):refs?.endpoint(config)||'';
+    el.hint.textContent=tools?(state.authorization?(state.authorization.workbench?'工作台已授权':'可用工具'):'待授权'):refs?.endpoint(config)||'';
     el.hint.title=el.target.title;
     el.stopButton.title=tools?'停止工作区助手并撤回权限':'停止回答';
     el.stopButton.setAttribute('aria-label',el.stopButton.title);
@@ -1421,7 +1424,9 @@
     el.input.focus();
   }
 
+  let controls=null;
   function invalidateTools(){
+    controls?.revoke();
     state.version++;
     state.started=false;
     state.authorization=null;
@@ -1442,6 +1447,7 @@
   }
 
   function resetWorkspace(){
+    SF.engineering?.reset();
     stop();
     state.sessionsVersion++;state.workspaceVersion++;
     state.workspaceText=state.workspacePath='';state.workspaceOffset=0;
@@ -1494,7 +1500,11 @@
     if(el.sendButton.disabled)return;
     var typed=el.input.value.trim();
     if(!typed)return;
-    if(attachments?.count&&SF.orb&&!attachments.confirmSend())return;
+    if(attachments?.count&&!attachments.confirmSend())return;
+    if(!attachments?.count){
+      const risks=SF.engineering?.data.exposure(typed)||[];
+      if(risks.length&&!el.panel.ownerDocument.defaultView.confirm('问题可能包含'+risks.join('、')+'。发送给 '+refs.endpoint(state.config)+' 前请核对内容。仍要发送吗？'))return;
+    }
     try {
       if(state.mode==='chat')return await chat.send(typed);
       if(!await authorize())return;
@@ -1851,6 +1861,10 @@
     if (payload.requestId && !payload.runId) {chat?.event(payload);return;}
     if (state.mode!=='tools'||!state.runId||state.runId!==payload.runId)return;
     if (payload.sessionId && payload.sessionId !== state.sessionId) return;
+    if(payload.type==='workbench_call'||payload.type==='workbench_cancel'){
+      controls?.receive(payload);
+      return;
+    }
 
     if (payload.type === 'session_resumed') {
       appendSystem('已在原会话上继续（' + String(payload.sessionId || '').slice(0, 8) + '）。');
@@ -2475,6 +2489,7 @@
 
   function init() {
     build();
+    controls=SF.workbenchAgent?.create({state,el,node,removeEmpty,scrollToBottom});
     listenEvents();
     function onShown(event) {
       if (event.detail?.id !== 'agent') return;
@@ -2488,6 +2503,27 @@
       activate: open,
       deactivate: close,
       newSession: newSession,
+      openSettings,
+      busy:()=>!!(state.busy||state.switching||state.resuming),
+      async panelTask(id){
+        const name=SF.layoutStudio?.panels().get(id);
+        if(!name||state.busy||state.switching||state.resuming||!open())return;
+        if(state.mode!=='tools'&&attachments?.count){
+          notify('请先处理问答中的待发引用，再切换工作区助手');
+          return;
+        }
+        try{
+          await SF.agent.toolMode();
+          if(!state.authorization||state.mode!=='tools'||state.authorization.workspace!==SF.appActions.getWorkspaceRoot())return;
+          SF.agent.fill('请在「'+name+'」面板（'+id+'）中操作。先检查该面板的当前状态和可用命令。\n');
+          el.input.focus();
+        }catch(e){notify(e);}
+      },
+      async toolMode(){
+        if(!state.loaded&&!await loadConfig())return;
+        await changeMode('tools');
+      },
+      refreshSkills(name){if(state.skillsOpen)refreshSkills(name);},
       stage(data){
         if(state.busy)throw Error('请在本轮完成后再添加引用');
         if(!attachments)throw Error('引用组件尚未就绪');

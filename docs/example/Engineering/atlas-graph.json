@@ -1,0 +1,21 @@
+{
+  "directed": true,
+  "multigraph": false,
+  "graph": {"name": "Atlas · 手工核对的示例关系，采用 Graphify 节点链接格式"},
+  "nodes": [
+    {"id":"top","label":"atlas_top","file_type":"rtl","source_file":"rtl/atlas_top.sv","line":3,"community":"Atlas"},
+    {"id":"lane","label":"u_lane · capture_lane","file_type":"instance","source_file":"rtl/atlas_top.sv","line":21,"community":"Capture"},
+    {"id":"valid","label":"sample_valid","file_type":"signal","source_file":"rtl/capture_lane.sv","line":23,"community":"Capture"},
+    {"id":"csr","label":"u_csr · atlas_csr","file_type":"instance","source_file":"rtl/atlas_top.sv","line":28,"community":"Control"},
+    {"id":"irq","label":"irq","file_type":"signal","source_file":"rtl/atlas_csr.sv","line":27,"community":"Control"},
+    {"id":"enable","label":"enable","file_type":"signal","source_file":"rtl/atlas_top.sv","line":19,"community":"Control"}
+  ],
+  "links": [
+    {"source":"top","target":"lane","relation":"实例化","confidence":"EXTRACTED","source_file":"rtl/atlas_top.sv"},
+    {"source":"top","target":"csr","relation":"实例化","confidence":"EXTRACTED","source_file":"rtl/atlas_top.sv"},
+    {"source":"lane","target":"valid","relation":"产生有效采样","confidence":"EXTRACTED","source_file":"rtl/capture_lane.sv"},
+    {"source":"valid","target":"irq","relation":"参与中断判定","confidence":"EXTRACTED","source_file":"rtl/atlas_csr.sv"},
+    {"source":"csr","target":"enable","relation":"输出使能","confidence":"EXTRACTED","source_file":"rtl/atlas_top.sv"},
+    {"source":"enable","target":"lane","relation":"输入使能","confidence":"EXTRACTED","source_file":"rtl/atlas_top.sv"}
+  ]
+}

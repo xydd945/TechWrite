@@ -16,6 +16,11 @@
       bar.insertBefore(actions,bar.querySelector('.ge-expand'));
       header.hidden=true;
     }
+    const code=document.createElement('button');
+    code.type='button';code.className='ge-code';code.textContent='代码关系';
+    code.title='打开 Graphify 代码关系，追踪依赖路径';
+    code.onclick=()=>SF.engineering.open('links',bar.ownerDocument);
+    bar.querySelector('.ge-tabs').append(code);
     panel.insertBefore(bar,panel.querySelector('.kb-tools') || host);
     const root=document.createElement('div');
     root.className='ge-main';
@@ -51,6 +56,7 @@
     const field=$('input'), list=$('.ge-list'), pager=$('.ge-pages');
     const type=$('.ge-type'), kind=$('.ge-kind'), hops=$('.ge-hops'), dir=$('.ge-direction');
     const canvas=$('.ge-canvas'), fit=$('.ge-fit');
+    SF.orb?.reserve?.($('.ge-tools'));
     const insert=(s,values,label)=>{
       s.add(new Option(label,''));
       for (const [id,text] of Object.entries(values)) s.add(new Option(text,id));

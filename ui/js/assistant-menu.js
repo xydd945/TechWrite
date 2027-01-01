@@ -165,6 +165,7 @@
       const groups=[
         {title:'AI 精灵 · '+current,glyph:'agent',items:[
           item('open',SF.orb.visible()?'收起对话':'打开完整对话','agent',toggle),
+          item('engineering','工程助手…','code',()=>SF.engineering.open('skills',ball.ownerDocument)),
           item('new','新会话','plus',()=>{SF.agent.open();SF.agent.newSession()})
         ]},
         {items:[

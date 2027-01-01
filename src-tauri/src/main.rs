@@ -16,6 +16,7 @@ use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 mod agent;
+mod workbench_bridge;
 mod assistant_pack;
 mod engine_assets;
 mod document_io;
@@ -29,6 +30,7 @@ mod git;
 mod build_queue;
 mod hdl_tasks;
 mod skill_git;
+mod engineering;
 #[cfg(windows)]
 mod process_group;
 mod local_term;
@@ -2808,6 +2810,7 @@ fn main() {
         .manage(std::sync::Arc::new(dw_devices::Devices::default()))
         .manage(panel_windows::Pending::default())
         .manage(studio_tools::Services::default())
+        .manage(engineering::Jobs::default())
         .manage(hdl_tasks::Runs::default())
         .manage(file_import::Imports::default())
         .manage(ssh::tree::Uploads::default())
@@ -2862,6 +2865,11 @@ fn main() {
             studio_tools::studio_tool_open,
             studio_tools::studio_tool_send,
             studio_tools::studio_tool_close,
+            engineering::engineering_run,
+            engineering::engineering_programs,
+            engineering::engineering_cancel,
+            engineering::engineering_memory,
+            engineering::engineering_source,
             write_doc,
             doc_signature,
             create_doc,
@@ -2942,6 +2950,8 @@ fn main() {
             agent::agent_config_get,
             agent::agent_config_set,
             agent::agent_tool_scope,
+            agent::agent_workbench_reply,
+            agent::agent_workbench_file,
             agent::agent_start,
             agent::agent_stop,
             agent::agent_prompt,
@@ -3010,6 +3020,9 @@ fn main() {
                     if let Some(waves) = app_handle.try_state::<wave_service::Waves>() { waves.clear(); }
                     if let Some(tools) = app_handle.try_state::<studio_tools::Services>() {
                         tools.shutdown();
+                    }
+                    if let Some(jobs) = app_handle.try_state::<engineering::Jobs>() {
+                        jobs.shutdown();
                     }
                     /* 应用退出：显式杀掉所有本地终端子进程（cmd.exe / powershell.exe）。
                        `impl Drop for LocalTerms` 只是兜底——reader 线程持有 AppHandle，

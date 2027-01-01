@@ -15309,6 +15309,10 @@
     if(!meta.detached&&(meta.floatable || meta.floating))items.push(ctxItem(meta.floating?'收回到停靠区':'浮动此面板',
       ()=>SF.dock.togglePanelFloat(name),{id:'panel.float',rank:tab?1:2}));
     items.push(ctxItem('自定义面板…',()=>SF.panelOptions.open(name),{id:'panel.customize'}));
+    if(tab&&SF.agent?.panelTask&&SF.layoutStudio?.panels().has(name)){
+      items.push(ctxItem('让助手操作此面板…',()=>SF.agent.panelTask(name),{id:'panel.ask-assistant',glyph:'agent',
+        disabled:SF.agent.busy(),title:'打开工作区助手，确认权限后填写任务。不会自动发送'}));
+    }
     if(!tab)items.push(ctxItem('重置停靠布局',()=>SF.dock.resetLayout(),
       {id:'panel.reset-layout',rank:2}));
     if(meta.closable&&!meta.detached)items.push(ctxItem('关闭面板',function () { SF.dock.closePanel(name); },
@@ -17772,6 +17776,20 @@
       if(index>=0)await SF.appActions.openDocAtLine(tab.path,index,{kind:'hdl',column:lines[index].indexOf(token),width:token.length});
     },
     activeDocument:()=>current.path,
+    agentTabs(){
+      return tabs.filter(t=>!t.temp&&!t.remote).map(t=>({
+        path:t.path,kind:t.kind,active:t.path===current.path,
+        dirty:!!(t.dirty||t.pendingSave||t.recovered||t.path===current.path&&(dirty||current.pendingSave||composing)),
+      }));
+    },
+    async agentCommitted(path,root){
+      if(workspaceChanging||workspace.getRoot()!==root)return;
+      if(tabs.some(t=>t.path===path))await SF.appActions.reloadAfterGitChange(path);
+      if(workspaceChanging||workspace.getRoot()!==root)return;
+      SF.hdlDesign?.invalidate();
+      document.dispatchEvent(new CustomEvent('sf:source-committed',{detail:{path,paths:[path]}}));
+      await workspace.refresh();
+    },
     mapContext:()=>({path:current.path||'',kind:current.kind,view,remote:!!current.remote,
       ext:current.path?SF.extname(current.path):'',lang:current.kind==='code'?codeLangOf(current.path):'markdown',
       tab:findTab(current.path)||current,source,codeSource,doc,preview,outline,pdf:pdfViewerPath===current.path?pdfViewer:null,
@@ -18015,12 +18033,13 @@
     prepareGitSwitch: async function () {
       if (workspaceChanging || !await flushProjectFiles()) throw Error('当前编辑尚未保存，已取消 Git 切换');
     },
-    reloadAfterGitChange: async function () {
+    reloadAfterGitChange: async function (changedPath) {
       const scope=tabScopeSeq, owner=current, originalEdit=owner.edit;
       const sameRoot=()=>scope===tabScopeSeq && !workspaceChanging;
       let missed=0, refresh=null;
       for (const tab of tabs.slice()) {
         if (!sameRoot()) return;
+        if (typeof changedPath==='string'&&tab.path!==changedPath) continue;
         if (tab.temp || tab.remote || tab.suspended || tab.dirty || tab.pendingSave) continue;
         if (tab.kind!=='md' && tab.kind!=='code') {
           if(tab.kind==='html')SF.viewerPersist?.drop(tab);

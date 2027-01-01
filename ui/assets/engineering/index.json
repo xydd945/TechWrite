@@ -1,0 +1,112 @@
+[
+  {
+    "id": "tdd",
+    "title": "测试驱动开发",
+    "description": "从外部行为出发，验证一条路径后再做下一步。",
+    "repo": "mattpocock/skills",
+    "rev": "558baad362af1352fb24c7998d758ba15ed8d581",
+    "source": "skills/engineering/tdd/SKILL.md",
+    "license": "MIT",
+    "bytes": 7975,
+    "sha256": "114fce3b38f74287f848f7339dbb7438bb64c9480379eeb579ec370cdcb3ff58"
+  },
+  {
+    "id": "diagnosing-bugs",
+    "title": "故障定位",
+    "description": "按复现、假设和反证组织诊断，留下回归用例。",
+    "repo": "mattpocock/skills",
+    "rev": "558baad362af1352fb24c7998d758ba15ed8d581",
+    "source": "skills/engineering/diagnosing-bugs/SKILL.md",
+    "license": "MIT",
+    "bytes": 8851,
+    "sha256": "4146cdfb1656b285383fa03ea9a5132db07a12b92bd8ddf68c3ea25e289744b1"
+  },
+  {
+    "id": "code-review",
+    "title": "代码评审",
+    "description": "核对行为变化，按风险和证据排列问题。",
+    "repo": "mattpocock/skills",
+    "rev": "558baad362af1352fb24c7998d758ba15ed8d581",
+    "source": "skills/engineering/code-review/SKILL.md",
+    "license": "MIT",
+    "bytes": 6806,
+    "sha256": "b27c5a8f44b3605546ab2f1635f6a05f2892c02cdb08f7caa822d7a56fd40d3e"
+  },
+  {
+    "id": "domain-modeling",
+    "title": "领域建模",
+    "description": "统一术语，说明约束和设计决策。",
+    "repo": "mattpocock/skills",
+    "rev": "558baad362af1352fb24c7998d758ba15ed8d581",
+    "source": "skills/engineering/domain-modeling/SKILL.md",
+    "license": "MIT",
+    "bytes": 9558,
+    "sha256": "b1fd46259010b708ce56f73f8942ca3aacc8bb0ee0af4cdcc15312212412f65d"
+  },
+  {
+    "id": "verification-loop",
+    "title": "交付验证",
+    "description": "检查构建、测试和变更范围，区分通过、失败和未测。",
+    "repo": "affaan-m/ECC",
+    "rev": "e9d7b7fea1f123b175ae11730b3ddb9af27930d9",
+    "source": "skills/verification-loop/SKILL.md",
+    "license": "MIT",
+    "bytes": 16988,
+    "sha256": "74b5935f5f184f7c2006d84b4f022562b1cb27a9389cb63f5d12ceb9fe8bcd2d"
+  },
+  {
+    "id": "coding-standards",
+    "title": "编码规范",
+    "description": "检查可读性、边界、错误处理和依赖。",
+    "repo": "affaan-m/ECC",
+    "rev": "e9d7b7fea1f123b175ae11730b3ddb9af27930d9",
+    "source": "skills/coding-standards/SKILL.md",
+    "license": "MIT",
+    "bytes": 13450,
+    "sha256": "7d063d6f0f14c2384484a3a0463deae641e1626edc473189c47d3e7bc66fa183"
+  },
+  {
+    "id": "unified-memory",
+    "title": "记忆整理",
+    "description": "审阅可复用的工程经验。保存项目记忆需要单独确认。",
+    "repo": "affaan-m/ECC",
+    "rev": "e9d7b7fea1f123b175ae11730b3ddb9af27930d9",
+    "source": "skills/unified-memory/SKILL.md",
+    "license": "MIT",
+    "bytes": 8120,
+    "sha256": "f91f4e88eb5347d46de95c0dbd2bf125a54e0f244d9a0e4da7c9c311194c770c"
+  },
+  {
+    "id": "karpathy-guidelines",
+    "title": "最小改动与验收",
+    "description": "明确假设，控制改动范围，用可验证结果验收。",
+    "repo": "multica-ai/andrej-karpathy-skills",
+    "rev": "2c606141936f1eeef17fa3043a72095b4765b9c2",
+    "source": "skills/karpathy-guidelines/SKILL.md",
+    "license": "MIT",
+    "bytes": 2638,
+    "sha256": "9784487c399c121b481ccfb18e7d4a42b75cbf34728b6f8a807722a7e1573869"
+  },
+  {
+    "id": "ponytail",
+    "title": "精简实现",
+    "description": "先找现成实现或配置，减少重复代码。",
+    "repo": "DietrichGebert/ponytail",
+    "rev": "c01848810e995f356b91dfcf5d1d24fa8c5dda67",
+    "source": "skills/ponytail/SKILL.md",
+    "license": "MIT",
+    "bytes": 3597,
+    "sha256": "a86d868ab8fddafc6fbc66e823100376088311a749ec79668b335224d4fbacbb"
+  },
+  {
+    "id": "ponytail-review",
+    "title": "简化评审",
+    "description": "挑出可以删除或直接复用的逻辑。",
+    "repo": "DietrichGebert/ponytail",
+    "rev": "c01848810e995f356b91dfcf5d1d24fa8c5dda67",
+    "source": "skills/ponytail-review/SKILL.md",
+    "license": "MIT",
+    "bytes": 5468,
+    "sha256": "eb45651a09fa7f35058d172ce2406802bdec9c4c48310b5b86f2c9f2a07c4953"
+  }
+]

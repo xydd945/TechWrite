@@ -100,9 +100,10 @@
   function permit(scope) {
     return new Promise(resolve=>{
       const {box,body,foot}=dialog('启用工作区助手',value=>resolve(value==='ok'));
-      body.append(make('p','ai-note','DSH 可以读取、修改工程文件并运行终端命令。文件内容与工具结果可能传给模型，DSH 会在本机保留自己的会话记录。'),
+      body.append(make('p','ai-note','助手可查看和操作所有已注册面板、调整布局、读取与写入当前工程文件。DSH 另有终端和文件工具。文件内容、选区和工具结果可能传给当前模型，DSH 在本机保留会话。切回普通问答或更换工程时撤销工作台连接。'),
         make('dl','ai-scope'));
       const list=body.lastElementChild;
+      if(scope.workbench)list.append(make('dt','','工作台接口'),make('dd','',scope.workbench+' · 本次工具会话'));
       for(const [label,value] of [['工作区',scope.workspace],['模型',scope.model],['服务',scope.service],['MCP',scope.servers?.join('、')||'未启用']]) {
         list.append(make('dt','',label),make('dd','',value));
       }
@@ -119,7 +120,13 @@
     open.id='ai-add';inspect.id='ai-inspect';history.id='ai-history';history.type='checkbox';history.checked=true;
     wrap.append(history,'附带历史');
     wrap.title='附带本会话此前的问题和回答。历史回答中可能包含引用内容。';
-    panel.append(open,inspect,wrap);
+    panel.append(open,inspect);
+    if(SF.engineering){
+      const engineering=button('工程助手',()=>SF.engineering.open('skills',el.panel.ownerDocument));
+      engineering.id='ai-engineering';engineering.title='工程技能、项目记忆、代码关系、分析证据、设计规范与协作任务';
+      panel.append(engineering);
+    }
+    panel.append(wrap);
     el.input.before(panel);
     let entries=[],selection=null,active=null,epoch=0;
     const root=()=>SF.appActions?.getWorkspaceRoot?.()||'';
@@ -197,11 +204,23 @@
           const row=make('div');
           const caption=make('span','',item.label+' · '+item.bytes.toLocaleString()+' B');
           caption.title=item.label;
-          row.append(caption,button('移除',()=>{entries.splice(i,1);update();draw();refresh();},'ai-remove'));
+          row.append(caption);
+          if(SF.engineering&&(item.originalText||item.text.length>4000)){
+            row.append(button(item.originalText?'恢复原文':'按问题摘录',()=>{
+              const original=item.originalText||item.text;
+              const text=item.originalText?original:SF.engineering.data.excerpt(original,4000,el.input.value);
+              entries[i]={...item,text,bytes:bytes(text),originalText:item.originalText?null:original};
+              preview.open=true;update();draw();refresh();
+            },'ai-remove'));
+          }
+          row.append(button('移除',()=>{entries.splice(i,1);update();draw();refresh();},'ai-remove'));
           rows.append(row);
         });
         const prompt=requestText(el.input.value.trim(),entries);
-        summary.textContent='本轮消息预览 · '+bytes(prompt).toLocaleString()+' B';
+        const stats=SF.engineering?.data.estimate(prompt);
+        summary.textContent='本轮消息预览 · '+bytes(prompt).toLocaleString()+' B'+(stats?' · 粗估 '+stats.tokens.toLocaleString()+' tokens':'');
+        summary.title='按 UTF-8 字节粗估，不含历史与系统提示，实际用量由模型返回';
+        if(stats?.flags.length)summary.textContent+=' · 请检查'+stats.flags.join('、');
         content.textContent=preview.open ? prompt||'尚未输入问题' : '';
         const config=state.config;
         const destination=state.mode==='tools'?state.authorization?.service:config?.baseUrl;
@@ -289,7 +308,9 @@
       const view=el.panel.ownerDocument.defaultView;
       const summary=entries.map(x=>'• '+x.label+' · '+x.bytes+' B').join('\n');
       const to=state.mode==='chat'?endpoint(state.config):'工作区助手 · '+(state.authorization?.model||'DSH');
-      const consent=view.confirm('发送至 '+to+'\n\n'+summary+'\n\n'+(history.checked?'将同时附带对话历史。':'')+'\n取消后可在「本轮引用」中预览或移除内容。');
+      const flags=SF.engineering?.data.exposure(requestText(el.input.value.trim(),entries))||[];
+      const alert=flags.length?'疑似包含'+flags.join('、')+'，建议移除后再发送。\n\n':'';
+      const consent=view.confirm(alert+'发送至 '+to+'\n\n'+summary+'\n\n'+(state.mode!=='tools'&&history.checked?'将同时附带对话历史。':'')+'\n取消后可在「本轮引用」中预览或移除内容。');
       if(!consent)show(true);
       return consent;
     }

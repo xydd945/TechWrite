@@ -10,6 +10,9 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 fs2 = "0.4"
+hyper = { version = "1", features = ["http1","server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
 getrandom = "0.4"
 subtle = "2.6"
 zeroize = "1"

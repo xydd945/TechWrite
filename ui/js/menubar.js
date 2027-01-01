@@ -237,6 +237,7 @@ window.SF = window.SF || {};
       {id:'source',label:'源码与层级',glyph:'code',sub:()=>convert(parts.source)},
       {id:'flow',label:'Makefile 流程',glyph:'files',sub:()=>file},
       {id:'open-project',label:'显示流程面板',glyph:'hdl',run:()=>SF.hdl.show('project')},
+      {id:'engineering.desk',label:'工程助手',glyph:'agent',sub:()=>SF.engineering?.commands()||[]},
       {sep:true},
       ...convert(parts.view).filter(a=>a.id==='flow.properties'||a.id==='flow.settings')
     ];

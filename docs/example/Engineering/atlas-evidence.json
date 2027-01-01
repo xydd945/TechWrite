@@ -1,0 +1,27 @@
+{
+  "example": "DigWriter 教学夹具，仅用于演示读取与关联。不是经 REA 验证的 Evidence 包。",
+  "records": [
+    {
+      "evidence_id":"example-board",
+      "operation":"inspect_devicetree",
+      "subject":{"name":"atlas-demo.dtb"},
+      "provider":{"name":"Atlas fixture"},
+      "confidence":"observed",
+      "limitations":["教学用模拟数据，不代表实板配置"],
+      "locations":[],
+      "evidence_links":[],
+      "normalized_result":{"model":"Atlas demo","nodes":[{"path":"/capture@40000000","status":"okay","reg":"0x40000000"}]}
+    },
+    {
+      "evidence_id":"example-check",
+      "operation":"address_review",
+      "subject":{"name":"CAP_CTRL"},
+      "provider":{"name":"Atlas fixture"},
+      "confidence":"derived",
+      "limitations":["待对照寄存器文档确认"],
+      "locations":[],
+      "evidence_links":["example-board"],
+      "normalized_result":{"base":"0x40000000","offset":"0x0000","address":"0x40000000"}
+    }
+  ]
+}

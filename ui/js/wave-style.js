@@ -87,8 +87,9 @@
       svg.style.setProperty('--wave-demo-weight',String(value.weight||1.5));
     };
   }
-  function appearance(owner=host.ownerDocument){
+  function appearance(owner=host.ownerDocument,paletteInput={}){
     const draft={...config};
+    for(const type of ['bit','bus','analog'])if(hex(paletteInput[type]))draft[type]=hex(paletteInput[type]);
     const font=field('信号名称字号 (px)',size(),null,{type:'number',min:9,max:26,step:1});
     const weight=field('线宽 (px)',config.weight||1.5,null,{type:'number',min:.5,max:4,step:.25});
     const controls=[];
@@ -142,7 +143,13 @@
     {id:'wave.appearance',label:'波形外观与字号…',glyph:'tune',action:()=>appearance()},
     {id:'wave.tint',label:'信号颜色…',glyph:'tune',action:()=>tint(),disabled:!scope.names().length,reason:'请先单击信号或按 Ctrl+A'}
   ]);
-  SF.waveStyle={size,line,paint,paintName,tint,tintItem,appearance,current:()=>config,revision:()=>generation,
+  function color(names,value){
+    const ink=hex(value),opts=SF.hdl._opts();
+    if(!ink||!names.length||names.some(n=>!Object.hasOwn(opts,n)))throw Error('请选择有效的信号与六位 HEX 颜色');
+    for(const n of names)opts[n].waveInk=ink;
+    notify();
+  }
+  SF.waveStyle={size,line,paint,paintName,tint,tintItem,appearance,color,current:()=>config,revision:()=>generation,
     listen(fn){listeners.add(fn);return ()=>listeners.delete(fn);}};
   if(Object.keys(config).length)notify();
 })(window.SF);

@@ -311,6 +311,8 @@
 }
 .agent-card-title { font-size:calc(12px * var(--panel-scale, 1)); font-weight: 600; color: var(--ink); margin-bottom: 4px; }
 .agent-card-text { font-size:calc(11.5px * var(--panel-scale, 1)); color: var(--ink-soft); line-height: 1.65; white-space: pre-wrap; }
+.agent-control-request .agent-card-text{font:12px/1.6 var(--font-mono);word-break:break-word;max-height:min(300px,38vh);overflow:auto;user-select:text;scrollbar-width:thin;margin:8px 0}
+.agent-control-request .agent-card-actions{display:flex;flex-wrap:wrap;gap:8px}
 .agent-card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 
 .agent-skills,

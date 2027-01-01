@@ -195,3 +195,18 @@ DigWriter 3.8.0 起的 Windows 安装版随附 [DigWriter-Avatars.dwpack](https:
 - 串口访问使用未修改的 [serialport 4.10.1](https://crates.io/crates/serialport/4.10.1)，按 MPL-2.0 分发。可下载与此版本对应的[完整源代码](https://crates.io/api/v1/crates/serialport/4.10.1/download)。MPL 覆盖部分保留其许可所赋予的全部权利。
 - 接口枚举使用 [if-addrs 0.16.0](https://crates.io/crates/if-addrs/0.16.0)，Linux 串口适配使用 [nix 0.26.4](https://crates.io/crates/nix/0.26.4) 和 [scopeguard 1.2.0](https://crates.io/crates/scopeguard/1.2.0)，均选择 MIT 许可。详见[随附许可与版权声明](licenses/device-runtime.txt)。
 - 内置网卡采集使用 [pcap-file 2.0.0](https://crates.io/crates/pcap-file/2.0.0) 写入 PCAPNG，使用 socket2 调用系统网络接口，随附 [MIT 许可与版权声明](licenses/pcap-runtime.txt)。不随包分发 Npcap、WinPcap、Wireshark dumpcap、tcpdump 或厂商驱动。已安装的外部工具可选用。
+
+## 工程助手的可选技能与外部工具
+
+下表列出的 MIT 技能以只读文本随工作台分发。应用保留版本、原文件路径与 SHA-256。只有用户选择后才加入当轮引用或本机技能库。原始 Markdown 放在 `ui/assets/engineering` 的独立 JSON 中，关联的教学文档放在同一文件的 links 字段。没有从这些仓库加载启动脚本、钩子或二进制程序。
+
+| 项目及固定版本 | 随附内容 | 许可 |
+|---|---|---|
+| [Matt Pocock Skills](https://github.com/mattpocock/skills/tree/558baad362af1352fb24c7998d758ba15ed8d581) | tdd、diagnosing-bugs、code-review、domain-modeling 及相关 Markdown 附录 | [MIT](ui/assets/engineering/mattpocock-skills.LICENSE.txt) |
+| [ECC](https://github.com/affaan-m/ECC/tree/e9d7b7fea1f123b175ae11730b3ddb9af27930d9) | verification-loop、coding-standards、unified-memory | [MIT](ui/assets/engineering/affaan-m-ECC.LICENSE.txt) |
+| [Karpathy Skills](https://github.com/multica-ai/andrej-karpathy-skills/tree/2c606141936f1eeef17fa3043a72095b4765b9c2) | karpathy-guidelines | [MIT](licenses/engineering-skills-MIT.txt) |
+| [Ponytail](https://github.com/DietrichGebert/ponytail/tree/c01848810e995f356b91dfcf5d1d24fa8c5dda67) | ponytail、ponytail-review | [MIT](ui/assets/engineering/DietrichGebert-ponytail.LICENSE.txt) |
+
+DigWriter 通过公开接口使用独立安装的 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)、[Graphify](https://github.com/Graphify-Labs/graphify)、[REA](https://github.com/morluto/rea)、[Orca](https://github.com/stablyai/orca) 和 [Claw Code](https://github.com/ultraworkers/claw-code)。外部程序、模型、平台服务和设备驱动各有其授权条件。
+
+设计规范阅读器接受用户选择的 Markdown，兼容 [Awesome DESIGN.md](https://github.com/VoltAgent/awesome-design-md) 的目录结构。应用不再分发第三方设计文档或品牌资源。使用具体文件时请核对原文件的作者、来源和许可，例如 [getdesign.md 的文件许可](https://getdesign.md/license)。随包的 Atlas 设计规范为本项目原创示例。
