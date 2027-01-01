@@ -5,6 +5,65 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
+
+// No user-supplied expression reaches a capture process. Older clients
+// must still specify their test port. A blank port is a deliberate choice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Protocol {
+    Any,
+    Tcp,
+    Udp,
+    Icmp,
+    Arp,
+}
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Filter {
+    pub protocol: Protocol,
+    pub port: Option<u16>,
+}
+impl Filter {
+    pub(super) fn from_options(opt: &Options) -> Result<Self> {
+        if !opt.consent || opt.interfaces.is_empty() {
+            return Err("请选择网卡并确认采集授权".into());
+        }
+        let mut unique = std::collections::HashSet::new();
+        if opt
+            .interfaces
+            .iter()
+            .any(|v| v.is_empty() || !unique.insert(v))
+        {
+            return Err("网卡标识为空或重复，请刷新后重试".into());
+        }
+        let protocol = match opt.capture_protocol.as_str() {
+            "all" => Protocol::Any,
+            "udp" => Protocol::Udp,
+            "tcp" => Protocol::Tcp,
+            "icmp" => Protocol::Icmp,
+            "arp" => Protocol::Arp,
+            _ => return Err("不支持的采集协议".into()),
+        };
+        let port = match (opt.capture_all_ports, opt.capture_port) {
+            (true, 0) => None,
+            (false, n) if n != 0 && !matches!(protocol, Protocol::Icmp | Protocol::Arp) => Some(n),
+            _ => return Err("请确认采集端口，或明确选择不限端口".into()),
+        };
+        Ok(Self { protocol, port })
+    }
+    pub(super) fn expression(self) -> String {
+        let protocol = match self.protocol {
+            Protocol::Any => "",
+            Protocol::Tcp => "tcp",
+            Protocol::Udp => "udp",
+            Protocol::Icmp => "icmp or icmp6",
+            Protocol::Arp => "arp",
+        };
+        match self.port {
+            None => protocol.into(),
+            Some(n) if protocol.is_empty() => format!("tcp port {n} or udp port {n}"),
+            Some(n) => format!("{protocol} port {n}"),
+        }
+    }
+}
 pub(super) fn driver() -> Option<PathBuf> {
     #[cfg(windows)]
     let choices = std::env::var_os("ProgramFiles")
@@ -76,7 +135,14 @@ pub(super) fn interfaces() -> Result<Value> {
     #[cfg(any(windows, target_os = "linux"))]
     let mut all = crate::pcap::catalog()?
         .into_iter()
-        .map(|(id, name)| (id, format!("内置 · {name}")))
+        .map(|(id, name)| {
+            let source = if id.starts_with("npcap:") {
+                "Npcap"
+            } else {
+                "内置"
+            };
+            (id, format!("{source} · {name}"))
+        })
         .collect::<Vec<_>>();
     #[cfg(not(any(windows, target_os = "linux")))]
     let mut all: Vec<(String, String)> = vec![];
@@ -94,18 +160,19 @@ pub(super) fn interfaces() -> Result<Value> {
     } else {
         "内置 PCAP · Ethernet · 需要 CAP_NET_RAW"
     };
-    Ok(json!({"driver":native,"interfaces":all}))
+    #[cfg(any(windows, target_os = "linux"))]
+    let access = crate::pcap::access_error();
+    #[cfg(not(any(windows, target_os = "linux")))]
+    let access: Option<String> = None;
+    Ok(
+        json!({"driver":native,"interfaces":all,"filterVersion":2,"builtinLayer":if cfg!(windows){"ipv4"}else{"ethernet"},"builtinError":access}),
+    )
 }
 pub(super) fn open(link: &Arc<Link>, options: Options) -> Result<Value> {
-    if !options.consent || options.interfaces.is_empty() || options.capture_port == 0 {
-        return Err("请确认授权并选择测试接口、协议和端口".into());
-    }
-    if !matches!(options.capture_protocol.as_str(), "udp" | "tcp") {
-        return Err("请指定测试协议".into());
-    }
+    let filter = Filter::from_options(&options)?;
     #[cfg(any(windows, target_os = "linux"))]
     if options.interfaces.iter().any(|v| crate::pcap::internal(v)) {
-        return crate::pcap::start(link, options);
+        return crate::pcap::start(link, options, filter);
     }
     let bin = driver().ok_or("当前系统未配置外部采集工具，请选择内置接口")?;
     let choices = list(&bin)?;
@@ -115,11 +182,14 @@ pub(super) fn open(link: &Arc<Link>, options: Options) -> Result<Value> {
             return Err("接口已变化，请重新选择".into());
         }
     }
-    let filter = format!("{} port {}", options.capture_protocol, options.capture_port);
+    let filter = filter.expression();
     let is_dumpcap = bin.file_stem().is_some_and(|s| s == "dumpcap");
     let mut cmd = command(&bin);
     if is_dumpcap {
-        cmd.args(["-q", "-p", "-f", &filter]);
+        cmd.args(["-q", "-p"]);
+        if !filter.is_empty() {
+            cmd.args(["-f", &filter]);
+        }
         for id in ids {
             cmd.args(["-i", id]);
         }
@@ -128,9 +198,10 @@ pub(super) fn open(link: &Arc<Link>, options: Options) -> Result<Value> {
         if ids.len() != 1 {
             return Err("tcpdump 每个会话可选择一个接口，请为其他接口新建会话".into());
         }
-        cmd.args([
-            "-U", "-nn", "-p", "-i", &ids[0], "-s", "0", "-w", "-", &filter,
-        ]);
+        cmd.args(["-U", "-nn", "-p", "-i", &ids[0], "-s", "0", "-w", "-"]);
+        if !filter.is_empty() {
+            cmd.arg(&filter);
+        }
     }
     let mut child = cmd
         .stdout(Stdio::piped())
@@ -151,6 +222,39 @@ pub(super) fn open(link: &Arc<Link>, options: Options) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn defaults_are_explicit_and_authorized() {
+        let mut o = Options {
+            consent: true,
+            interfaces: vec!["lab".into()],
+            capture_protocol: "all".into(),
+            ..Default::default()
+        };
+        assert!(Filter::from_options(&o).is_err());
+        o.capture_all_ports = true;
+        assert_eq!(Filter::from_options(&o).unwrap().expression(), "");
+        o.capture_all_ports = false;
+        o.capture_port = 51013;
+        assert_eq!(
+            Filter::from_options(&o).unwrap().expression(),
+            "tcp port 51013 or udp port 51013"
+        );
+        o.capture_protocol = "tcp".into();
+        assert_eq!(
+            Filter::from_options(&o).unwrap().expression(),
+            "tcp port 51013"
+        );
+        o.capture_protocol = "arp".into();
+        assert!(Filter::from_options(&o).is_err());
+        o.capture_protocol = "udp or tcp".into();
+        assert!(Filter::from_options(&o).is_err());
+        o.capture_protocol = "udp".into();
+        o.consent = false;
+        assert!(Filter::from_options(&o).is_err());
+        o.consent = true;
+        o.interfaces.push("lab".into());
+        assert!(Filter::from_options(&o).is_err());
+    }
     #[test]
     fn local_only() {
         assert!(parse("2. rpcap://somewhere").is_none());

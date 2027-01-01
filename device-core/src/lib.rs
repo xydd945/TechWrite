@@ -2,9 +2,9 @@
 //! activity at startup. Each connection is explicitly opened and owned by the
 //! caller, and readers survive view changes and UI pauses.
 mod capture;
-mod pcie;
 #[cfg(any(windows, target_os = "linux"))]
 mod pcap;
+mod pcie;
 mod serial;
 mod sockets;
 use base64::{engine::general_purpose::STANDARD, Engine as _};
@@ -16,7 +16,7 @@ use std::{
     net::{SocketAddr, TcpStream, UdpSocket},
     process::Child,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Condvar, Mutex,
     },
     thread,
@@ -62,6 +62,7 @@ struct Options {
     interfaces: Vec<String>,
     capture_port: u16,
     capture_protocol: String,
+    capture_all_ports: bool,
     consent: bool,
     device: String,
     block_bytes: usize,
@@ -90,6 +91,9 @@ struct Link {
     output: Mutex<Output>,
     clients: Mutex<BTreeMap<String, TcpStream>>,
     capture: Mutex<Option<Child>>,
+    // Native capture only. Do not report external BPF rejects as zero.
+    observed: AtomicU64,
+    filtered: AtomicU64,
     server: bool,
 }
 impl Link {
@@ -102,6 +106,8 @@ impl Link {
             output: Mutex::new(Output::Unsupported),
             clients: Mutex::default(),
             capture: Mutex::default(),
+            observed: AtomicU64::new(0),
+            filtered: AtomicU64::new(0),
             server,
         })
     }
@@ -167,6 +173,11 @@ impl Link {
         let mut reply = json!({"items":items,"closed":q.closed&&q.pending.is_empty(),"error":q.error,"pending":q.bytes});
         drop(q);
         self.space.notify_all();
+        let filtered = self.filtered.load(Ordering::Relaxed);
+        let observed = self.observed.load(Ordering::Relaxed);
+        if observed != 0 {
+            reply["captureStats"] = json!({"observed":observed,"filtered":filtered});
+        }
         if self.server {
             let clients = self.clients.lock().unwrap();
             reply["peers"] = json!(clients.keys().collect::<Vec<_>>());
@@ -205,7 +216,7 @@ impl Link {
                     } else {
                         sockets::address(&peer, true)?
                     };
-                    let n = sockets::send_udp(socket,&bytes,target).map_err(err)?;
+                    let n = sockets::send_udp(socket, &bytes, target).map_err(err)?;
                     if n != bytes.len() {
                         return Err("未发送整个 UDP 数据报".into());
                     }
