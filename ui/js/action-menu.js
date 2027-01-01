@@ -294,6 +294,7 @@
     if(destination && root.ownerDocument!==destination.ownerDocument) destination.appendChild(root);
     if(modal && owner!==modal) modal.appendChild(root);
     current={root,owner,zone,panel,x,y,valid,origin,trigger,onClose,onCycle,alternates:new WeakMap(),stack:[],hover:0,text:'',time:0};
+    current.anchor=trigger?.getBoundingClientRect?.();
     const entry=render(root,groups);
     position(root,x,y);
     if(keyboard)focusItem(entry,enabled(entry)[0]);
@@ -389,7 +390,12 @@
     if(!current)return;
     const i=current.stack.findIndex(t=>t.menu===e.target);
     if(i>=0 && i<current.stack.length-1)trim(i+1);
-    else if(i<0&&!contains(e.target)&&e.target?.contains?.(current.trigger))hide();
+    else if(i<0&&!contains(e.target)&&e.target?.contains?.(current.trigger)){
+      // A reveal scroll may have finished before the right click, while its
+      // event is still queued. Only dismiss if the anchor actually moved.
+      const before=current.anchor,after=current.trigger?.getBoundingClientRect?.();
+      if(!before||!after||after.left!==before.left||after.top!==before.top)hide();
+    }
   },true);
   document.addEventListener('sf:sash-drag-start',()=>hide());
   document.addEventListener('sf:dock-panel-shown',()=>{

@@ -17,6 +17,22 @@ module.exports=async function({page,ev,wait,shot}){
   });
   console.log('DPR / legacy alpha pixels / remaining alpha pixels',JSON.stringify(samples));
   assert(samples.every(([,old,n])=>n===0));
+  // Revealing a row and opening its menu can happen in the same frame.
+  const menuStates=await page.evaluate(async()=>{
+    const viewport=document.createElement('div'),row=document.createElement('button');
+    viewport.style.cssText='position:fixed;top:100px;left:100px;width:200px;height:150px;overflow:auto';
+    row.style.cssText='display:block;margin:160px 0 300px';row.textContent='Target';
+    const paint=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())));
+    viewport.append(row);document.body.append(viewport);
+    try{
+      viewport.scrollTop=100;
+      row.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:110,clientY:165}));
+      await paint();const afterReveal=SF.actionMenu.isOpen();
+      viewport.scrollTop+=20;await paint();
+      return [afterReveal,SF.actionMenu.isOpen()];
+    }finally{SF.actionMenu.hide();viewport.remove();}
+  });
+  assert.deepEqual(menuStates,[true,false],'keep menus on a queued scroll, close them when the row moves');
   await page.evaluate(()=>{
     SF.layoutStudio.apply('wave');
     const data=SF.samples.atlas(),seed=data.signals[0];
