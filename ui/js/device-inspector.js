@@ -17,7 +17,7 @@
     const info=s.inspect(item.index),bytes=item.bytes,head=el('div','io-detail-head');
     const copy=btn('复制 HEX','copy',handle(()=>navigator.clipboard.writeText(wire.hex(bytes))));
     head.append(el('strong','','#'+(item.index+1)+' · '+info.label),copy);
-    const stamp=note(item.time==null?'没有原始时间戳':item.time+' ns · UTC '+time(item.time));
+    const stamp=note(item.time==null?'没有原始时间戳':item.time+' ns · UTC '+time(item.time)+String(item.time%1000n).padStart(3,'0'));
     const meta=note([item.peer&&item.peer!==s.id?item.peer:'',item.channel||'',item.bytes.length+' B',
       item.original>item.bytes.length?'原长 '+item.original+' B':''].filter(Boolean).join(' · '));
     host.append(head,stamp,meta);

@@ -389,7 +389,13 @@
     if(!current)return;
     const i=current.stack.findIndex(t=>t.menu===e.target);
     if(i>=0 && i<current.stack.length-1)trim(i+1);
+    else if(i<0&&!contains(e.target)&&e.target?.contains?.(current.trigger))hide();
   },true);
+  document.addEventListener('sf:sash-drag-start',()=>hide());
+  document.addEventListener('sf:dock-panel-shown',()=>{
+    if(current&&current.trigger&&(!current.trigger.isConnected||current.trigger.closest?.('[inert], [hidden]')||
+      current.trigger.checkVisibility?.({visibilityProperty:true})===false))hide();
+  });
   window.addEventListener('resize',()=>hide());
   window.addEventListener('blur',()=>hide());
   SF.actionMenu={show,hide,position,contains,isOpen:()=>!!current};

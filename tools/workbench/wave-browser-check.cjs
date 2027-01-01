@@ -25,7 +25,7 @@ module.exports=async({page,ev,wait,shot,native=false,root})=>{
   await host.waitFor();await wait(650);
   const initial=await ev('({openMs,total:SF.scope.info().signals.length,visible:SF.hdl.laneModel?.().length??Object.values(SF.hdl._opts()).filter(o=>!o.hidden).length,rows:document.querySelectorAll("#hdl-wave .hdl-wave-label").length,height:document.querySelector("#hdl-wave").scrollHeight})');
   console.log('Matrix',initial);
-  const rect=await host.boundingBox();
+  let rect=await host.boundingBox();
   await page.mouse.move(rect.x+rect.width*.68,rect.y+115);
   const full=await view();await page.mouse.wheel(0,-120);await wait(180);
   console.log('Plain wheel',full,await view());
@@ -39,7 +39,15 @@ module.exports=async({page,ev,wait,shot,native=false,root})=>{
   const query=async q=>{await search.fill(q);await wait(180)};
   const find=name=>lib.locator('[data-signal="'+name+'"]');
   const target='tb_top.u_dut.lane[1023].tdata';
+  assert(await lib.isHidden(),'a fresh recording keeps the catalog closed');
+  await host.focus();await page.keyboard.press('Control+a');
+  assert.deepEqual(await ev('SF.scope.names()'),await board());
+  await page.keyboard.press('Escape');
+  await ev('SF.waveBrowser.open()');
   await lib.waitFor();
+  await lib.locator('.wl-module').first().waitFor();await wait(150);
+  assert.equal(await lib.locator('.wl-signal').count(),0,'candidate modules start collapsed');
+  rect=await host.boundingBox();
   assert(await lib.locator('.wl-row').count()<45,'virtualized catalog');
   const original=await board();
   assert.equal(original.filter(n=>n.startsWith('tb_top.u_dut.lane[0].')).length,6);
@@ -94,7 +102,8 @@ module.exports=async({page,ev,wait,shot,native=false,root})=>{
   await wheel('Control',-120,x,y);
   assert((await view()).b-(await view()).a<200);
   await ev('SF.hdl.resetWaveView()');
-  await query('');await rows.hover();await page.mouse.wheel(0,740);await wait(300);
+  await query('');await lib.getByRole('button',{name:'展开所有模块'}).click();
+  await rows.hover();await page.mouse.wheel(0,740);await wait(300);
   assert(await rows.evaluate(n=>n.scrollTop>300));
   assert.equal(await host.evaluate(n=>n.scrollTop),position,'library scroll never moves the waveform');
   await shot('wave-selected');

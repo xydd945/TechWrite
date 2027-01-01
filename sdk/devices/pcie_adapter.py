@@ -26,6 +26,16 @@ class Backend:
                                  data=base64.b64encode(raw).decode()))
 
     def request(self, method, params):
+        if method == 'pcie.list':
+            family = params['family']
+            if self.opened or params['protocol'] != API or family not in FAMILIES:
+                raise ValueError('Unsupported discovery request')
+            features = (['transactions', 'tlp', 'dllp', 'generate']
+                        if family == 'analyzer' else ['dmaRead', 'dmaWrite'])
+            return dict(protocol=API, devices=[dict(
+                protocol=API, device='simulation-' + family, family=family,
+                label='Atlas / ' + family.upper() + ' 00', driver='virtual/1',
+                virtual=True, capabilities=features)])
         if method == 'pcie.hello':
             if self.opened or params['protocol'] != API or params['family'] not in FAMILIES:
                 raise ValueError('Unsupported protocol or device')

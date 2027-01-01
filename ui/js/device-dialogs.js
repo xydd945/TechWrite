@@ -22,14 +22,21 @@
     const remote=field('运行位置','',[['','本机'],...sources.map(s=>[s.sessionId,s.label])]);
     const alias=field('会话别名','',null,{placeholder:'可选，便于区分多台设备'});
     const ip=field('绑定地址','127.0.0.1',[['127.0.0.1','127.0.0.1 · 本机回环']]);
-    const local=num('本地端口',0,0,65535),target=field('目标 IP 与端口','127.0.0.1:9000');
+    const local=num('本地端口',0,0,65535),target=field('目标 IP 与端口','',null,{placeholder:'例如 192.168.1.10:9000'});
     const port=field('串口','',[]),baud=num('波特率',115200,1);
     const bits=field('数据位','8',['8','7','6','5']),stop=field('停止位','1',['1','2']);
     const parity=field('校验','none',[['none','无'],['even','偶校验'],['odd','奇校验']]);
     const flow=field('流控','none',[['none','无'],['hardware','RTS / CTS'],['software','XON / XOFF']]);
     const reconnect=check('断线后尝试重新连接同一端口');
     const serialPanel=form(labeled(port,baud),labeled(bits,stop,parity,flow),label(reconnect,'热插拔后请核对设备身份。RS-485 需使用能自动控制方向的适配器。'));
-    const bind=form(labeled(ip,local),note('端口填 0 会分配临时端口。监听地址决定哪些设备可以连接。'));
+    const bindHelp=note('');
+    function explain(){
+      bindHelp.textContent=(ip.value==='0.0.0.0'||ip.value==='::'?'监听所有网卡，请确认网络访问范围。':
+        ip.value==='::1'||ip.value.startsWith('127.')?'仅本机回环。接收开发板数据请选连接板卡的网卡。':'请让对端发往本机地址 '+ip.value+'。')+
+        (local.value==='0'?'端口 0 会随机分配，连接后可查看实际端口。':'接收端口 '+local.value+'。');
+    }
+    local.oninput=ip.onchange=explain;explain();
+    const bind=form(labeled(ip,local),bindHelp);
     const dest=form(label(target,'例如 127.0.0.1:9000，IPv6 地址使用方括号。UDP 可稍后填写。'));
     const driver=note(''),interfaces=el('div','device-interfaces'),protocol=field('测试协议','udp',[['udp','UDP'],['tcp','TCP']]);
     const testPort=num('测试端口',9000,1,65535),confirm=check('已获授权采集所选测试接口和端口');
@@ -55,6 +62,7 @@
           valid(ip,local);cfg.bind=(ip.value.includes(':')?'['+ip.value+']':ip.value)+':'+local.value;
         }
         if(kind!=='server')cfg.target=target.value.trim();
+        if(kind==='client'&&!cfg.target)throw Error('请指定 TCP 服务端的 IP 和端口');
       }
       const name=alias.value.trim()||cfg.port||(kind==='client'?cfg.target:types.find(x=>x[0]===kind)[1]);
       const s=new hub.Session(id,name,cfg,remote.value);
@@ -73,6 +81,10 @@
     async function load(force=false){
       const t=++token;
       const type=mode.value;
+      if(!serial){
+        dialog.confirm.textContent=({udp:'绑定并接收',server:'开始监听',client:'连接',capture:'开始采集'})[type];
+        target.placeholder=type==='udp'?'仅接收时留空':'服务端 IP:端口';
+      }
       bind.hidden=!['server','udp'].includes(type);dest.hidden=!['client','udp'].includes(type);
       serialPanel.hidden=type!=='serial';capture.hidden=type!=='capture';
       refresh.hidden=type==='client'||type==='loop';
@@ -92,24 +104,34 @@
             if(port.value!==before)port.onchange();
           }
         }else if(type==='capture'){
+          if(sig===latest)return;
+          const keep=new Set([...devices()].map(d=>d.value));
+          confirm.checked=false;
           driver.textContent=result.driver+' · '+result.interfaces.length+' 个接口';
           tip.textContent='只需记录本应用收发时，可直接在 TCP 或 UDP 会话中点击“录制”，无需管理员权限。';
           interfaces.replaceChildren(...result.interfaces.map(([id,name])=>{
-            const input=check(name);input.value=id;return label(input);
+            const input=check(name);input.value=id;input.checked=keep.has(id);return label(input);
           }));
         }else{
-          const seen=new Set(['127.0.0.1']);
-          options(ip,[['127.0.0.1','127.0.0.1 · 回环'],...result.filter(v=>!seen.has(v.ip)&&seen.add(v.ip)).map(v=>[v.ip,v.ip+' · '+v.name])]);
+          if(sig===latest)return;
+          const seen=new Set(['127.0.0.1','0.0.0.0','::']),prior=ip.value;
+          options(ip,[['127.0.0.1','127.0.0.1 · 仅本机'],['0.0.0.0','0.0.0.0 · 全部 IPv4 网卡'],
+            ...result.filter(v=>!seen.has(v.ip)&&seen.add(v.ip)).map(v=>[v.ip,v.ip+' · '+v.name]),['::','[::] · 全部 IPv6 网卡']]);
+          explain();
+          if(prior&&prior!==ip.value){ip.selectedIndex=-1;bindHelp.textContent='原网卡已移除，请重新选择监听地址';}
+          tip.textContent=type==='udp'?'目标地址仅用于发送。接收端口由本地端口决定。':'服务端等待客户端连接后可以回复。';
         }
         latest=sig;
       }catch(e){if(t===token){latest='';tip.textContent=reason(e);tip.dataset.error='true';port.replaceChildren();interfaces.replaceChildren();}}
       finally{if(t===token)loading=false;}
     }
-    mode.onchange=remote.onchange=()=>{delete tip.dataset.error;load(true);};
+    mode.onchange=remote.onchange=()=>{delete tip.dataset.error;tip.textContent='';load(true);};
     const top=labeled(remote,mode);
     dialog.body.append(top,bind,dest,serialPanel,capture,label(alias),row(refresh,tip));
     dialog.show(mode);load(true);
-    const watcher=setInterval(()=>{if(!loading&&mode.value==='serial'&&dialog.dialog.open)load();},2200);
+    const watcher=setInterval(()=>{
+      if(!loading&&dialog.dialog.open&&!dialog.confirm.disabled&&['serial','udp','server','capture'].includes(mode.value))load();
+    },2200);
     dialog.dialog.addEventListener('close',()=>{token++;clearInterval(watcher);},{once:true});
   }
   function decode(s){

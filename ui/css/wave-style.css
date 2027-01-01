@@ -1,0 +1,25 @@
+/* Color overrides are opt-in, keeping all theme/palette defaults intact. */
+.wave-style-preview{box-sizing:border-box;display:block;flex:none;width:100%;height:auto;max-height:142px;border:1px solid var(--line);border-radius:7px;background:var(--preview-background,var(--paper));font-family:var(--font-mono)}
+.wave-preview-name{font-size:var(--wave-demo-size)}
+.wave-preview-line{stroke-width:var(--wave-demo-weight)}
+.wave-color-grid{display:grid;gap:6px 16px;grid-template-columns:repeat(auto-fit,minmax(min(238px,100%),1fr))}
+.wave-swatch{display:grid;grid-template-columns:minmax(54px,1fr) 32px 84px 28px;align-items:center;gap:6px;padding:4px 0}
+.wave-swatch span{font-size:12px}
+.wave-swatch .lab-control[type=color]{box-sizing:border-box;cursor:pointer;width:32px;height:28px;min-width:0;padding:2px;border-radius:5px}
+.wave-swatch input[type=color]::-webkit-color-swatch-wrapper{padding:1px}
+.wave-swatch input[type=color]::-webkit-color-swatch{border-radius:3px;border:0}
+.wave-swatch input.lab-control:not([type=color]){width:100%;min-width:0;box-sizing:border-box;font:12px var(--font-mono);padding-inline:7px}
+.wave-swatch input:invalid{border-color:var(--term-red)}
+.wave-swatch[data-custom=false] input[type=color]{opacity:.55}
+.lab-modal .wave-swatch button{padding:4px;min-width:26px;justify-content:center}
+.wave-color-chips{display:flex;flex-wrap:wrap;gap:8px;padding:6px 2px}
+.lab-modal .wave-color-chips button{min-width:24px;width:25px;height:25px;border:2px solid var(--paper);border-radius:50%;box-shadow:0 0 0 1px var(--line);background:var(--color);padding:0}
+.lab-modal .wave-color-chips button:hover{background:var(--color);box-shadow:0 0 0 2px var(--accent)}
+.wave-picked-count{color:var(--accent);white-space:nowrap;flex:none;font-variant-numeric:tabular-nums}
+#hdl-wave[data-wave-background],#hdl-wave[data-wave-background] .hdl-wave-viewport{background:var(--wave-custom-background)}
+#hdl-wave[data-ink-grid] :is(.hdl-wave-grid,.hdl-wave-base,.hdl-wave-tick){stroke:var(--wave-custom-grid)}
+#hdl-wave[data-ink-value] :is(.desk-readout,.hdl-wave-busval){fill:var(--wave-custom-value)}
+#hdl-wave[data-ink-selection] .wave-selection-ink{fill:var(--wave-custom-selection);opacity:.19}
+#hdl-wave[data-ink-selection] .hdl-wave-label.is-selected{fill:var(--wave-custom-selection)}
+#hdl-wave .hdl-wave-label.is-selected{font-weight:650}
+.wave-area .wave-library .wl-signal .wl-symbol{font-size:var(--wave-name-size,inherit)}

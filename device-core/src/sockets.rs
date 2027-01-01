@@ -30,6 +30,13 @@ fn configure(stream: &TcpStream) -> Result<()> {
     stream.set_read_timeout(Some(TIMEOUT)).map_err(err)?;
     stream.set_write_timeout(Some(WRITE_TIMEOUT)).map_err(err)
 }
+
+// A peer rejecting a datagram is not the end of this unconnected listener.
+// Windows reports a previous ICMP port-unreachable on the next recv_from.
+fn udp_peer_error(kind: std::io::ErrorKind) -> bool {
+    use std::io::ErrorKind::{ConnectionRefused, ConnectionReset};
+    matches!(kind, ConnectionReset | ConnectionRefused)
+}
 pub(super) fn open(link: &Arc<Link>, opts: Options) -> Result<Value> {
     let worker = link.clone();
     match opts.kind.as_str() {
@@ -42,14 +49,28 @@ pub(super) fn open(link: &Arc<Link>, opts: Options) -> Result<Value> {
             };
             let socket = UdpSocket::bind(bind).map_err(err)?;
             let endpoint = socket.local_addr().map_err(err)?;
+            let sock = socket2::SockRef::from(&socket);
+            let _ = sock.set_recv_buffer_size(4 * 1024 * 1024);
+            let receive_buffer = sock.recv_buffer_size().ok();
             socket.set_read_timeout(Some(TIMEOUT)).map_err(err)?;
             socket.set_write_timeout(Some(WRITE_TIMEOUT)).map_err(err)?;
             *link.output.lock().unwrap() = Output::Udp(socket.try_clone().map_err(err)?, target);
             background("udp", move || {
                 let mut buf = vec![0u8; 65536];
+                let mut warned = None::<std::time::Instant>;
                 while !worker.stopped() {
                     match socket.recv_from(&mut buf) {
                         Ok((n, from)) => worker.received(&from.to_string(), &buf[..n]),
+                        Err(e) if udp_peer_error(e.kind()) => {
+                            if warned.is_none_or(|last| last.elapsed() >= Duration::from_secs(1)) {
+                                worker.status(
+                                    "",
+                                    "warning",
+                                    "UDP 对端拒绝了数据报，请核对目标端口。仍在监听",
+                                );
+                                warned = Some(std::time::Instant::now());
+                            }
+                        }
                         Err(e)
                             if matches!(
                                 e.kind(),
@@ -67,7 +88,9 @@ pub(super) fn open(link: &Arc<Link>, opts: Options) -> Result<Value> {
                     }
                 }
             })?;
-            Ok(json!({"local":endpoint,"target":target,"kind":"udp"}))
+            Ok(
+                json!({"local":endpoint,"target":target,"kind":"udp","receiveBuffer":receive_buffer}),
+            )
         }
         "client" => {
             let target = address(&opts.target, true)?;
@@ -136,4 +159,11 @@ fn accept(link: &Arc<Link>, stream: TcpStream, address: &str) -> Result<()> {
         return Err(e);
     }
     Ok(())
+}
+
+#[test]
+fn udp_only_retries_peer_notifications() {
+    use std::io::ErrorKind::*;
+    assert!(udp_peer_error(ConnectionReset) && udp_peer_error(ConnectionRefused));
+    assert!(!udp_peer_error(PermissionDenied) && !udp_peer_error(InvalidInput));
 }

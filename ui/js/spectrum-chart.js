@@ -155,8 +155,7 @@
         if(surface.width!==pw)surface.width=pw;
         if(surface.height!==ph)surface.height=ph;
         const ctx=surface.getContext('2d');
-        ctx.setTransform(ratio,0,0,ratio,0,0);
-        ctx.clearRect(0,0,width,height);
+        SF.plotSurface.begin(ctx,ratio);
         const grid=get('--line-soft');
         let maximum=0;
         for(const entry of data)for(let i=1;i<entry.points.length;i+=2)maximum=Math.max(maximum,entry.points[i]);

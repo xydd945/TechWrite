@@ -73,7 +73,7 @@
     function resize() {
       if (suspended()) return;
       if (!canvas.offsetWidth || !canvas.offsetHeight) return;
-      const ratio = window.devicePixelRatio || 1;
+      const ratio = SF.plotSurface.ratio(canvas);
       if (w === canvas.clientWidth && h === canvas.clientHeight && ratio === dpr) return;
       w = canvas.clientWidth; h = canvas.clientHeight; dpr = ratio;
       canvas.width = Math.round(w*dpr);
@@ -236,8 +236,7 @@
       if (!graph || !w || !h || suspended() || !canvas.offsetWidth) return;
       const start=performance.now();
       if (!palette) palette = theme();
-      ctx.setTransform(dpr,0,0,dpr,0,0);
-      ctx.clearRect(0,0,w,h);
+      SF.plotSurface.begin(ctx,dpr);
       ctx.textBaseline='middle';
       const s = view.scale;
       const active=hovered || graph.owner.get(current);

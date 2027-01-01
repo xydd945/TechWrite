@@ -52,14 +52,14 @@
   }
   function pause(s){
     s.paused=!s.paused;
-    if(s.paused)s.frozen=s.matches.length;
+    if(s.paused){s.frozen=s.matches.length;s.pausedAt=s.raw.length;}
     refresh(s.panel,true);
   }
   function commandList(id){
     const s=active(id),pcie=id==='lab-pcie',network=id==='lab-network';
     const ready=!!s,has=!!s?.raw.length,rows=!!s?.items.length,live=!!s?.streaming;
     const send=!!s?.writable&&!s.job&&(s.kind!=='server'||!!s.peer);
-    const yes=feature=>!!s?.bridge?.can(feature);
+    const yes=feature=>!!(s?.bridge?.can(feature)||s?.endpoint?.capabilities?.includes(feature));
     const cmd=(key,label,glyph,run,enabled=true,why='请先打开会话',core=0)=>({
       id:id+'.'+key,label,glyph,core,action:attempt(run),disabled:!enabled,reason:why
     });
@@ -84,7 +84,7 @@
     if(network)result.push(cmd('capture','选择授权测试接口…','ethPort',()=>dialog.connect(id,'capture')));
     if(!pcie)result.push(cmd('modbus','生成 Modbus 寄存器报文…','registers',()=>dialog.modbus(s,(v,m)=>compose(s,v,m)),ready&&s.kind!=='offline'&&s.kind!=='capture','请打开可发送的端口'));
     if(pcie)result.push(
-      cmd('features','查看设备能力…','pciePort',()=>SF.pcie.capabilities(s),!!s?.bridge?.info,'请先连接 PCIe 适配器'),
+      cmd('features','查看设备能力…','pciePort',()=>SF.pcie.capabilities(s),!!s?.endpoint?.capabilities,'请先连接 PCIe 适配器'),
       cmd('generate','生成测试报文…','up',()=>SF.pcie.generate(s),live&&yes('generate'),'需单独开放报文生成功能，DMA 不等于发包'),
       ...['transactions','tlp','dllp'].map(k=>cmd('only-'+k,'筛选'+SF.pcie.features[k],'search',()=>{
         const ui=surfaces.get(id);ui.search.value=k==='transactions'?'transaction':k;ui.search.oninput();
@@ -110,25 +110,29 @@
       {title:s.name+' · #'+(item.index+1),items:[
         {label:'复制原始 HEX',glyph:'copy',action:attempt(()=>navigator.clipboard.writeText(wire.hex(item.bytes)))},
         {label:'复制已解析字段',glyph:'copy',action:attempt(()=>navigator.clipboard.writeText(JSON.stringify(s.inspect().fields,null,2)))},
+        ...(s.kind==='udp'&&item.peer&&item.direction==='rx'?[{label:'将 '+item.peer+' 设为发送目标',glyph:'ethPort',action:()=>{
+          s.peer=item.peer;const ui=surfaces.get(s.panel);if(ui?.bound===s){ui.udp.value=s.peer;ui.text.focus();refresh(s.panel,true);}
+        }}]:[]),
         {label:'填入发送区',glyph:'edit',action:()=>compose(s,wire.hex(item.bytes)),disabled:!s.writable,title:'需要已连接的收发设备'}]},
       {items:commands('decode','stats','channels','wave','fft')},
       {items:commands('report','export')}
     ];
-    SF.appActions.openContextMenu(groups,e.clientX,e.clientY);
+    SF.appActions.openContextMenu({groups,zone:'device-record',panel:s.panel,trigger:surfaces.get(s.panel)?.lines},e.clientX,e.clientY);
   }
   function renderLine(ui,i){
     const s=ui.bound;if(!s)return null;
     const index=s.matches[i],data=s.items[index];
     if(!data)return null;
-    const b=el('button','io-line');b.type='button';b.dataset.itemIndex=index;b.dataset.direction=data.direction||'';
+    const b=el('button','io-line');b.type='button';b.dataset.ownContextMenu='';b.dataset.itemIndex=index;b.dataset.direction=data.direction||'';
     const bad=!!data.errors.length;
     const text=previewText(data.bytes,s.format);
     const dir=el('b','',data.direction==='tx'?'TX':data.direction==='rx'?'RX':'—');
     const bytes=el('code','',s.format==='hex'&&data.summary?data.summary+'   ·   '+text:text);
-    b.append(el('span','',index+1),el('time','',inspect.time(data.time)),dir,el('span','',data.label),el('span','',data.bytes.length),bytes);
+    const origin=data.channel||data.peer||(data.transport==='simulation'?'模拟数据':data.transport)||'—';
+    b.append(el('span','',index+1),el('time','',inspect.time(data.time)),dir,el('span','',data.label),el('span','',data.bytes.length),bytes,el('span','io-origin',origin));
     if(bad){b.classList.add('is-error');b.title=data.errors.join(' · ');}
     else if(data.gap){b.classList.add('is-gap');b.title='序号缺失 '+data.gap+' · '+text;}
-    else b.title=[data.peer===s.id?'':data.peer,text].filter(Boolean).join(' · ');
+    else b.title=[origin,text].filter(Boolean).join(' · ');
     b.onclick=()=>s.select(index);
     b.ondblclick=()=>{
       if(s.waveRef?.revision===SF.scope.info().id){
@@ -141,6 +145,67 @@
     return b;
   }
   function previewText(bytes,mode){return data.display(bytes.subarray(0,80),mode)+(bytes.length>80?' …':'');}
+  const units=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KiB':(n/1048576).toFixed(2)+' MiB';
+  function address(s){
+    const p=s.endpoint||{};
+    switch(s.kind){
+      case 'udp':return 'UDP  '+(p.local||s.options.bind);
+      case 'server':return 'TCP LISTEN  '+(p.local||s.options.bind)+'   ·   '+s.peers.length+' 客户端';
+      case 'client':return 'TCP  '+(p.local||'…')+' → '+(p.target||s.options.target);
+      case 'capture':return s.options.captureProtocol.toUpperCase()+'  :'+s.options.capturePort+' · '+s.options.interfaces.length+' 个接口';
+      case 'pcie':return [p.virtual?'模拟':'',p.device||s.name,p.driver].filter(Boolean).join(' · ');
+      default:return s.name;
+    }
+  }
+  function idle(s){
+    if(s.error)return s.error;
+    if(s.state==='opening')return '正在打开接收端…';
+    if(!s.streaming)return s.state==='loading'?'正在读取记录…':'暂无记录';
+    if(s.matcher.pending())return '已接收 '+s.matcher.pending()+' B，正在等待完整帧。检查帧长、帧头或分隔符';
+    if(s.kind==='pcie')return s.bridge?.info?.virtual&&s.writable?'虚拟 DMA 已就绪。发送字节后可在这里查看回环数据':'正在等待设备记录，检查接收队列与板端数据源';
+    if(s.kind==='capture')return '等待匹配的报文，检查所选网卡、协议、端口和授权';
+    if(s.kind==='udp'||s.kind==='server'){
+      const local=s.endpoint?.local||'';
+      if(s.kind==='server'&&s.peers.length)return '已有客户端连接，正在等待数据';
+      return '监听 '+local+(/^(127\.|\[::1\])/.test(local)?' · 仅限本机，接收板卡数据请新建会话并选择物理网卡':' · 检查发送端目标地址和端口');
+    }
+    return '已连接，等待数据…';
+  }
+  function monitor(ui,s){
+    const put=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
+    const end=address(s);
+    put(ui.endpoint,end);ui.endpoint.title=end;
+    ui.copy.hidden=!s.endpoint?.local;
+    for(const d of ['rx','tx']){
+      const n=s[d+'Count'],size=s[d+'Bytes'];
+      put(ui[d],n.toLocaleString()+'  ·  '+units(size));
+      ui[d].title=n+' 条记录，'+size+' 字节';
+    }
+    const count=s.raw.length;
+    const now=performance.now();
+    if(!ui.sample||ui.sample.session!==s||count<ui.sample.count)ui.sample={count,now,session:s,rate:'—'};
+    const sample=ui.sample,delta=now-sample.now;
+    if(delta>=600){
+      sample.rate=Math.round((count-sample.count)*1000/delta).toLocaleString()+' 条/s';
+      sample.count=count;sample.now=now;
+    }
+    put(ui.rate,s.streaming?sample.rate:'离线');
+    ui.rate.hidden=!s.streaming;
+    ui.pause.hidden=!s.streaming;
+    put(ui.pause,s.paused?'恢复显示':'暂停显示');
+    ui.pause.setAttribute('aria-pressed',String(s.paused));
+    ui.extra.hidden=s.kind!=='pcie'||!s.endpoint?.capabilities;
+    ui.generate.hidden=!(s.streaming&&s.bridge?.can('generate'));
+    ui.clear.hidden=!s.query.term&&!s.query.direction&&!s.query.errors;
+    const hint=s.error||(
+      s.paused?'列表暂停中 · 仍在接收，新增 '+Math.max(0,count-(s.pausedAt??count))+' 条':
+      s.message?s.message:
+      s.backlog?'正在处理积压记录':
+      s.streaming&&s.kind==='udp'&&s.txCount&&!s.rxCount?'尚未收到回复，核对对端发送目标和本地端口':'');
+    ui.notice.hidden=!hint;ui.notice.dataset.error=String(!!s.error);
+    put(ui.alert,hint);ui.alert.title=hint;
+    ui.reveal.hidden=!s.paused;ui.retry.hidden=!s.error||s.kind==='offline'||s.kind==='capture';
+  }
   function refresh(id,force=false){
     const ui=surfaces.get(id);
     if(!ui)return;
@@ -173,14 +238,16 @@
       ui.search.value=ui.text.value='';return;
     }
     tabs(ui,s);
+    monitor(ui,s);
     if(change){
       ui.bound=s;ui.seen=undefined;ui.peerKey=null;ui.followTail=s.follow;ui.detail.scrollTop=0;
       ui.search.value=s.query.term||'';ui.direction.value=s.query.errors?'error':s.query.direction||'';
       ui.display.value=s.format;ui.mode.value=s.draftMode||'hex';ui.text.value=s.draft||'';
-      ui.udp.value=s.peer||'';ui.udp.placeholder=s.endpoint?.target||'目标 IP:端口';
+      ui.udp.value=s.peer||'';
       ui.mode.onchange();
     }
     const m=s.metrics;
+    ui.udp.placeholder=s.endpoint?.target||'目标 IP:端口';
     ui.status.dataset.state=s.state;ui.status.textContent=stateLabels[s.state];
     ui.info.textContent=[s.error,s.paused?'列表已暂停':'',s.endpoint?.local,s.hostLabel&&s.hostLabel!=='local'?s.hostLabel:'',
       s.bridge?.info?.virtual?'虚拟设备':'',s.spec.parser==='auto'?'自动识别':wire.title[s.spec.parser]||s.spec.parser,
@@ -198,13 +265,14 @@
     if(!ui.peer.hidden&&ui.peerKey!==s.peers.join()){
       options(ui.peer,[['','选择客户端'],...s.peers],s.peer);ui.peerKey=s.peers.join();
     }
-    ui.send.disabled=!s.writable||!!s.job||s.kind==='server'&&!s.peer;
-    ui.send.title=ui.send.disabled?'请连接发送端并选择目标':'发送 · Ctrl+Enter';
+    const noTarget=s.kind==='udp'&&!s.peer&&!s.endpoint?.target;
+    ui.send.disabled=!s.writable||!!s.job||s.kind==='server'&&!s.peer||noTarget;
+    ui.send.title=noTarget?'请填写 UDP 目标地址或右键回复接收端':ui.send.disabled?'请连接发送端并选择目标':'发送 · Ctrl+Enter';
     ui.editor.hidden=s.kind==='offline'||s.kind==='capture'||s.kind==='pcie'&&!s.bridge?.writable;
     ui.control.textContent=s.streaming||s.state==='opening'||s.state==='retry'?'断开':'重新连接';
     ui.control.hidden=s.kind==='offline'||s.kind==='capture'&&!s.streaming||s.working;
     ui.layout.dataset.plot=String(!!s.showPlot);
-    if(change||!s.paused||ui.renderSelection){
+    if(change||!s.paused||ui.renderSelection||s.state==='error'){
       ui.renderSelection=false;
       const count=s.paused?Math.min(s.matches.length,s.frozen??0):s.matches.length;
       const follow=!wb.locked(id)&&s.follow&&!s.paused&&!s.scanning;
@@ -213,10 +281,10 @@
       if(selected>=0&&selected<count)ui.table.select(selected,ui.jump||change);
       if(follow&&!ui.jump&&count>0&&ui.followTail)ui.lines.scrollTop=ui.lines.scrollHeight;
       ui.jump=false;
-      const entry=s.activeRow;
+      const entry=selected>=0?s.activeRow:count?s.items[s.matches[0]]:undefined;
       if(ui.seen!==entry){ui.seen=entry;ui.detail.scrollTop=0;inspect.inspect(ui.detail,s,entry);}
       ui.blank.hidden=!!count;
-      ui.blank.textContent=s.scanning?'正在筛选…':s.items.length?'没有匹配的记录':s.streaming?'已连接，等待数据…':'暂无记录';
+      ui.blank.textContent=s.scanning?'正在筛选…':s.paused?'显示已暂停，接收仍在继续':s.items.length?'没有匹配的记录，请清除筛选':idle(s);
       inspect.plot(ui.plot,s);
     }
     ui.follow.setAttribute('aria-pressed',String(s.follow&&!wb.locked(id)));
@@ -232,9 +300,34 @@
     surfaces.set(id,ui);const bound=()=>ui.bound;
     const run=k=>wb.invoke(id,id+'.'+k),on=(k,fn)=>{ui[k].onchange=fn;};
     const badge=el('span','io-illustration');badge.append(SF.glyph.icon(model.icon));
-    ui.empty.append(badge,el('strong','',model.title),el('p','',model.intro),
-      row(btn('新建会话',null,()=>run('connect'),'wb-accent'),btn('打开记录',null,()=>run('open'))),
-      btn(model.sample,null,()=>run('demo'),'io-example'));
+    const start=el('div','io-start'),choices=el('div','io-choices');
+    const sources=id==='lab-network'?[
+      ['udp','UDP 收发','绑定本地端口，收发独立数据报'],
+      ['server','TCP 服务端','监听连接，选择客户端回复'],
+      ['client','TCP 客户端','连接目标 IP 与端口'],
+      ['capture','网卡采集','按测试接口、协议与端口采集']
+    ]:id==='lab-pcie'?[
+      ['native','系统设备','发现本机或远端 DMA 接收通道'],
+      ['external','厂商适配器','枚举设备、链路记录与事务'],
+      ['virtual','虚拟设备','在本机验证 DMA 或 TLP / DLLP 回环']
+    ]:[['serial','串口连接','设置波特率、校验与流控'],['loop','虚拟串口','用已知数据检查 Modbus 链路']];
+    for(const [kind,title,subtitle] of sources){
+      const b=btn(title,null,()=>id==='lab-pcie'?SF.pcie.choose(kind):dialog.connect(id,kind),'io-choice');
+      b.dataset.kind=kind;b.replaceChildren(el('strong','',title),el('span','',subtitle),SF.glyph.icon('forward'));choices.append(b);
+    }
+    start.append(badge,el('strong','',model.title),el('p','',model.intro),choices,
+      row(btn('打开记录',null,()=>run('open')),btn(model.sample,null,()=>run('demo'),'io-example')));
+    ui.empty.append(start);
+    const strip=el('div','io-monitor');
+    ui.endpoint=el('span','io-endpoint');
+    ui.copy=formButton('copy','复制本地地址',attempt(()=>navigator.clipboard.writeText(bound().endpoint.local)));
+    ui.rx=el('span','io-rx');ui.tx=el('span','io-tx');ui.rate=el('span','io-rate');
+    ui.pause=btn('暂停显示',null,()=>pause(bound()));ui.pause.title='仅暂停列表，继续接收和录制';
+    ui.extra=btn('设备能力',null,()=>run('features'));ui.generate=btn('生成报文',null,()=>run('generate'));
+    strip.append(ui.status,ui.endpoint,ui.copy,ui.rx,ui.tx,ui.rate,ui.extra,ui.generate,ui.pause);
+    ui.notice=el('div','io-notice');ui.alert=el('span');ui.alert.setAttribute('role','status');
+    ui.retry=btn('重新连接',null,()=>run('reconnect'));ui.reveal=btn('恢复显示',null,()=>pause(bound()));
+    ui.notice.append(ui.alert,ui.reveal,ui.retry);
     const header=el('div','io-header');
     ui.search=field('查找字段、HEX 或文本','',null,{type:'search',placeholder:'筛选字段、字节或文本',spellcheck:false});
     ui.direction=field('收发方向','',[['','全部方向'],['rx','仅接收'],['tx','仅发送'],['error','异常']]);
@@ -249,9 +342,10 @@
     let filterTimer;
     ui.search.oninput=()=>{clearTimeout(filterTimer);filterTimer=setTimeout(applyFilter,110);};
     on('direction',applyFilter);on('display',()=>{bound().format=ui.display.value;ui.renderSelection=true;refresh(id,true);});
-    header.append(ui.search,ui.direction,ui.display,ui.follow,formButton('scopeDecode','解析与分帧',()=>run('decode')));
+    ui.clear=btn('清除筛选',null,()=>{clearTimeout(filterTimer);ui.search.value=ui.direction.value='';applyFilter();});
+    header.append(ui.search,ui.direction,ui.display,ui.clear,ui.follow,formButton('scopeDecode','解析与分帧',()=>run('decode')));
     const main=el('div','io-main'),head=el('div','io-columns');
-    for(const title of ['#','时间 UTC','方向','协议','B','数据'])head.append(el('span','',title));
+    for(const title of ['#','时间 UTC','方向','协议','B','数据',id==='lab-pcie'?'通道':'对端'])head.append(el('span','',title));
     main.append(head,ui.lines,ui.blank);
     ui.table=virtual(ui.lines,i=>renderLine(ui,i),28);
     ui.lines.addEventListener('wheel',e=>{if(e.deltaY<0&&bound()?.follow){bound().follow=false;refresh(id);}}, {passive:true});
@@ -259,12 +353,13 @@
     const rail=el('div','io-rail');
     ui.stats=btn('统计',null,()=>run('stats'));ui.report=btn('报告',null,()=>run('report'));
     ui.record=btn('录制',null,()=>run('record'));ui.stop=btn('停止',null,()=>run('stop'));ui.control=btn('断开',null,()=>run(['opening','online','retry'].includes(bound().state)?'disconnect':'reconnect'));
-    rail.append(ui.status,ui.info,ui.readout,ui.stats,ui.report,ui.record,ui.stop,ui.control);
+    rail.append(ui.info,ui.readout,ui.stats,ui.report,ui.record,ui.stop,ui.control);
     const entry=el('div','io-entry');
     ui.mode=field('发送编码','hex',dialog.modes);
     ui.peer=field('客户端','',[]);ui.udp=field('UDP 目标','');
     on('peer',()=>{bound().peer=ui.peer.value;refresh(id,true);});
-    ui.udp.oninput=()=>{bound().peer=ui.udp.value.trim();};
+    ui.udp.oninput=()=>{const s=bound();s.peer=ui.udp.value.trim();ui.send.disabled=!s.writable||!!s.job||!s.peer&&!s.endpoint?.target;
+      ui.send.title=ui.send.disabled?'请填写发送目标':'发送 · Ctrl+Enter';};
     ui.text=field('发送内容','',null,{rows:2,spellcheck:false});
     ui.text.oninput=()=>{bound().draft=ui.text.value;};
     on('mode',()=>{
@@ -284,11 +379,13 @@
     if(id!=='lab-pcie')entry.append(formButton('registers','生成寄存器报文',()=>run('modbus')));
     const send=el('div','io-submit');send.append(ui.text,ui.send);
     ui.editor.append(entry,send);
-    ui.desk.append(ui.tabs,header,ui.layout,ui.editor,rail);
+    ui.desk.append(ui.tabs,strip,ui.notice,header,ui.layout,ui.editor,rail);
     node.replaceChildren(ui.empty,ui.desk);draw(ui);
     const resizer=window.ResizeObserver&&new ResizeObserver(()=>refresh(id));resizer?.observe(ui.layout);
+    const meter=setInterval(()=>{if(ui.bound?.streaming&&node.isConnected&&node.clientWidth)monitor(ui,ui.bound);},1000);
     signal.addEventListener('abort',()=>{
-      resizer?.disconnect();clearTimeout(filterTimer);clearTimeout(ui.pending);ui.table.dispose();surfaces.delete(id);
+      resizer?.disconnect();clearInterval(meter);clearTimeout(filterTimer);clearTimeout(ui.pending);ui.table.dispose();
+      if(surfaces.get(id)===ui)surfaces.delete(id);
     },{once:true});
   }
   for(const [id,model] of Object.entries(panels)){
@@ -308,6 +405,7 @@
       if(event==='new')ui.followTail=true;
       if(event==='filter')ui.renderSelection=true;
     }
+    if(event==='data'&&s!==active(s.panel))return;
     refresh(s.panel,event!=='data'&&event!=='filter');
     if(event!=='data')wb.refresh();
   });

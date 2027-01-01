@@ -136,17 +136,20 @@
     let lines=[],starts=[],disposed=false;
     const format=t=>SF.traceData.scaled(t,seconds);
     const alive=()=>!disposed&&currentView()&&recording.valid();
-    let scroll=0,scheduled=0,reading=false,queued=false,cache,geometry,selected=null;
-    const rowHeight=s=>opts[s.name]?.height||32;
+    let scroll=0,scheduled=0,reading=false,queued=false,cache,geometry;
+    const selected=new Set();
+    const rowHeight=s=>Math.max(opts[s.name]?.height||32,(SF.waveStyle?.size()||12)+6);
+    const unsubscribeStyle=SF.waveStyle?.listen(()=>{indexRows();schedule();});
     function indexRows(){
       lines=board.indices.map(i=>signals[i]).filter(s=>Number.isInteger(s.id));
       starts=new Float64Array(lines.length+1);
       for(let i=0;i<lines.length;i++)starts[i+1]=starts[i]+rowHeight(lines[i]);
-      if(selected&&!lines.includes(selected))selected=null;
+      for(const s of selected)if(!board.has(board.index(s.name)))selected.delete(s);
+      canvas.dataset.selectedCount=String(selected.size);
     }
     function locate(name){
       const i=lines.findIndex(s=>s.name===name);if(i<0)return;
-      selected=lines[i];scroll=starts[i];schedule();
+      selected.clear();selected.add(lines[i]);scroll=starts[i];schedule();
     }
     function change(names,action){
       if(!alive())return;
@@ -162,9 +165,17 @@
       cache=null;indexRows();browser?.sync(board);schedule();
     });
     indexRows();browser?.sync(board);
-    canvas.onkeydown=e=>{if(e.key==='Escape'){selected=null;schedule();}};
+    const selectAll=()=>{selected.clear();for(const s of lines)selected.add(s);schedule();};
+    canvas.onkeydown=e=>{
+      if(e.defaultPrevented||e.isComposing)return;
+      if(e.key==='Escape'){selected.clear();schedule();}
+      else if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='a')selectAll();
+      else return;
+      e.preventDefault();e.stopPropagation();
+    };
     const local=t=>Number(t-base);
     function schedule(){
+      canvas.dataset.selectedCount=String(selected.size);
       if(!scheduled&&alive())scheduled=requestAnimationFrame(()=>{scheduled=0;draw();});
     }
     function draw(){
@@ -172,7 +183,7 @@
       const width=canvas.clientWidth,height=canvas.clientHeight;
       if(width<3||height<3)return;
       const {a,b}=recording.view,span=b-a;if(!(span>0))return;
-      const label=Math.min(203,width*.39),dx=(width-label)/span;
+      const label=Math.min(Math.max(203,(SF.waveStyle?.size()||12)*15),width*.39),dx=(width-label)/span;
       const maxScroll=Math.max(0,starts[lines.length]-Math.max(1,height-33));
       scroll=clamp(scroll,0,maxScroll);
       const rows=[],bounds=[];
@@ -222,32 +233,35 @@
       const pw=Math.round(width*ratio),ph=Math.round(height*ratio);
       if(canvas.width!==pw)canvas.width=pw;
       if(canvas.height!==ph)canvas.height=ph;
-      c.setTransform(ratio,0,0,ratio,0,0);
-      c.clearRect(0,0,width,height);
+      SF.plotSurface.begin(c,ratio);
       const style=getComputedStyle(canvas),ink=name=>style.getPropertyValue('--'+name).trim();
+      const custom=SF.waveStyle?.current()||{};
+      if(custom.background){c.fillStyle=custom.background;c.fillRect(0,0,width,height);}
       const x=t=>label+(t-a)*dx;
       c.font='12px Consolas, monospace';c.textBaseline='middle';
-      c.fillStyle=ink('desk-head');c.fillRect(0,0,label,height);
+      c.fillStyle=custom.background||ink('desk-head');c.fillRect(0,0,label,height);
       c.fillStyle=ink('ink-soft');c.fillText('浏览中 · '+lines.length,12,17);
       if(!lines.length)c.fillText('从上方信号库加入波形',12,63);
       const step=Math.max(1,Math.round(span/Math.max(1,Math.floor((width-label)/90))));
       for(let i=0;i<(width-label)/60+2;i++){
         const t=Math.ceil(a/step)*step+i*step;if(t>b)break;
-        c.fillStyle=ink('line');c.fillRect(x(t),33,1,height);
+        c.fillStyle=custom.grid||ink('line');c.fillRect(x(t),33,1,height);
         c.fillStyle=ink('ink-soft');c.fillText(format(t),x(t)+3,17);
       }
       c.fillStyle=ink('line');c.fillRect(label-1,0,1,height);
       c.save();c.beginPath();c.rect(0,33,width,Math.max(0,height-33));c.clip();
       for(let i=0;i<rows.length;i++){
         const {sig,top,h}=bounds[i],net=cache.columns.get(sig.id),y=top+h/2,half=SF.hdlWave.busHalf(h);
-        if(sig===selected){c.fillStyle=ink('accent-bg');c.fillRect(0,top,width,h);}
-        c.fillStyle=ink('ink');c.save();c.beginPath();c.rect(0,top,label-5,h);c.clip();
+        const color=SF.waveStyle?.line(opts[sig.name],sig.bits===1?'bit':'bus');
+        if(selected.has(sig)){c.fillStyle=custom.selection?custom.selection+'30':ink('accent-bg');c.fillRect(0,top,width,h);}
+        c.save();c.fillStyle=SF.waveStyle?.line(opts[sig.name],'name')||ink('ink');c.font=(custom.font||12)+'px Consolas, monospace';
+        c.beginPath();c.rect(0,top,label-5,h);c.clip();
         if(c.measureText(sig.name).width>label-16){c.textAlign='right';c.fillText(sig.name,label-9,y)}
         else c.fillText(sig.name,10,y);
         c.restore();
         if(!net?.at?.length)continue;
-        const trace={...sig,net};c.strokeStyle=ink(sig.bits===1?'desk-mint':'desk-violet');
-        c.lineWidth=1.4;c.fillStyle=c.strokeStyle;
+        const trace={...sig,net};c.strokeStyle=color||ink(sig.bits===1?'desk-mint':'desk-violet');
+        c.lineWidth=custom.weight||1.4;c.fillStyle=custom.value||c.strokeStyle;
         if(sig.bits===1)c.stroke(new Path2D(SF.vcd.bitPath(trace,0,a,b,label,dx,y-half,y+half,ratio)));
         else SF.vcd.runs(trace,a,b,(left,right)=>{
           const u=x(left),v=x(right),s=Math.min((v-u)*.3,6);
@@ -289,8 +303,9 @@
         return;
       }
       if(kind!=='zoom'){
-        if(selected&&kind==='shift'&&e.offsetY>=33){
-          (opts[selected.name]??={}).height=SF.hdlWave.resizeHeight(rowHeight(selected),delta);indexRows();schedule();
+        if(selected.size&&kind==='shift'&&e.offsetY>=33){
+          for(const sig of selected)(opts[sig.name]??={}).height=SF.hdlWave.resizeHeight(rowHeight(sig),delta);
+          indexRows();schedule();
         }else range(a+Math.sign(delta)*(b-a)*.15,b-a);
         return;
       }
@@ -300,14 +315,22 @@
     canvas.dataset.ownContextMenu='';
     canvas.oncontextmenu=e=>{
       const sig=geometry?.bounds.find(r=>e.offsetY>=r.top&&e.offsetY<r.top+r.h)?.sig;
-      if(sig&&alive())SF.waveDeck.nameMenu(e,[sig.name],canvas);
+      if(sig&&alive()){
+        if(!selected.has(sig)){selected.clear();selected.add(sig);schedule();}
+        const keys=[...selected].map(s=>s.name);
+        SF.waveDeck.nameMenu(e,keys,canvas,[{id:'wave.selectAdded',label:'全选已添加的信号',hint:'Ctrl+A',action:selectAll},
+          SF.waveStyle.tintItem(keys,opts,canvas,alive),{id:'wave.appearance',label:'波形外观与字号…',action:()=>SF.waveStyle.appearance(canvas.ownerDocument)}]);
+      }
     };
     canvas.onpointerdown=e=>{
       if(!geometry||e.button!==0||cancelZoom)return;
       canvas.focus({preventScroll:true});
       if(e.offsetX<geometry.label){
         const sig=geometry.bounds.find(r=>e.offsetY>=r.top&&e.offsetY<r.top+r.h)?.sig;
-        selected=sig===selected?null:sig;schedule();return;
+        const toggle=e.ctrlKey||e.metaKey,already=selected.has(sig);
+        if(!toggle)selected.clear();
+        if(sig&&!(toggle&&already))selected.add(sig);else if(already)selected.delete(sig);
+        schedule();return;
       }
       const {a,b,label,dx}=geometry,start=e.clientX;
       if(!e.shiftKey){
@@ -344,7 +367,7 @@
     };
     canvas.ondblclick=()=>{if(!lines.length)browser?.open();else range(0,extent)};
     const ro=new ResizeObserver(schedule);ro.observe(canvas);
-    entry.dispose=()=>{disposed=true;unsubscribe();browser?.dispose();cancelZoom?.();ro.disconnect();cancelAnimationFrame(scheduled);};schedule();
+    entry.dispose=()=>{disposed=true;unsubscribeStyle?.();unsubscribe();browser?.dispose();cancelZoom?.();ro.disconnect();cancelAnimationFrame(scheduled);};schedule();
   }
   function sync(){
     for(const [id,item] of independent)if(!SF.traceNative.compare(id)){

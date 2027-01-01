@@ -94,7 +94,7 @@
   }
   function lane(f,row,sig,label){
     const y=(row.top+row.bottom)/2-f.offset,l=row.lane;
-    const key=tone(sig,l.kind),ink='var(--desk-'+key+')',narrow=f.nameWidth<120;
+    const key=tone(sig,l.kind),ink=SF.waveStyle?.line(SF.hdl._opts()[sig.name],l.kind)||'var(--desk-'+key+')',narrow=f.nameWidth<120;
     label.setAttribute('x',narrow?8:30);label.setAttribute('y',y+4);
     if(f.record.origin===dataKey)label.textContent=l.name.replace(/^atlas_top\./,'');
     if(!narrow){
@@ -109,7 +109,8 @@
     if(!points)return;
     const key='desk-signal-'+row.lane.sig;
     const grad=svg(f.plot,'linearGradient',{id:key,x1:'0',x2:'0',y1:'0',y2:'1'});
-    for(const [offset,alpha] of [[0,.25],[1,0]])svg(grad,'stop',{offset,'stop-color':'var(--desk-mint)','stop-opacity':alpha});
+    const tone=SF.waveStyle?.line(SF.hdl._opts()[f.record.signals[row.lane.sig].name],'analog')||'var(--desk-mint)';
+    for(const [offset,alpha] of [[0,.25],[1,0]])svg(grad,'stop',{offset,'stop-color':tone,'stop-opacity':alpha});
     if(f.record.origin===dataKey){
       // Linear interpolation only for the equally spaced analogue demo.
       const sig=f.analog,samples=sig?.net;
@@ -226,7 +227,7 @@
       canvas.width=Math.round(W*ratio);canvas.height=Math.round(H*ratio);
     }
     const c=canvas.getContext('2d');if(!c)return;
-    c.setTransform(ratio,0,0,ratio,0,0);c.clearRect(0,0,W,H);
+    SF.plotSurface.begin(c,ratio);
     const total=Math.max(1,record.to),style=getComputedStyle(host),ink=style.getPropertyValue('--accent');
     range.textContent=td.scaled(v.b-v.a,record.seconds)+'   /   '+td.scaled(total,record.seconds);
     range.title=(record.origin===dataKey?'内置模拟数据 · ':'')+range.textContent;

@@ -143,7 +143,8 @@
 /* Signal controls and a fixed-size drawing surface for long waveforms. */
 .hdl-pane-wave .hdl-wave{padding:0;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-width:thin;overflow-anchor:none}
 .hdl-wave-track{position:relative;width:100%}
-.hdl-wave-track .hdl-wave-svg{position:sticky;top:0;width:100%}
+.hdl-wave-viewport{position:sticky;top:0;width:100%;contain:paint;isolation:isolate;overflow:clip;background:var(--paper)}
+.hdl-wave-track .hdl-wave-svg{width:100%;display:block}
 .hdl-wave-controls #hdl-wave-filter,.hdl-wave-drive input{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:5px;min-width:0;padding:4px 7px}
 .hdl-wave-controls #hdl-wave-filter{flex:1 1 94px;max-width:320px;margin-left:auto}
 .hdl-wave-controls #hdl-wave-filter:focus,.hdl-wave-drive input:focus{outline:1px solid var(--accent);outline-offset:-1px}

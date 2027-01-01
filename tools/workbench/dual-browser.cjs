@@ -50,6 +50,13 @@ try{
  const wait=(n=430)=>page.waitForTimeout(n),ev=s=>page.evaluate(s),shot=async n=>{await wait();await page.screenshot({path:'.tmp-workbench/results/dual-ui/'+n+'.png'})};
  await page.goto('http://localhost/index.html');await page.waitForFunction('!!window.SF?.dock?.isActive()',{},{timeout:10000});await wait(700);
 
+if(process.argv.includes('--surface-check')){
+ await require('./surface-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
+}
+if(process.argv.includes('--instruments')||process.argv.includes('--engineering')||process.argv.includes('--wave-style')){
+ const test=process.argv.includes('--instruments')?'instruments':process.argv.includes('--engineering')?'engineering':'wave-style';
+ await require('./'+test+'-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
+}
 if(process.argv.includes('--rtl-instance')){
  await require('./rtl-instance-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
 }

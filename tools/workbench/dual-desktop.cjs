@@ -60,7 +60,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  fs.mkdirSync(other);fs.writeFileSync(path.join(other,'Atlas.md'),'# Orion');
  fs.writeFileSync(path.join(other,'Makefile'),'build:\n\t@echo Orion\n');
  const large=path.join(root,'board1g.vcd');
- const scripted=['fsdb-native-check','rtl-instance-check','sftp-loopback','load-profile','tui-check','wave-dense','wave-tools','window-check','wave-large','avatar-surface','mermaid-zoom','motion-policy','markdown-only','avatar-tracking','external-models','hdl-schematic'].includes(process.env.DW_DUAL_CHECK);
+ const scripted=['surface-check','instruments-check','engineering-check','wave-style-check','fsdb-native-check','rtl-instance-check','sftp-loopback','load-profile','tui-check','wave-dense','wave-tools','window-check','wave-large','avatar-surface','mermaid-zoom','motion-policy','markdown-only','avatar-tracking','external-models','hdl-schematic'].includes(process.env.DW_DUAL_CHECK);
  if(scripted){
    if(process.env.DW_DUAL_CHECK==='rtl-instance-check'){
      for(const [file,source] of Object.entries(require('./rtl-instance-check.cjs').files))

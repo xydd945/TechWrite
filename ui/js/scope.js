@@ -65,9 +65,33 @@
     trigger('selection',names());paintSoon();wb.refresh();
   }
   function selectMany(pins){
-    selected.clear();for(const name of pins)selected.add(name);
-    anchor=names().at(-1);trigger('selection',names());paintSoon();wb.refresh();
+    selected.clear();anchor=null;
+    for(const name of pins){selected.add(name);anchor=name;}
+    trigger('selection',names());paintSoon();wb.refresh();
   }
+  function selectAdded(){
+    const board=source.roster?.(),list=board?.names()||source.displayed?.()||[];
+    selectMany(list);
+    host.focus({preventScroll:true});
+    return list.length;
+  }
+  // Do not consume Ctrl+A in the signal catalog, tool inputs or editor.
+  host.addEventListener('keydown',e=>{
+    if(e.defaultPrevented||e.isComposing||e.altKey||e.shiftKey||!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='a'||
+       e.target?.closest?.('input,textarea,select,[contenteditable=true]'))return;
+    e.preventDefault();e.stopPropagation();
+    if(!e.repeat)selectAdded();
+  });
+  const counter=document.createElement('span');
+  counter.className='wave-picked-count';counter.hidden=true;
+  counter.setAttribute('role','status');
+  document.getElementById('wave-foot')?.prepend(counter);
+  function countSelection(){
+    counter.hidden=!selected.size;
+    counter.textContent=selected.size?'已选 '+selected.size.toLocaleString()+' 路':'';
+    host.dataset.selectedCount=String(selected.size);
+  }
+  when('selection',countSelection);when('bind',countSelection);
   function down(e,lane,signals){
     if(e.target?.closest?.('[data-track-hit],[data-scope-command]'))return true;
     if(SF.measures?.down(e))return true;
@@ -106,7 +130,7 @@
   function decorate(frame,r,sig,text){
     if(selected.has(sig.name)){
       const h=r.bottom-r.top;
-      svg(frame.plot,'rect',{x:0,y:r.top-frame.offset,width:frame.W,height:h,fill:'var(--accent)',opacity:.1,'pointer-events':'none'});
+      svg(frame.plot,'rect',{class:'wave-selection-ink',x:0,y:r.top-frame.offset,width:frame.W,height:h,fill:'var(--accent)',opacity:.1,'pointer-events':'none'});
       text.classList.add('is-selected');
     }
     trigger('lane',frame,r,sig,text);
@@ -167,6 +191,7 @@
       {id:'wave.example',label:'载入模拟波形…',glyph:'hdl',action:demo,core:wave&&!valid?2:0},
       {id:'wave.signals',label:'信号库',glyph:'scopeAdd',action:browse,checked:!!SF.waveBrowser?.visible(),
         disabled:!s.signals.length,reason:'请先打开或采集波形',core:wave&&valid?2:0},
+      {id:'wave.selectAdded',label:'全选已添加的信号',hint:'Ctrl+A',glyph:'scopeAdd',action:selectAdded,disabled:!valid,reason:'请先打开或采集波形'},
       {id:'wave.selectAnalysis',label:'选择分析信号…',glyph:'scopeMeasure',action:viaMenu,disabled:!valid,reason:'请先打开或采集波形'},
       {id:'wave.overview',label:'波形全览',glyph:'zoom',action:()=>SF.hdl.resetWaveView(),disabled:!valid,reason:'请先采集或打开波形',core:wave?4:0},
       {id:'wave.zoom',label:'放大波形',glyph:'scopeIn',action:()=>source.zoom(.5),disabled:!valid,reason:'请先采集或打开波形'},
@@ -174,7 +199,7 @@
         disabled:s.stream?!SF.simSession?.capability(s.running?'pause':'resume'):s.offline||!s.circuit,reason:'需要可控制的仿真',core:wave&&!s.offline&&(s.stream||s.circuit)?1:0}
     ];
   });
-  SF.scope={source,host,td,info,lookup,when,trigger,svg,snapshot,bind,open,down,pick,selectMany,context,decorate,tap,paintSoon,demo,viaMenu,names,
+  SF.scope={source,host,td,info,lookup,when,trigger,svg,snapshot,bind,open,down,pick,selectMany,selectAdded,context,decorate,tap,paintSoon,demo,viaMenu,names,
     cursor:()=>at,setTime,revision:()=>rev,
     state:()=>{trigger('state');wb.refresh();},
     sample:t=>{trigger('sample',t);},

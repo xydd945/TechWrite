@@ -81,12 +81,12 @@
         group([...map.values()].filter(c=>c.id.startsWith('trace.switch.'))),
         group(set('wave.copy wave.sim.export'),remotes,set('trace.cache trace.inventory')),
         group(cmd(viewId),cmd('wave.clear'))],
-      signals:[group(set('wave.signals wave.filter wave.selectAnalysis')),
+      signals:[group(set('wave.signals wave.filter wave.selectAdded wave.selectAnalysis wave.tint')),
         group(set('wave.showAll wave.recommended wave.empty')),
         group(set('wave.group wave.expandCollections wave.collapseCollections')),
         group(set('wave.expression wave.arrange wave.edit wave.undo wave.redo'))],
       view:[group(set('wave.zoom wave.out wave.overview trace.goto')),
-        group(branch('wave.colors','波形配色','tune',choose('scheme')),
+        group(cmd('wave.appearance'),branch('wave.colors','波形配色','tune',choose('scheme')),
           {...branch('wave.units','横轴单位','clock',choose('unit')),disabled:!!(w.info().offline||w.info().stream),title:'内置仿真的刻度可按节拍换算。文件沿用记录单位。'},
           cmd('protocol.visible'),cmd('wb.lock')),
         group(set('wb.properties wb.window wave.customize'))],
@@ -259,7 +259,7 @@
       }))));
       style.unshift({id:'lane.analog',label:opts.analog?'改回数字波形':'转模拟波形',glyph:'hdl',action:()=>patch({analog:!opts.analog,bus:true})});
     }
-    if(sig)first.push(sub('style','信号显示','tune',style),{id:'lane.hide',label:count>1?'移出所选 '+count+' 路':'隐藏此信号',glyph:'minus',title:'移出浏览列表，采样仍然保留',
+    if(sig)first.push(byId('wave.tint'),sub('style','信号显示','tune',style),{id:'lane.hide',label:count>1?'移出所选 '+count+' 路':'隐藏此信号',glyph:'minus',title:'移出浏览列表，采样仍然保留',
       action:count>1?()=>src.changeLanes(w.names(),'remove'):()=>patch({hidden:true})});
     else first.push(byId('wave.signals'),byId('wave.showAll'),byId('wave.recommended'));
     const caption=sig?(count>1?'已选择 '+count+' 条信号':name||sig.name):'波形';
@@ -270,7 +270,7 @@
       group(count<=1?sub('groups','信号组','files'):null,
         sub('measure','游标与选区','scopeMeasure'),sub('analysis','编辑与分析','scopeSpectrum',tools),
         sub('decode','协议解码','scopeDecode'),sub('source','追踪 RTL','code'),sub('control','仿真控制','run'),parts.other),
-      group(byId('wave.overview'),byId('wave.copy'),sub('colors','波形配色','tune',choose('scheme')))
+      group(byId('wave.selectAdded'),byId('wave.overview'),byId('wave.copy'),byId('wave.appearance'),sub('colors','波形配色','tune',choose('scheme')))
     ];
     if(sig)groups.push({items:[{id:'wave.definition',label:'按实例定位到 RTL',glyph:'code',action:()=>{
       if(!SF.hdlDesign.matchSignal(sig.name,true).length&&!wb.locked('editor'))SF.deskWave?.rtl(sig.name);

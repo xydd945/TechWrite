@@ -4,7 +4,7 @@
   'use strict';
   if(!SF.scope||!SF.waveRoster)return;
   const {el,btn,field,virtual,read,save}=SF.lab;
-  const {Hierarchy,DEFAULT_COUNT,label}=SF.waveRoster;
+  const {Hierarchy,label}=SF.waveRoster;
   const scope=SF.scope,src=scope.source;
   const prefKey='wave.browser.v1';
   const prefs=read(prefKey,{})||{};
@@ -71,7 +71,7 @@
       action.disabled=!n||suggest;fold.disabled=!projection?.all.length;
       list.setAttribute('aria-label',state.shown?'浏览中的信号':'待选信号');
     }
-    function collapsed(){return state.query.trim()?state.searchClosed:state.closed}
+    function collapsed(){return state.query.trim()?state.searchClosed:state.shown?state.visibleClosed:state.closed}
     function updateRows(resetScroll=false){
       const closed=collapsed();
       rows=projection.rows(closed);
@@ -298,13 +298,8 @@
           }
         }
         if(!state.closed){
-          state.closed=new Set();
-          if(tree.nodes.length>10){
-            // Open the path to the first signal; don't expand thousands of
-            // repeated module instances or create DOM for offscreen rows.
-            for(const n of tree.nodes)if(n.depth>0||tree.roots.length>10)state.closed.add(n.key);
-            for(let n=tree.parent[0];n;n=n.parent)state.closed.delete(n.key);
-          }
+          // Catalog and displayed signals have their own disclosure states.
+          state.closed=new Set(tree.nodes.map(n=>n.key));
         }
         refresh(false);
         organizing?.done();organizing=null;
@@ -324,7 +319,7 @@
       if(disposed)return;
       const narrow=width<710;
       if(narrow!==compact){overlay=false;compact=narrow}
-      const open=!!board?.length&&(compact?overlay:forceOpen??(comparison?false:prefs.open??board.length>DEFAULT_COUNT));
+      const open=!!board?.length&&(compact?overlay:!!forceOpen);
       area.classList.toggle('wl-overlay',compact&&open);
       area.classList.toggle('wl-open',open);
       if(open)size(prefs.width);
@@ -342,7 +337,7 @@
       if(compact)overlay=show;
       else{
         forceOpen=show;
-        if(!comparison){prefs.open=show;save(prefKey,prefs)}
+        if(state)state.open=show;
       }
       layout();
       if(focus&&show){search.focus();search.select()}
@@ -359,10 +354,10 @@
         virtualList.set(0,true);
         state=memory.get(next.opts);
         if(!state){
-          state={query:'',shown:false,scroll:0,closed:null,searchClosed:new Set()};
+          state={query:'',shown:false,scroll:0,open:false,closed:null,visibleClosed:new Set(),searchClosed:new Set()};
           memory.set(next.opts,state);
         }
-        search.value=state.query;overlay=false;
+        search.value=state.query;overlay=false;forceOpen=state.open;
       }
       board=next;version=next.version;
       area.dataset.displayed=String(board.size);

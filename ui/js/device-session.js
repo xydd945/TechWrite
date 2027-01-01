@@ -5,7 +5,10 @@
   const D=SF.deviceData,cap=SF.captureFile,{reason}=SF.lab;
   const controllers=new Map(),listeners=new Set();
   const now=()=>BigInt(Date.now())*1000000n;
-  const emit=(s,event='data')=>{for(const cb of listeners)cb(s,event);};
+  // Presentation errors must never terminate a healthy transport.
+  const emit=(s,event='data')=>{for(const cb of listeners){
+    try{cb(s,event);}catch(err){console.error('Device view update failed',err);}
+  }};
   const cancelled=()=>new DOMException('操作已取消','AbortError');
   const sleep=(ms,signal)=>new Promise((resolve,reject)=>{
     const abort=()=>{clearTimeout(t);reject(cancelled());};
@@ -50,6 +53,7 @@
       this.name=name;this.state='offline';this.error='';this.peers=[];this.peer='';
       this.raw=[];this.items=[];this.matches=[];this.active=-1;this.paused=false;this.follow=true;
       this.project=SF.lab.project();this.format='hex';this.rxBytes=0;this.txBytes=0;
+      this.rxCount=0;this.txCount=0;this.unknownCount=0;this.lastRx=null;this.backlog=0;
       this.spec={parser:'auto',framing:{mode:'packet'}};
       this.matcher=new D.Frames();this.query={};this.pending=new Set();
       this.metrics=new D.Metrics();this.store=new Map();
@@ -57,7 +61,7 @@
       this.registered=true;controllers.set(this.id,this);emit(this,'new');
     }
     get streaming(){return this.state==='online'&&!!this.token;}
-    get writable(){return this.streaming&&this.kind!=='capture'&&this.bridge?.writable!==false;}
+    get writable(){return this.streaming&&this.kind!=='capture'&&(this.kind!=='pcie'||!!this.bridge?.writable);}
     get activeRow(){return this.items[this.active];}
     get title(){return (this.remote?'远端 · ':'')+this.name;}
     get working(){return !!this.job||!!this.replay;}
@@ -66,6 +70,7 @@
       if(!this.registered||this.streaming||this.state==='opening'||this.kind==='offline')return;
       if(this.project!==SF.lab.project())throw Error('工作区已经切换，请新建连接');
       if(manual){clearTimeout(this.timer);this.retry=0;}
+      this.message='';this.backlog=0;this.paused=false;this.connectedAt=this.raw.length;
       const token=this.token=crypto.randomUUID(),epoch=++this.runId;
       const obsolete=()=>this.runId!==epoch||this.token!==token;
       this.setState('opening');
@@ -90,24 +95,40 @@
       try{
         const data=this.bridge?await this.bridge.read(this):await request(this.remote,'read',this.token);
         if(this.runId!==epoch)return;
-        if(data.peers){
+        let changed=this.backlog!==(data.pending||0);
+        this.backlog=data.pending||0;
+        if(data.peers&&(this.peers.length!==data.peers.length||this.peers.some((p,i)=>p!==data.peers[i]))){
+          changed=true;
           this.peers=data.peers;
           if(!this.peers.includes(this.peer))this.peer=this.peers.length===1?this.peers[0]:'';
         }
+        let stamp=performance.now(),batch=[];
         for(const row of data.items){
-          if(row.kind!=='rx'&&row.kind!=='tx'){this.message=row.message||row.kind+' · '+row.peer;continue;}
+          if(row.kind!=='rx'&&row.kind!=='tx'){
+            this.message=row.message||({connected:'客户端已连接',disconnected:'客户端已断开'}[row.kind]||row.kind)+' · '+(row.peer||'');
+            changed=true;continue;
+          }
           const bytes=row.bytes||decode(row.data);
           if(this.decoder){
-            this.append(this.decoder.feed(bytes));
+            const packets=this.decoder.feed(bytes);
+            if(packets.length)this.append(packets);
           }else{
             const source=this.title;
-            this.append([{time:row.time==null?null:BigInt(row.time),source,direction:row.kind,bytes,original:bytes.length,link:row.link??147,
-              peer:row.peer||this.endpoint?.target||'',transport:this.kind,protocol:row.protocol,channel:row.channel}]);
+            batch.push({time:row.time==null?null:BigInt(row.time),source,direction:row.kind,bytes,original:bytes.length,link:row.link??147,
+              peer:row.peer||this.endpoint?.target||'',transport:this.kind,protocol:row.protocol,channel:row.channel||(this.kind==='pcie'?'dma':'')});
+            if(batch.length===48){this.append(batch);batch=[];}
+          }
+          if(performance.now()-stamp>6){
+            if(batch.length){this.append(batch);batch=[];}
+            await sleep(0);if(this.runId!==epoch)return;
+            stamp=performance.now();
           }
         }
-        if(data.peers)emit(this);
+        if(batch.length)this.append(batch);
+        if(changed)emit(this);
         if(data.closed){await this.lost(data.error||'对端已断开',epoch);return;}
-        if(this.runId===epoch)this.timer=setTimeout(()=>this.poll(epoch),data.pending?0:data.items.length?12:this.remote?95:38);
+        if(this.runId===epoch)this.timer=setTimeout(()=>this.poll(epoch),
+          data.pending||data.items.length>=48?0:data.items.length?6:this.remote?95:38);
       }catch(e){if(this.runId===epoch)await this.lost(reason(e),epoch);}
     }
     async lost(error,epoch){
@@ -122,7 +143,8 @@
       const token=this.token;
       this.token=null;const epoch=++this.runId;
       clearTimeout(this.timer);this.job?.abort();this.replay?.abort();
-      this.peers=[];this.peer='';
+      this.peers=[];if(this.kind==='server')this.peer='';
+      this.backlog=0;
       if(this.writer)await this.writer.stop();
       if(this.decoder){
         try{this.append(this.decoder.feed(null,true));}catch(e){error=error||reason(e);}
@@ -209,12 +231,14 @@
       for(const r of rows){
         const bytes=r.bytes,record={...r,index:this.raw.length,link:r.link??147,original:r.original??bytes.length};
         this.raw.push(record);
-        if(r.direction==='tx')this.txBytes+=bytes.length;else this.rxBytes+=bytes.length;
+        if(r.direction==='tx'){this.txBytes+=bytes.length;this.txCount++;}
+        else if(r.direction==='rx'){this.rxBytes+=bytes.length;this.rxCount++;this.lastRx=record;}
+        else this.unknownCount++;
         if(this.rebuild)continue;
         for(const item of this.matcher.accept(record))this.frame(item);
       }
       this.writer?.notify();
-      if(!this.paused)emit(this);
+      emit(this);
     }
     async change(spec){
       if(this.replay||this.job)throw Error('请先停止回放或测试序列');

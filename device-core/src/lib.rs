@@ -2,6 +2,7 @@
 //! activity at startup. Each connection is explicitly opened and owned by the
 //! caller, and readers survive view changes and UI pauses.
 mod capture;
+mod pcie;
 #[cfg(any(windows, target_os = "linux"))]
 mod pcap;
 mod serial;
@@ -62,6 +63,8 @@ struct Options {
     capture_port: u16,
     capture_protocol: String,
     consent: bool,
+    device: String,
+    block_bytes: usize,
 }
 
 enum Output {
@@ -283,6 +286,7 @@ impl Devices {
             "client" | "server" | "udp" => sockets::open(&link, options),
             "serial" | "loop" => serial::open(&link, options),
             "capture" => capture::open(&link, options),
+            "pcie" => pcie::open(&link, options),
             _ => Err("未知设备类型".into()),
         };
         if opened.is_err() || link.stopped() {
@@ -303,9 +307,10 @@ impl Devices {
         let key = data["session"].as_str().unwrap_or_default().to_owned();
         match data["op"].as_str().unwrap_or_default() {
             "features" => Ok(
-                json!({"version":1,"kinds":["client","server","udp","serial","loop"],"capture":cfg!(any(windows,target_os="linux"))||capture::driver().is_some()}),
+                json!({"version":1,"kinds":["client","server","udp","serial","loop","pcie"],"capture":cfg!(any(windows,target_os="linux"))||capture::driver().is_some()}),
             ),
             "ports" => serial::ports(),
+            "pcieDevices" => pcie::catalog(),
             "interfaces" => sockets::interfaces(),
             "captureInterfaces" => capture::interfaces(),
             "open" => self.open(

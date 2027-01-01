@@ -1436,6 +1436,15 @@ window.SF.hdl = (function () {
     model.filtering=!!el.waveFilter?.value.trim();
     model.top=wavePorts.TOP;
     if(!compactWave&&SF.dock?.contentMode?.())SF.deskWave?.size(model,wave.opts,el.wave.clientHeight);
+    const font=SF.waveStyle?.current().font;
+    if(font){
+      let top=model.top;
+      for(const group of model.groups){
+        group.step=Math.max(group.step,font+6);
+        group.top=top;group.bottom=top+=group.step*group.count;
+      }
+      model.height=top+8;
+    }
     SF.scope?.measure(model,model.top);
     return model;
   }
@@ -1718,7 +1727,7 @@ window.SF.hdl = (function () {
     const ratio=host.ownerDocument.defaultView?.devicePixelRatio||1;
     const palette=wavePalette();
     const native=wave.trace?.native;
-    const stamp=native?[native,v.a,v.b,W,H,labelW,ratio,palette,!!desk,SF.scope?.revision?.()].join(':'):'';
+    const stamp=native?[native,v.a,v.b,W,H,labelW,ratio,palette,!!desk,SF.scope?.revision?.(),SF.waveStyle?.revision()].join(':'):'';
     const lastFrame=reuse&&native&&laneFrames.get(model);
     const reuseRows=lastFrame&&lastFrame.stamp===stamp?lastFrame.items:null;
     const items=new Map();
@@ -1754,6 +1763,7 @@ window.SF.hdl = (function () {
       label.setAttribute('clip-path', 'url(#hdl-wave-labelclip)');
       label.textContent = lane.name+(traceSig?.unsubscribed?' · 已停采':'');
       if(desk)desk.lane(frame,row,traceSig,label);
+      SF.waveStyle?.paintName(label,wave.opts[traceSig.name]);
       fitLabelText(label,labelContext,desk?frame.nameWidth-Number(label.getAttribute('x'))-5:labelW-10);
       SF.scope?.decorate(frame,row,traceSig,label);
       plot.appendChild(label);
@@ -1793,6 +1803,7 @@ window.SF.hdl = (function () {
         poly.setAttribute('class', 'hdl-wave-analog');
         poly.setAttribute('d', dLine);
         if(desk)desk.analog(frame,poly,dLine,yLow,row);
+        SF.waveStyle?.paint(poly,wave.opts[traceSig.name],'analog');
         plot.appendChild(poly);
         return;
       }
@@ -1863,6 +1874,7 @@ window.SF.hdl = (function () {
           var busPath = document.createElementNS(ns, 'path');
           busPath.setAttribute('class', 'hdl-wave-bus');
           if(desk)desk.color(busPath,traceSig,lane.kind,palette);
+          SF.waveStyle?.paint(busPath,wave.opts[traceSig.name],'bus');
           busPath.setAttribute('d', dBus);
           plot.appendChild(busPath);
         }
@@ -1902,6 +1914,7 @@ window.SF.hdl = (function () {
       var bitPath = document.createElementNS(ns, 'path');
       bitPath.setAttribute('class', 'hdl-wave-path');
       if(desk)desk.color(bitPath,traceSig,lane.kind,palette);
+      SF.waveStyle?.paint(bitPath,wave.opts[traceSig.name],'bit');
       bitPath.setAttribute('d', d);
       plot.appendChild(bitPath);
     }
@@ -1925,16 +1938,18 @@ window.SF.hdl = (function () {
     lab?.annotate(svg,v,labelW,dx,H);
     SF.scope?.overlay(frame);
 
-    // A sticky viewport keeps the raster surface independent of signal
-    // count. Replacing just its children preserves scroll and pointer capture.
+    // Keep the sticky clipping layer mounted while its SVG content changes.
+    // Destroying a sticky layer every scroll can leave old compositor tiles.
     var track=host.querySelector('.hdl-wave-track');
     if (!track) {
       track=document.createElement('div');
       track.className='hdl-wave-track';
+      const viewport=document.createElement('div');
+      viewport.className='hdl-wave-viewport';track.append(viewport);
       host.replaceChildren(track);
     }
     track.style.height=model.height+'px';
-    track.replaceChildren(svg);
+    track.firstElementChild.replaceChildren(svg);
     if (previousTop!==offset) host.scrollTop=offset;
     if (el.waveCopy) el.waveCopy.disabled=false;
     if (el.waveFit) el.waveFit.disabled=false;
@@ -1948,7 +1963,7 @@ window.SF.hdl = (function () {
     if (!measureWave) measureWave=document.createElement('canvas').getContext('2d');
     if (!measureWave) return null;
     var family=getComputedStyle(host).getPropertyValue('--font-mono').trim() || 'monospace';
-    measureWave.font=(!compactWave&&SF.dock?.contentMode?.()?'12px ':'10.5px ')+family;
+    measureWave.font=(SF.waveStyle?.current().font||(!compactWave&&SF.dock?.contentMode?.()?12:10.5))+'px '+family;
     return measureWave;
   }
   function fitLabelText(node,ctx,maxWidth) {

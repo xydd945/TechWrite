@@ -47,7 +47,10 @@
     function transform(){
       if(!last)return;
       const k=s/last.s;
-      canvas.style.transform='matrix('+[k,0,0,k,tx-k*last.tx,ty-k*last.ty].join(',')+')';
+      // The bitmap transform is temporary. A permanently composited identity
+      // matrix retained tiles from the old camera on some WebView2 drivers.
+      const same=k===1&&last.tx===tx&&last.ty===ty;
+      canvas.style.transform=same||last.generation!==generation?'':'matrix('+[k,0,0,k,tx-k*last.tx,ty-k*last.ty].join(',')+')';
     }
     function request(){
       if(destroyed||!scene)return;
@@ -117,6 +120,13 @@
       sending=false;
       if(destroyed||data.view.generation!==generation){
         data.bitmap.close();if(dirty)request();return;
+      }
+      const current=view();
+      if(data.view.pixel!==current.pixel||data.view.width!==current.width||
+        data.view.height!==current.height||data.view.light!==current.light){
+        // A late bitmap for a previous screen, theme or pane size must not
+        // resize the surface back to stale bounds, even for one frame.
+        data.bitmap.close();request();return;
       }
       const {bitmap}=data;
       if(canvas.width!==bitmap.width)canvas.width=bitmap.width;
@@ -192,7 +202,7 @@
       if(origin&&!origin.moved)send({type:'select',...pos(e)});
       origin=null;
     };
-    canvas.onlostpointercapture=()=>{origin=null};
+    canvas.onlostpointercapture=canvas.onpointercancel=()=>{origin=null};
     canvas.ondblclick=e=>send({type:'select',...pos(e),expand:true});
     canvas.addEventListener('wheel',e=>{
       e.preventDefault();e.stopPropagation();

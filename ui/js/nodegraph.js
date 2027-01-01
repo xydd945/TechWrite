@@ -4103,7 +4103,7 @@ window.SF.nodegraph = (function () {
       try {
         var pw = Math.max(1, width || wrap.clientWidth || 1);
         var ph = Math.max(1, height || wrap.clientHeight || 1);
-        dpr = window.devicePixelRatio || 1;
+        dpr = SF.plotSurface.ratio(canvas);
         pixiApp = new PIXI.Application({
           view: webglCanvas,
           width: pw,
@@ -4138,7 +4138,7 @@ window.SF.nodegraph = (function () {
     }
 
     function pixiDpr() {
-      return Math.max(1, window.devicePixelRatio || 1);
+      return Math.max(1, SF.plotSurface.ratio(canvas));
     }
     function pixiResize() {
       if (!pixiReady) return;
@@ -4283,7 +4283,7 @@ window.SF.nodegraph = (function () {
         align: 'center'
       });
       label.anchor.set(0.5);
-      label.resolution = Math.min(3, Math.max(1.5, (window.devicePixelRatio || 1) * 2));
+      label.resolution = Math.min(3, Math.max(1.5, SF.plotSurface.ratio(canvas) * 2));
       container.addChild(bg);
       container.addChild(label);
       pixiNodeLayer.addChild(container);
@@ -4460,8 +4460,7 @@ window.SF.nodegraph = (function () {
         curveCanvas.width=w;curveCanvas.height=h;
       }
       const pen=curveCanvas.getContext('2d');
-      pen.setTransform(ratio,0,0,ratio,0,0);
-      pen.clearRect(0,0,width,height);
+      SF.plotSurface.begin(pen,ratio);
       paintEdges(pen);
     }
     function visibleNodes() {
@@ -4510,8 +4509,7 @@ window.SF.nodegraph = (function () {
         canvas.width = Math.round(width * dpr);
         canvas.height = Math.round(height * dpr);
       }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, width, height);
+      SF.plotSurface.begin(ctx,dpr);
       ctx.globalAlpha = 1;
       ctx.setLineDash([]);
       buttons = [];
@@ -4534,8 +4532,7 @@ window.SF.nodegraph = (function () {
         canvas.width=Math.round(width*dpr);
         canvas.height=Math.round(height*dpr);
       }
-      ctx.setTransform(dpr,0,0,dpr,0,0);
-      ctx.clearRect(0,0,width,height);
+      SF.plotSurface.begin(ctx,dpr);
       ctx.textAlign='center';
       ctx.textBaseline='middle';
       ctx.setLineDash([]);
@@ -4837,15 +4834,14 @@ window.SF.nodegraph = (function () {
       minimapCanvas.style.display = 'block';
       var mw = minimapCanvas.clientWidth || 176;
       var mh = minimapCanvas.clientHeight || 122;
-      var mdpr = window.devicePixelRatio || 1;
+      var mdpr = SF.plotSurface.ratio(minimapCanvas);
       var pw = Math.round(mw * mdpr), ph = Math.round(mh * mdpr);
       if (minimapCanvas.width !== pw || minimapCanvas.height !== ph) {
         minimapCanvas.width = pw;
         minimapCanvas.height = ph;
       }
       var c = minimapCtx;
-      c.setTransform(mdpr, 0, 0, mdpr, 0, 0);
-      c.clearRect(0, 0, mw, mh);
+      SF.plotSurface.begin(c,mdpr);
       var bounds = minimapBounds();
       if (!bounds) return;
       var pad = 10;
@@ -4948,13 +4944,13 @@ window.SF.nodegraph = (function () {
       if (!width || !height) return;
       if(curveCanvas) curveCanvas.style.display='none';
       if(curveBatch) curveBatch.canvas.style.display='none';
-      dpr = window.devicePixelRatio || 1;
+      if(webglCanvas)webglCanvas.style.visibility='hidden';
+      dpr = SF.plotSurface.ratio(canvas);
       if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
         canvas.width = Math.round(width * dpr);
         canvas.height = Math.round(height * dpr);
       }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, width, height);
+      SF.plotSurface.begin(ctx,dpr);
       computeFocus();
       if (!nodes.length) { drawEmpty(); return; }
       paintEdges(ctx);
@@ -7371,7 +7367,7 @@ window.SF.nodegraph = (function () {
       /* 面板最大化/还原时 WebView 会在极短时间内连续触发 resize；
          每次都重建 4K canvas 并 fit() 会造成明显卡顿。只在尺寸真正变化时重建，
          并把 ResizeObserver 的连续回调合并到下一帧。 */
-      dpr = pixiReady ? pixiDpr() : (window.devicePixelRatio || 1);
+      dpr = pixiReady ? pixiDpr() : SF.plotSurface.ratio(canvas);
       var cw = Math.round(width * dpr);
       var ch = Math.round(height * dpr);
       if (canvas.width !== cw || canvas.height !== ch) {
