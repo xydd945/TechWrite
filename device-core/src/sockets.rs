@@ -37,6 +37,57 @@ fn udp_peer_error(kind: std::io::ErrorKind) -> bool {
     use std::io::ErrorKind::{ConnectionRefused, ConnectionReset};
     matches!(kind, ConnectionReset | ConnectionRefused)
 }
+
+// A receive timeout should be a wake-up to check Link::stop, not an in-flight
+// datagram read that Windows has to cancel. Drain bursts without polling
+// between packets. Only sleep when the nonblocking queue is actually empty.
+#[cfg(windows)]
+fn wait_udp(socket: &UdpSocket, write: bool, timeout: Duration) -> std::io::Result<bool> {
+    use std::os::windows::io::AsRawSocket;
+    use windows_sys::Win32::Networking::WinSock::{
+        WSAGetLastError, WSAPoll, POLLRDNORM, POLLWRNORM, WSAPOLLFD,
+    };
+    let mut descriptor = WSAPOLLFD {
+        fd: socket.as_raw_socket() as _,
+        events: if write { POLLWRNORM } else { POLLRDNORM },
+        revents: 0,
+    };
+    // SAFETY: the socket is borrowed for the entire call and exactly one
+    // writable poll descriptor is on the stack. There is no pending buffer.
+    let rc = unsafe {
+        WSAPoll(
+            &mut descriptor,
+            1,
+            timeout.as_millis().min(i32::MAX as u128) as i32,
+        )
+    };
+    if rc < 0 {
+        return Err(std::io::Error::from_raw_os_error(unsafe {
+            WSAGetLastError()
+        }));
+    }
+    Ok(rc != 0)
+}
+
+pub(super) fn send_udp(socket: &UdpSocket, data: &[u8], to: SocketAddr) -> std::io::Result<usize> {
+    #[cfg(windows)]
+    {
+        let deadline = std::time::Instant::now() + WRITE_TIMEOUT;
+        loop {
+            match socket.send_to(data, to) {
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    let left = deadline.saturating_duration_since(std::time::Instant::now());
+                    if left.is_zero() || !wait_udp(socket, true, left)? {
+                        return Err(std::io::ErrorKind::TimedOut.into());
+                    }
+                }
+                result => return result,
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    socket.send_to(data, to)
+}
 pub(super) fn open(link: &Arc<Link>, opts: Options) -> Result<Value> {
     let worker = link.clone();
     match opts.kind.as_str() {
@@ -52,8 +103,13 @@ pub(super) fn open(link: &Arc<Link>, opts: Options) -> Result<Value> {
             let sock = socket2::SockRef::from(&socket);
             let _ = sock.set_recv_buffer_size(4 * 1024 * 1024);
             let receive_buffer = sock.recv_buffer_size().ok();
-            socket.set_read_timeout(Some(TIMEOUT)).map_err(err)?;
-            socket.set_write_timeout(Some(WRITE_TIMEOUT)).map_err(err)?;
+            #[cfg(windows)]
+            socket.set_nonblocking(true).map_err(err)?;
+            #[cfg(not(windows))]
+            {
+                socket.set_read_timeout(Some(TIMEOUT)).map_err(err)?;
+                socket.set_write_timeout(Some(WRITE_TIMEOUT)).map_err(err)?;
+            }
             *link.output.lock().unwrap() = Output::Udp(socket.try_clone().map_err(err)?, target);
             background("udp", move || {
                 let mut buf = vec![0u8; 65536];
@@ -61,6 +117,15 @@ pub(super) fn open(link: &Arc<Link>, opts: Options) -> Result<Value> {
                 while !worker.stopped() {
                     match socket.recv_from(&mut buf) {
                         Ok((n, from)) => worker.received(&from.to_string(), &buf[..n]),
+                        #[cfg(windows)]
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                            if let Err(e) = wait_udp(&socket, false, TIMEOUT) {
+                                if e.kind() != std::io::ErrorKind::Interrupted {
+                                    worker.end(Some(e.to_string()));
+                                    break;
+                                }
+                            }
+                        }
                         Err(e) if udp_peer_error(e.kind()) => {
                             if warned.is_none_or(|last| last.elapsed() >= Duration::from_secs(1)) {
                                 worker.status(

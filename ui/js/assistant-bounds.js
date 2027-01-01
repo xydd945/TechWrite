@@ -78,7 +78,15 @@
     if(edge.includes('s'))bottom=clamp(bottom+dy,top+b.minH,b.bottom);
     return {left,top,width:right-left,height:bottom-top};
   }
-  const api={limits,fit,attach,follow,resize};
+  function aboveControls(left,top,width,height,boxes,minTop=0){
+    // Evaluate from bottom to top, so adjacent strips reserve one band.
+    for(const b of boxes.slice().sort((a,b)=>b.bottom-a.bottom)){
+      if(b.right<=left||b.left>=left+width||b.bottom<=top||b.top>=top+height)continue;
+      top=Math.max(minTop,b.top-height-8);
+    }
+    return top;
+  }
+  const api={limits,fit,attach,follow,resize,aboveControls};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.SF.assistantBounds=api;
 })(globalThis);

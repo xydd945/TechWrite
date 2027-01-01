@@ -35,6 +35,13 @@ module.exports=async function testInstruments({page,ev,shot,wait,native=false}){
   await network.locator('.io-header button').filter({hasText:'清除筛选'}).click();
   await network.locator('.io-line').first().waitFor();
   await ev("SF.devicePanels.active('lab-network').dispose()");
+  if(native){
+    await network.getByRole('button',{name:'本机收发自检',exact:true}).click();
+    await expect(()=>SF.devicePanels.active('lab-network')?.raw.length===4);
+    assert.deepEqual(await ev("SF.devicePanels.active('lab-network').raw.map(r=>[r.transport,r.direction])"),
+      [['UDP','rx'],['UDP','tx'],['TCP','rx'],['TCP','tx']]);
+    await ev("SF.devicePanels.active('lab-network').dispose()");
+  }
   await network.locator('.io-choice[data-kind=udp]').click();
   assert.match(await dialog.textContent(),/回环/);
   if(native){
@@ -60,8 +67,21 @@ module.exports=async function testInstruments({page,ev,shot,wait,native=false}){
     await network.locator('.io-line').first().click({button:'right'});
     await page.getByText(/将 127\.0\.0\.1:\d+ 设为发送目标/).last().click();
     await network.locator('.io-submit textarea').fill('80 00 FF');
+    if(process.env.DW_OFFICE_PACK==='1'){
+      await page.waitForFunction(()=>{
+        const avatar=document.getElementById('assistant-ball'),input=document.querySelector('#wb-view-lab-network .io-editor');
+        return avatar?.dataset.style==='live2d'&&avatar.getBoundingClientRect().bottom<input.getBoundingClientRect().top;
+      },null,{timeout:10000});
+    }
     await network.locator('.io-submit button').click();
-    await expect(()=>txSource.rxCount===1);
+    try{await expect(()=>txSource.rxCount===1);}
+    catch(e){
+      console.log('Loopback status',await page.evaluate(()=>[txSource,rxSink].map(s=>({
+        state:s.state,error:s.error,kind:s.kind,rx:s.rxCount,tx:s.txCount,raw:s.raw.length,
+        endpoint:s.endpoint?.local,latest:s.raw.at(-1)?.peer,message:s.message,epoch:s.runId
+      }))));
+      throw e;
+    }
     assert.equal(await ev('SF.wire.hex(txSource.lastRx.bytes)'),'80 00 FF');
     await shot('udp-loop');
     const tcp=await page.evaluate(async()=>{

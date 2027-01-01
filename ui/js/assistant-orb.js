@@ -64,6 +64,22 @@
    const {hOffset,vOffset}=SF.liveAssistant.options.display;
    return {x:hOffset,y:0,bottom:32+vOffset};
  }
+ // The dock and the assistant have independent layout. Observe only fixed
+ // action strips, not the contents of virtualized rows or document pages.
+ const keepClear=new Set();
+ let placementFrame=0;
+ function placeSoon(){
+   if(placementFrame)return;
+   placementFrame=requestAnimationFrame(()=>{placementFrame=0;place()});
+ }
+ const reserveObserver=window.ResizeObserver&&new ResizeObserver(placeSoon);
+ function reserve(target,signal){
+   if(!target||keepClear.has(target)||signal?.aborted)return;
+   keepClear.add(target);reserveObserver?.observe(target);placeSoon();
+   signal?.addEventListener('abort',()=>{
+     reserveObserver?.unobserve(target);keepClear.delete(target);placeSoon();
+   },{once:true});
+ }
  function place(){
    if(!ball)return;
    const w=owner().documentElement.clientWidth,h=owner().documentElement.clientHeight;
@@ -88,11 +104,21 @@
    const scale=Math.max(.1,Math.min(prefs.diameter/46,(w-2*gap.x)/baseW,(h-gap.y-gap.bottom)/baseH));
    const bw=companion?baseW*scale:prefs.diameter,bh=companion?baseH*scale:prefs.diameter;
    let left=gap.x+(prefs.x??1)*Math.max(0,w-bw-2*gap.x);
-   const top=gap.y+(prefs.y??1)*Math.max(0,h-bh-gap.y-gap.bottom);
+   let top=gap.y+(prefs.y??1)*Math.max(0,h-bh-gap.y-gap.bottom);
    // An edge-snapped assistant should not intercept the marker lane. Leave
    // saved coordinates and manually positioned or locked avatars untouched.
    if(!ball.hidden&&!prefs.positionLocked&&!activeDrag&&!(shown&&prefs.offset)&&(prefs.x??1)===1){
      left=SF.mapRail?.clearance(owner(),left,top,bw,bh)??left;
+     if((prefs.y??1)===1){
+       const boxes=[];
+       for(const target of keepClear){
+         if(!target.isConnected||target.ownerDocument!==owner()||target.closest('[hidden],[inert]')||
+            target.checkVisibility?.({visibilityProperty:true})===false)continue;
+         const rect=target.getBoundingClientRect();
+         if(rect.width&&rect.height)boxes.push(rect);
+       }
+       top=bounds.aboveControls(left,top,bw,bh,boxes,gap.y);
+     }
    }
    Object.assign(ball.style,{left:left+'px',top:top+'px',width:bw+'px',height:bh+'px'});
    ball.dataset.style=style;ball.dataset.motion=String(level);
@@ -449,6 +475,10 @@
    panel.append(header,chat,grip);panel.hidden=true;
    holder.append(ball,panel);drag(ball,'ball');drag(header,'panel');drag(grip,'resize');
    window.addEventListener('resize',place);
+   for(const name of ['sf:dock-panel-shown','sf:panels-changed','sf:sash-drag-end','sf:workspace-changed']){
+     document.addEventListener(name,placeSoon);
+   }
+   for(const n of document.querySelectorAll('#kb-minimap,.ge-tools,#wave-foot,.desk-overview'))reserve(n);
    window.addEventListener('keydown',keydown,true);
    document.addEventListener('pointerdown',e=>{if(quick&&!pinned&&!holder.contains(e.target)&&!e.target.closest('dialog'))close()},true);
    updateIcon();state('idle');place();wake();
@@ -467,7 +497,7 @@
    if(!ball.contains(owner().elementFromPoint(event.clientX,event.clientY)))return false;
    ask(waveData(sig));return true;
  }
- SF.orb={place,open,close,dropSignal,settings,ask,quickAsk,group,suggestions,waveData,desktop,state,visible:()=>shown,enabled:()=>!prefs.hidden,
+ SF.orb={place,reserve,open,close,dropSignal,settings,ask,quickAsk,group,suggestions,waveData,desktop,state,visible:()=>shown,enabled:()=>!prefs.hidden,
    toggleVisible:()=>setVisible(!!prefs.hidden),slot:()=>({host:home,body:home,title:'DigWriter AI',close:()=>{}}),
    rehome(){home.append(holder);if(chat&&chat.parentElement!==panel)panel.insertBefore(chat,panel.lastChild);place()},inWindow(win,signal){win.addEventListener('keydown',keydown,{capture:true,signal});place()}};
  document.addEventListener('DOMContentLoaded',build);

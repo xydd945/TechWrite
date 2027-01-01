@@ -16,10 +16,10 @@
 .lab-modal .wave-color-chips button{min-width:24px;width:25px;height:25px;border:2px solid var(--paper);border-radius:50%;box-shadow:0 0 0 1px var(--line);background:var(--color);padding:0}
 .lab-modal .wave-color-chips button:hover{background:var(--color);box-shadow:0 0 0 2px var(--accent)}
 .wave-picked-count{color:var(--accent);white-space:nowrap;flex:none;font-variant-numeric:tabular-nums}
-#hdl-wave[data-wave-background],#hdl-wave[data-wave-background] .hdl-wave-viewport{background:var(--wave-custom-background)}
-#hdl-wave[data-ink-grid] :is(.hdl-wave-grid,.hdl-wave-base,.hdl-wave-tick){stroke:var(--wave-custom-grid)}
-#hdl-wave[data-ink-value] :is(.desk-readout,.hdl-wave-busval){fill:var(--wave-custom-value)}
-#hdl-wave[data-ink-selection] .wave-selection-ink{fill:var(--wave-custom-selection);opacity:.19}
-#hdl-wave[data-ink-selection] .hdl-wave-label.is-selected{fill:var(--wave-custom-selection)}
+#hdl-wave[data-wave-background],#hdl-wave[data-wave-background] .hdl-wave-viewport{background:var(--wave-custom-background,var(--paper))}
+#hdl-wave[data-ink-grid] :is(.hdl-wave-grid,.hdl-wave-base,.hdl-wave-tick){stroke:var(--wave-custom-grid,var(--line))}
+#hdl-wave[data-ink-value] :is(.desk-readout,.hdl-wave-busval){fill:var(--wave-custom-value,var(--ink))}
+#hdl-wave[data-ink-selection] .wave-selection-ink{fill:var(--wave-custom-selection,var(--accent));opacity:.19}
+#hdl-wave[data-ink-selection] .hdl-wave-label.is-selected{fill:var(--wave-custom-selection,var(--accent))}
 #hdl-wave .hdl-wave-label.is-selected{font-weight:650}
 .wave-area .wave-library .wl-signal .wl-symbol{font-size:var(--wave-name-size,inherit)}

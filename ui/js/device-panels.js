@@ -18,6 +18,58 @@
   const active=id=>list(id).find(s=>s.id===current.get(id))||list(id)[0];
   const attempt=fn=>handle(fn,e=>{if(e?.name!=='AbortError'){wb.status(reason(e));SF.toast(reason(e));}});
   function choose(s){current.set(s.panel,s.id);refresh(s.panel,true);}
+  let checking=false;
+  // Test the actual socket service on ephemeral localhost ports. No external
+  // traffic, no capture privileges and no reuse of the user's live devices.
+  async function loopback(){
+    if(checking)return;
+    const project=lab.project(),handles=[],records=[];
+    const payload=Uint8Array.of(0x44,0x57,0x00,0xff,0x05,0xaa),encoded=hub.encode(payload);
+    const call=(id,op,input)=>hub.request('',op,id,input);
+    const connect=async(kind,target)=>{
+      const id=crypto.randomUUID();
+      const endpoint=await call(id,'open',{options:{kind,bind:'127.0.0.1:0',target:target||''}});
+      handles.push(id);return {id,endpoint};
+    };
+    async function deliver(from,to,peer,transport,direction){
+      if(project!==lab.project())throw Error('已切换工程，结束自检');
+      await call(from,'send',{data:encoded,peer});
+      const until=performance.now()+2400;let bytes=[],source='',time;
+      do{
+        const result=await call(to,'read');
+        for(const packet of result.items){
+          if(packet.kind!=='rx')continue;
+          source=packet.peer;time=packet.time;bytes.push(...hub.decode(packet.data));
+        }
+        if(bytes.length>=payload.length)break;
+        if(result.closed)throw Error(result.error||'回环端点已关闭');
+        await new Promise(resolve=>setTimeout(resolve,16));
+      }while(performance.now()<until);
+      if(bytes.length!==payload.length||bytes.some((v,i)=>v!==payload[i]))throw Error(transport+' 回环未收到完整的预期字节');
+      records.push({time:BigInt(time),transport,source:'本机回环',peer:direction==='tx'?peer:source,direction,bytes:Uint8Array.from(bytes)});
+      return source;
+    }
+    checking=true;
+    const task=SF.jobs?.start({title:'本机 TCP / UDP 收发自检',panel:'lab-network',owner:'lab-network.check'});
+    try{
+      for(const protocol of ['UDP','TCP']){
+        const udp=protocol==='UDP';
+        const sink=await connect(udp?'udp':'server'),source=await connect(udp?'udp':'client',sink.endpoint.local);
+        const reply=await deliver(source.id,sink.id,'',protocol,'rx');
+        await deliver(sink.id,source.id,reply,protocol,'tx');
+      }
+      if(project===lab.project()){
+        const report=new hub.Session('lab-network','本机回环 · UDP / TCP');
+        report.message='UDP 和 TCP 双向校验通过 · 回环端口已释放，仅验证本机收发';
+        report.append(records);report.select(0);
+      }
+      task?.done();
+    }catch(e){task?.fail(reason(e));throw e;}
+    finally{
+      await Promise.allSettled(handles.map(id=>call(id,'close')));
+      checking=false;
+    }
+  }
   async function demo(id){
     if(id==='lab-pcie')return SF.pcie.create(SF.pcie.virtual(),'模拟 · PCIe 分析仪');
     if(id==='lab-serial'){
@@ -81,7 +133,8 @@
       cmd('wave','发送到波形图…','hdl',()=>inspect.analyse(s,'wave'),rows,'暂无采样数据'),
       cmd('fft','采样 FFT…','scopeSpectrum',()=>inspect.analyse(s,'fft'),rows,'暂无采样数据')
     ];
-    if(network)result.push(cmd('capture','选择授权测试接口…','ethPort',()=>dialog.connect(id,'capture')));
+    if(network)result.push(cmd('capture','选择授权测试接口…','ethPort',()=>dialog.connect(id,'capture')),
+      cmd('selftest','本机收发自检','ethPort',loopback,!checking,'自检正在进行'));
     if(!pcie)result.push(cmd('modbus','生成 Modbus 寄存器报文…','registers',()=>dialog.modbus(s,(v,m)=>compose(s,v,m)),ready&&s.kind!=='offline'&&s.kind!=='capture','请打开可发送的端口'));
     if(pcie)result.push(
       cmd('features','查看设备能力…','pciePort',()=>SF.pcie.capabilities(s),!!s?.endpoint?.capabilities,'请先连接 PCIe 适配器'),
@@ -129,7 +182,8 @@
     const dir=el('b','',data.direction==='tx'?'TX':data.direction==='rx'?'RX':'—');
     const bytes=el('code','',s.format==='hex'&&data.summary?data.summary+'   ·   '+text:text);
     const origin=data.channel||data.peer||(data.transport==='simulation'?'模拟数据':data.transport)||'—';
-    b.append(el('span','',index+1),el('time','',inspect.time(data.time)),dir,el('span','',data.label),el('span','',data.bytes.length),bytes,el('span','io-origin',origin));
+    const protocol=data.source==='本机回环'?data.transport:data.label;
+    b.append(el('span','',index+1),el('time','',inspect.time(data.time)),dir,el('span','',protocol),el('span','',data.bytes.length),bytes,el('span','io-origin',origin));
     if(bad){b.classList.add('is-error');b.title=data.errors.join(' · ');}
     else if(data.gap){b.classList.add('is-gap');b.title='序号缺失 '+data.gap+' · '+text;}
     else b.title=[origin,text].filter(Boolean).join(' · ');
@@ -193,6 +247,7 @@
     ui.rate.hidden=!s.streaming;
     ui.pause.hidden=!s.streaming;
     put(ui.pause,s.paused?'恢复显示':'暂停显示');
+    ui.pause.setAttribute('aria-label',ui.pause.textContent);
     ui.pause.setAttribute('aria-pressed',String(s.paused));
     ui.extra.hidden=s.kind!=='pcie'||!s.endpoint?.capabilities;
     ui.generate.hidden=!(s.streaming&&s.bridge?.can('generate'));
@@ -270,6 +325,7 @@
     ui.send.title=noTarget?'请填写 UDP 目标地址或右键回复接收端':ui.send.disabled?'请连接发送端并选择目标':'发送 · Ctrl+Enter';
     ui.editor.hidden=s.kind==='offline'||s.kind==='capture'||s.kind==='pcie'&&!s.bridge?.writable;
     ui.control.textContent=s.streaming||s.state==='opening'||s.state==='retry'?'断开':'重新连接';
+    ui.control.setAttribute('aria-label',ui.control.textContent);
     ui.control.hidden=s.kind==='offline'||s.kind==='capture'&&!s.streaming||s.working;
     ui.layout.dataset.plot=String(!!s.showPlot);
     if(change||!s.paused||ui.renderSelection||s.state==='error'){
@@ -316,7 +372,7 @@
       b.dataset.kind=kind;b.replaceChildren(el('strong','',title),el('span','',subtitle),SF.glyph.icon('forward'));choices.append(b);
     }
     start.append(badge,el('strong','',model.title),el('p','',model.intro),choices,
-      row(btn('打开记录',null,()=>run('open')),btn(model.sample,null,()=>run('demo'),'io-example')));
+      row(btn('打开记录',null,()=>run('open')),id==='lab-network'&&btn('本机收发自检',null,()=>run('selftest')),btn(model.sample,null,()=>run('demo'),'io-example')));
     ui.empty.append(start);
     const strip=el('div','io-monitor');
     ui.endpoint=el('span','io-endpoint');
@@ -380,6 +436,7 @@
     const send=el('div','io-submit');send.append(ui.text,ui.send);
     ui.editor.append(entry,send);
     ui.desk.append(ui.tabs,strip,ui.notice,header,ui.layout,ui.editor,rail);
+    for(const area of [ui.editor,rail])SF.orb?.reserve(area,signal);
     node.replaceChildren(ui.empty,ui.desk);draw(ui);
     const resizer=window.ResizeObserver&&new ResizeObserver(()=>refresh(id));resizer?.observe(ui.layout);
     const meter=setInterval(()=>{if(ui.bound?.streaming&&node.isConnected&&node.clientWidth)monitor(ui,ui.bound);},1000);

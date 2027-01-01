@@ -1,10 +1,11 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const assert=require('node:assert/strict');
-const source=fs.readFileSync(path.resolve(__dirname,'../ui/js/spectrum-chart.js'),'utf8');
+const source=['plot-surface','spectrum-chart'].map(name=>
+  fs.readFileSync(path.resolve(__dirname,'../ui/js/'+name+'.js'),'utf8')).join('\n');
 
 (async()=>{
-  const frames=new Map(),pending=[],labels=[],paths=[],bars=[],errors=[];
+  const frames=new Map(),pending=[],labels=[],paths=[],bars=[],errors=[],clears=[];
   let uid=0,current=[];
   class Path {
     closePath(){}
@@ -12,7 +13,7 @@ const source=fs.readFileSync(path.resolve(__dirname,'../ui/js/spectrum-chart.js'
     lineTo(){}
   }
   const ctx={
-    setTransform(){},clearRect(){},beginPath(){current=[]},moveTo(x,y){current.push([x,y])},
+    setTransform(){},clearRect(...rect){clears.push(rect)},beginPath(){current=[]},moveTo(x,y){current.push([x,y])},
     lineTo(x,y){current.push([x,y])},fillRect(...args){bars.push(args)},stroke(){paths.push(current)},
     fillText(label){labels.push(label)},save(){},restore(){},rect(){},clip(){},fill(){},arc(){},setLineDash(){},
     measureText(){return {width:12}},createLinearGradient(){return {addColorStop(){}}}
@@ -20,7 +21,7 @@ const source=fs.readFileSync(path.resolve(__dirname,'../ui/js/spectrum-chart.js'
   const view={devicePixelRatio:1.5,getComputedStyle:()=>({getPropertyValue:()=>''}),
     requestAnimationFrame(cb){frames.set(++uid,cb);return uid},cancelAnimationFrame(id){frames.delete(id)}};
   const doc={defaultView:view};
-  const el=()=>({ownerDocument:doc,style:{},setAttribute(){},addEventListener(){},getContext(){return ctx}});
+  const el=()=>({ownerDocument:doc,style:{},setAttribute(){},addEventListener(){},getContext(){ctx.canvas=this;return ctx}});
   doc.createElement=el;
   const host={clientWidth:500,clientHeight:290,append(){}};
   const s={id:'ADC',color:'#15d285',bins:8193,info:{first:0,step:1,peak:null}};
@@ -53,6 +54,7 @@ const source=fs.readFileSync(path.resolve(__dirname,'../ui/js/spectrum-chart.js'
   assert.equal(pending.length,1);
   assert.equal(pending[0].pixels,641);
   await answer();assert.equal(pending.length,0);assert.equal(errors.length,0);
+  assert.deepEqual(clears.at(-1),[0,0,750,435],'clear the full high-DPI backing store');
   const x=56+427*4097/8192,y=30+230*(1.07-1)/1.07;
   assert(paths.flat().some(([a,b])=>Math.abs(x-a)<1e-7&&Math.abs(y-b)<1e-7),'moved or dropped peak');
   assert(bars.some(([a,b,w,h])=>a===Math.floor(x*1.5)&&Math.abs(y-b)<1e-7&&w===1&&Math.abs(b+h-260)<1e-7),'lost adjacent valley');

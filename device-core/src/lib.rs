@@ -205,7 +205,7 @@ impl Link {
                     } else {
                         sockets::address(&peer, true)?
                     };
-                    let n = socket.send_to(&bytes, target).map_err(err)?;
+                    let n = sockets::send_udp(socket,&bytes,target).map_err(err)?;
                     if n != bytes.len() {
                         return Err("未发送整个 UDP 数据报".into());
                     }

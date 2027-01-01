@@ -1,6 +1,12 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {attach,fit,resize,limits,follow}=require('../ui/js/assistant-bounds.js');
+const {aboveControls}=require('../ui/js/assistant-bounds.js');
+const strips=[{left:710,right:1440,top:790,bottom:877},{left:710,right:1440,top:877,bottom:911}];
+assert.equal(aboveControls(1280,676,140,240,strips),542);
+assert.equal(aboveControls(1280,676,140,240,strips.slice().reverse()),542);
+assert.equal(aboveControls(200,676,140,240,strips),676);
+assert.equal(aboveControls(1280,500,140,240,strips),500);
 for(const [w,h] of [[172,144],[320,240],[620,490],[782,620],[1370,910],[3440,1480]]){
   const {top,bottom,margin,right,minW,minH}=limits(w,h);
   const inside=b=>{
