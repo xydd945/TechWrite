@@ -24,7 +24,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const testUser='preview'+require('node:crypto').randomBytes(6).toString('hex');
  if(secondary){
    assert.equal(env.DW_VERIFY_PREVIEW_PACKAGE,'1');
-   assert(['avatar-surface','mermaid-zoom','avatar-pack','motion-policy','markdown-only','avatar-tracking','external-models','hdl-schematic','rtl-instance-check','fsdb-native-check','sftp-loopback'].includes(env.DW_DUAL_CHECK));
+   assert(['avatar-surface','mermaid-zoom','avatar-pack','motion-policy','markdown-only','avatar-tracking','external-models','hdl-schematic','rtl-instance-check','fsdb-native-check','sftp-loopback','choice-layout-check'].includes(env.DW_DUAL_CHECK));
    env.DIGWRITER_WINDOW_REQUEST=JSON.stringify({profile:{
      name:'Atlas QA',host:'127.0.0.1',user:testUser,auth:'password',openShell:false,x11:false,x11Explicit:true,sftpOnly:true
    },directory:'/lab'});
@@ -60,7 +60,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  fs.mkdirSync(other);fs.writeFileSync(path.join(other,'Atlas.md'),'# Orion');
  fs.writeFileSync(path.join(other,'Makefile'),'build:\n\t@echo Orion\n');
  const large=path.join(root,'board1g.vcd');
- const scripted=['device-soak','assistant-control-check','engineering-live-check','surface-check','instruments-check','engineering-check','wave-style-check','fsdb-native-check','rtl-instance-check','sftp-loopback','load-profile','tui-check','wave-dense','wave-tools','window-check','wave-large','avatar-surface','mermaid-zoom','motion-policy','markdown-only','avatar-tracking','external-models','hdl-schematic'].includes(process.env.DW_DUAL_CHECK);
+ const scripted=['device-soak','assistant-control-check','engineering-live-check','surface-check','instruments-check','engineering-check','wave-style-check','choice-layout-check','fsdb-native-check','rtl-instance-check','sftp-loopback','load-profile','tui-check','wave-dense','wave-tools','window-check','wave-large','avatar-surface','mermaid-zoom','motion-policy','markdown-only','avatar-tracking','external-models','hdl-schematic'].includes(process.env.DW_DUAL_CHECK);
  if(['assistant-control-check','engineering-live-check'].includes(process.env.DW_DUAL_CHECK)){
    for(const key of Object.keys(env))if(/API_KEY|TOKEN|SECRET|CREDENTIAL|^DSH_(?!HOME$)|^CLAW_|^ANTHROPIC_|^OPENAI_|^AWS_|^GITHUB_|^DEEPSEEK_/i.test(key))delete env[key];
    env.NO_PROXY='localhost,127.0.0.1';env.PYTHONUTF8='1';env.GRAPHIFY_QUERY_LOG_DISABLE='1';

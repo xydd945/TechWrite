@@ -2,10 +2,11 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
 (async()=>{
 fs.mkdirSync('.tmp-workbench/results/dual-ui',{recursive:true});
 const surface=process.argv.includes('--avatar-surface');
-const scale=surface?Number(process.env.DW_SCALE||2.25):1;
+const choices=process.argv.includes('--choice-layout');
+const scale=surface||choices?Number(process.env.DW_SCALE||(surface?2.25:1)):1;
 const browser=await chromium.launch({executablePath:'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',headless:true,args:['--no-first-run','--disable-background-networking',...(surface?['--force-device-scale-factor='+scale]:[])]});
 try{
- const page=await browser.newPage({viewport:{width:1500,height:946},...(surface?{
+ const page=await browser.newPage({viewport:{width:1500,height:946},...(surface||choices?{
    colorScheme:process.env.DW_SCHEME||'dark',deviceScaleFactor:scale
  }:{})}),errors=[];
  if(process.argv.includes('--lumi'))page.on('console',m=>{if(m.text().includes('Lumi unavailable'))console.log(m.text())});
@@ -31,6 +32,7 @@ try{
  if(files['Blocks.md'])names.push('Blocks.md','Boundary.md','LongBlock.md','Prose.md');
  if(many)for(let i=0;i<10000;i++)names.push('test_'+String(i).padStart(5,'0')+'.sv');
  window.__TAURI__={core:{invoke:async (c,args)=>{
+ if(c==='trace_cache'&&args?.action==='inspect')return {available:true,path:'C:/test/cache',usage:{files:0,bytes:0,free:20*1024**3},active:0};
  if(c==='acknowledge_setup_preferences'){window.__setupAck=args.token;return null;}
  if(c==='assistant_pack_read'&&pack)return (await fetch('/pack-data',{method:'POST',body:JSON.stringify(args.parts)})).arrayBuffer();
  if(c==='read_text_file'&&(files['design.md']||files['Blocks.md'])&&/\.json$/i.test(args?.path||'')){
@@ -50,6 +52,9 @@ try{
  const wait=(n=430)=>page.waitForTimeout(n),ev=s=>page.evaluate(s),shot=async n=>{await wait();await page.screenshot({path:'.tmp-workbench/results/dual-ui/'+n+'.png'})};
  await page.goto('http://localhost/index.html');await page.waitForFunction('!!window.SF?.dock?.isActive()',{},{timeout:10000});await wait(700);
 
+if(choices){
+ await require('./choice-layout-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
+}
 if(process.argv.includes('--workbench-agent')){
  await require('./workbench-agent-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
 }

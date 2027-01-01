@@ -55,7 +55,14 @@ module.exports=async({page,ev,wait,shot})=>{
     await main.click({button:'right',force:true});
     await q('[data-ctx-id="lane.copy-name"]').click();
     assert.equal((await ev('copied')).at(-1),names.join('\n'));
-    const lib=q('.wave-library .wl-signal:visible,.wl-signal:visible');
+    // The candidate library now opens with its modules collapsed. Exercise
+    // that state before using the signal's context menu.
+    await ev('SF.waveBrowser.open()');
+    const library=q('.wave-library:visible');
+    await library.locator('.wl-module').first().waitFor();
+    assert.equal(await library.locator('.wl-signal').count(),0);
+    await library.getByRole('button',{name:'展开所有模块',exact:true}).click();
+    const lib=library.locator('.wl-signal:visible').first();
     const pin=await lib.getAttribute('data-signal');
     await lib.click({button:'right'});await q('[data-ctx-id="lane.copy-name"]').click();
     assert.equal((await ev('copied')).at(-1),pin);
