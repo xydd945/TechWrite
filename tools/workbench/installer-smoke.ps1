@@ -1,6 +1,6 @@
 # Exercise a new, unregistered test payload only. No production setup path or
 # installation destination is accepted. Run the release build separately.
-param([string]$IsccPath='',[switch]$Standalone,[switch]$WavePreview)
+param([string]$IsccPath='',[switch]$Standalone,[switch]$WavePreview,[switch]$EngineeringPreview)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).ProviderPath
 . (Join-Path $PSScriptRoot 'storage.ps1')
@@ -11,12 +11,16 @@ $launcher=Join-Path $source 'launcher'
 $target=Join-Path $launcher 'target'
 $iss=Join-Path $source 'DigWriter.iss'
 $features=@()
-if($WavePreview){
-  $release= & node "$PSScriptRoot/wave-setup.cjs" directory
+$trial=$WavePreview -or $EngineeringPreview
+if($trial){
+  $edition=if($EngineeringPreview){'Engineering'}else{'Wave'}
+  $selector=@()
+  if($EngineeringPreview){$selector+='--engineering'}
+  $release= & node "$PSScriptRoot/wave-setup.cjs" directory @selector
   if($LASTEXITCODE){throw 'Invalid trial output path'}
-  $target=Join-Path $root '.tmp-build/wave-installer-target'
-  $iss=Join-Path $source 'WavePreview.iss'
-  $features=@('--features','wave-preview')
+  $target=Join-Path $root ('.tmp-build/'+$edition.ToLowerInvariant()+'-installer-target')
+  $iss=Join-Path $source ($edition+'Preview.iss')
+  $features=@('--features',($edition.ToLowerInvariant()+'-preview'))
 }
 $staging=Join-Path $target 'package'
 if (!(Test-Path -LiteralPath (Join-Path $release 'dig-writer.exe'))) {throw 'Build the release application first'}
@@ -35,20 +39,20 @@ try {
   $log=Join-Path $dir 'setup.log'
   $temp=Join-Path $dir 'temp'
   New-Item -ItemType Directory -Path $temp |Out-Null
-  if($WavePreview){
-    & node (Join-Path $root 'tools/workbench/wave-setup.cjs') stage
+  if($trial){
+    & node (Join-Path $root 'tools/workbench/wave-setup.cjs') stage @selector
   }else{
     & node (Join-Path $root 'tools\installer-avatars.cjs') stage
   }
   if($LASTEXITCODE){throw 'Offline avatar verification failed'}
   $avatarName='DigWriter-Avatars.dwpack'
   Copy-Item -LiteralPath (Join-Path $staging $avatarName) -Destination $dir
-  if(!$WavePreview){
+  if(!$trial){
     & node (Join-Path $root 'tools\handbook\build.cjs') --installer
     if($LASTEXITCODE){throw 'Guide generation failed'}
   }
   $extras=@('DigWriter-Guide.html','DigWriter-Licenses.zip')
-  if($WavePreview){$extras+='DigWriter-Wave-Preview.id'}
+  if($trial){$extras+=('DigWriter-'+$edition+'-Preview.id')}
   foreach($item in $extras) {Copy-Item -LiteralPath (Join-Path $staging $item) -Destination $dir}
   Copy-Item -LiteralPath (Join-Path $staging 'package-resources.iss') -Destination $dir
   $argsForCompiler=@("/DSourceRoot=$release","/DOutputDir=$dir",'/DFAST_TEST=1','/DSMOKE_TEST=1','/Q',$iss)

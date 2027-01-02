@@ -28,12 +28,20 @@ fn embed_oem(src: &std::path::Path) {
     // Read only public metadata. No installer is executed at build time.
     let status=Command::new(powershell).args(["-NoProfile","-NonInteractive","-Command",r#"
         $ErrorActionPreference='Stop'
+        $env:PSModulePath="$PSHOME\Modules"
         $s=Get-AuthenticodeSignature -LiteralPath $env:DW_STAGED_NPCAP
         $info=(Get-Item -LiteralPath $env:DW_STAGED_NPCAP).VersionInfo
-        if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch '(^|, )O=Nmap Software LLC(,|$)') {exit 1}
+        if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch '(^|, )O=Nmap Software LLC(,|$)') {exit 41}
         $description=$info.ProductName+' '+$info.FileDescription+' '+$info.OriginalFilename
-        if ($description -notmatch 'Npcap' -or $description -notmatch 'OEM') {exit 2}
+        if ($description -notmatch 'Npcap' -or $description -notmatch 'OEM') {exit 42}
     "#]).env("DW_STAGED_NPCAP",&dest).status().expect("Check the Npcap OEM signature");
-    assert!(status.success(),"A valid Nmap Software LLC signed OEM installer is required. Standard installers must not be bundled.");
+    match status.code() {
+        Some(0) => {}
+        Some(41) => panic!("A valid Nmap Software LLC signature is required."),
+        Some(42) => panic!(
+            "Standard installers must not be bundled. Supply an authorized Npcap OEM installer."
+        ),
+        _ => panic!("Could not check the Npcap OEM publisher and edition."),
+    }
     println!("cargo:rustc-cfg=dw_npcap_oem");
 }
