@@ -44,9 +44,49 @@
     const testPort=num('端口（可选）','',1,65535),portField=label(testPort);
     testPort.placeholder='留空不限 · 匹配源或目标';
     const confirm=check('已获授权采集以下范围的报文'),summary=note(''),warning=note('',true);
-    const capture=form(backendRow,driver,interfaces,row(label(protocol),portField),warning,label(confirm),summary);
+    const component=el('div','io-npcap'),componentText=el('div'),componentTitle=el('strong'),componentHint=el('small');
+    const setup=btn('安装 Npcap',null,enableDriver);
+    componentText.append(componentTitle,componentHint);component.append(componentText,setup);
+    componentHint.setAttribute('role','status');component.hidden=true;
+    const advanced=el('details','io-capture-options'),range=el('summary');
+    advanced.append(range,row(label(protocol),portField));
+    const capture=form(component,backendRow,driver,interfaces,advanced,warning,label(confirm),summary);
     capture.classList.add('io-capture-form');summary.classList.add('io-capture-scope');
-    let catalog=null;
+    let catalog=null,installing=false,installHint='';
+    async function updateDriver(snapshot){
+      const missing=!snapshot.interfaces.some(([key])=>key.startsWith('npcap:'));
+      component.hidden=!!remote.value||snapshot.builtinLayer!=='ipv4'||!missing;
+      if(component.hidden)return;
+      componentTitle.textContent='启用完整网卡抓包';
+      componentHint.textContent='检测 Npcap 组件…';setup.disabled=true;
+      try{
+        const state=await SF.api.invoke('npcap_component',{action:'status'});
+        if(snapshot!==catalog||!dialog.dialog.open||remote.value)return;
+        if(!state){component.hidden=true;return;}
+        setup.hidden=state.installed;setup.disabled=installing||state.busy;
+        componentTitle.textContent=state.installed?'Npcap 未返回可用网卡':'启用完整网卡抓包';
+        const origin=state.source==='oem'?'使用内置的 OEM 组件':state.source==='cache'?'使用本机已校验的安装包':'从 Npcap 官方下载';
+        componentHint.textContent=installHint||snapshot.npcapError||(state.installed?'请检查服务和驱动权限后刷新设备。':
+          setup.disabled?'正在等待安装向导…':'可读取以太网、IPv6、ARP、回环和自定义帧。'+origin+'。');
+      }catch(e){
+        if(snapshot===catalog)componentHint.textContent=snapshot.npcapError||'无法检测 Npcap，请检查组件后刷新。';
+      }
+    }
+    async function enableDriver(){
+      if(installing||remote.value||mode.value!=='capture'||!dialog.dialog.open)return;
+      installing=true;setup.disabled=true;confirm.checked=false;
+      componentHint.textContent='请在系统确认窗口中继续。安装完成后会重新列出接口。';
+      installHint='';
+      try{
+        const value=await SF.api.invoke('npcap_component',{action:'install'});
+        installHint=value?.result==='installed'?'':value?.result==='restart'?'重启系统后可使用 Npcap。':'已取消安装，网卡未启用。';
+      }catch(e){installHint=reason(e);}
+      finally{
+        installing=false;
+        if(dialog.dialog.open&&!remote.value&&mode.value==='capture')await load(true);
+        document.dispatchEvent(new CustomEvent('sf:npcap-refresh',{detail:dialog.dialog}));
+      }
+    }
     const provider=id=>id.startsWith('builtin:')?'native':id.startsWith('npcap:')?'npcap':'external';
     const canPort=()=>!['icmp','arp'].includes(protocol.value);
     const legacy=()=>!!remote.value&&catalog?.filterVersion!==2;
@@ -55,16 +95,21 @@
       portField.hidden=!canPort();
       testPort.placeholder=legacy()?'此远端版本必须指定端口':'留空不限 · 匹配源或目标';
       const builtin=backend.value==='native',ip=builtin&&catalog?.builtinLayer==='ipv4';
+      protocol.options[0].text=ip?'全部 IPv4 报文':'全部可见帧';
+      const full=protocol.value==='all'&&!testPort.value&&!testPort.validity.badInput;
+      range.textContent=full?'采集过滤　·　关闭（'+(ip?'仅 IPv4':'全部帧')+'）':
+        '采集过滤　·　'+protocol.selectedOptions[0].text+(canPort()&&testPort.value?' / '+testPort.value:'');
+      if(legacy())advanced.open=true;
       const count=devices().length;
       const invalid=builtin&&catalog?.builtinError||ip&&protocol.value==='arp'&&'ARP 需要支持以太网帧的接口。'||
         legacy()&&(!['tcp','udp'].includes(protocol.value)||!testPort.value)&&'旧远端服务只支持 UDP 或 TCP 加指定端口，请更新工作区服务或填写条件。';
       warning.hidden=!invalid;warning.textContent=invalid||'';
-      const layer=ip?'内置 IPv4 · 无以太网头':backend.value==='npcap'?'Npcap · 网卡及本机回环':builtin?'内置 · 链路帧':'外部采集工具';
+      const layer=ip?'兼容模式 · 仅 IPv4，不含以太网帧头':backend.value==='npcap'?'Npcap · 网卡及本机回环':builtin?'内置 · 链路帧':'外部采集工具';
       driver.textContent=layer+' · '+interfaces.childElementCount+' 个接口';
       summary.textContent='已选 '+count+' 个接口　·　'+(protocol.selectedOptions[0]?.text||'')+
         (canPort()?(testPort.value?'　·　'+(protocol.value==='all'?'TCP / UDP ':'')+'端口 '+testPort.value:'　·　不限端口'):'');
-      tip.textContent=ip?'仅采集经过所选地址的 IPv4 流量。以太网、ARP、IPv6 或本机回环建议选择 Npcap。':
-        '只接收所选接口可见的流量，不开启混杂模式。抓包后仍可在列表中筛选。';
+      tip.textContent=ip?'需要链路帧或本机回环时请选择 Npcap。':
+        '默认保留所选网卡交付的每种帧。抓包后在列表中过滤，不会丢弃原始记录。';
     }
     function showInterfaces(keep=new Set()){
       const rows=(catalog?.interfaces||[]).filter(([id])=>provider(id)===backend.value);
@@ -90,8 +135,11 @@
           flow:flow.value,reconnect:reconnect.checked});
       }else if(kind==='capture'){
         if(!catalog)throw Error('请先刷新采集接口');
-        if(!warning.hidden)throw Error(warning.textContent);
-        if(canPort()&&(testPort.value!==''||testPort.validity.badInput))valid(testPort);
+        if(!warning.hidden)return false;
+        if(canPort()&&(testPort.value!==''||testPort.validity.badInput)){
+          if(!testPort.checkValidity())advanced.open=true;
+          valid(testPort);
+        }
         if(!devices().length||!confirm.checked)throw Error('请先选择接口并确认授权');
         const portNumber=canPort()?Number(testPort.value):0;
         Object.assign(cfg,{interfaces:[...devices()].map(input=>input.value),captureProtocol:protocol.value,
@@ -130,7 +178,7 @@
       if(force||type!=='capture')tip.textContent=type==='loop'?'不访问物理设备。功能码 03 和 06 模拟寄存器，其余字节原样返回。':'';
       if(refresh.hidden){loading=false;return;}
       if(force){latest='';confirm.checked=false;catalog=null;port.replaceChildren();interfaces.replaceChildren();
-        backendRow.hidden=warning.hidden=true;driver.textContent='正在列出可用网卡…';summary.textContent='';}
+        component.hidden=backendRow.hidden=warning.hidden=true;driver.textContent='正在列出可用网卡…';summary.textContent='';}
       loading=true;
       try{
         const result=await hub.request(remote.value,type==='serial'?'ports':type==='capture'?'captureInterfaces':'interfaces');
@@ -154,6 +202,7 @@
           options(backend,available,force?'':backend.value);backendRow.hidden=available.length<2;
           delete tip.dataset.error;
           showInterfaces(keep);
+          updateDriver(result);
         }else{
           if(sig===latest)return;
           const seen=new Set(['127.0.0.1','0.0.0.0','::']),prior=ip.value;
@@ -173,9 +222,11 @@
     dialog.body.append(top,bind,dest,serialPanel,capture,label(alias),row(refresh,tip));
     dialog.show(mode);load(true);
     const watcher=setInterval(()=>{
-      if(!loading&&dialog.dialog.open&&!dialog.confirm.disabled&&['serial','udp','server','capture'].includes(mode.value))load();
+      if(!loading&&!installing&&dialog.dialog.open&&!dialog.confirm.disabled&&['serial','udp','server','capture'].includes(mode.value))load();
     },2200);
-    dialog.dialog.addEventListener('close',()=>{token++;clearInterval(watcher);},{once:true});
+    const refreshLocal=e=>{if(e.detail!==dialog.dialog&&!remote.value&&mode.value==='capture')load(true);};
+    document.addEventListener('sf:npcap-refresh',refreshLocal);
+    dialog.dialog.addEventListener('close',()=>{document.removeEventListener('sf:npcap-refresh',refreshLocal);token++;clearInterval(watcher);},{once:true});
   }
   function decode(s){
     const spec=s.spec,fr=spec.framing||{};

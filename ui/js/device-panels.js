@@ -89,7 +89,7 @@
   }
   function openLog(id){
     lab.file(id==='lab-pcie'?'.pcap,.pcapng,.cap,.tlp,.dllp,.jsonl,.ndjson,.csv':'.pcap,.pcapng,.cap',async file=>{
-      const s=new hub.Session(id,file.name);await s.importFile(file);if(s.items.length)s.select(0);
+      const s=new hub.Session(id,file.name,{packetFile:true});await s.importFile(file);if(s.items.length)s.select(0);
     });
   }
   function compose(s,value,mode='hex'){
@@ -160,9 +160,14 @@
   const formButton=(key,title,action)=>btn(title,key,action,'io-icon');
   function menu(s,e){
     const item=s.activeRow;if(!item)return;
+    const frame=surfaces.get(s.panel)?.networkTable?SF.networkFrames.describe(item,s.inspect()):null;
     const list=commandList(s.panel),commands=(...keys)=>keys.map(k=>list.find(a=>a.id===s.panel+'.'+k)).filter(Boolean);
     const groups=[
       {title:s.name+' · #'+(item.index+1),items:[
+        ...(frame?.expr?[{label:'只显示 '+frame.protocol,glyph:'search',action:()=>{
+          const ui=surfaces.get(s.panel);if(ui?.bound!==s)return;
+          ui.search.value=frame.expr;ui.search.oninput();
+        }}]:[]),
         {label:'复制原始 HEX',glyph:'copy',action:attempt(()=>navigator.clipboard.writeText(wire.hex(item.bytes)))},
         {label:'复制已解析字段',glyph:'copy',action:attempt(()=>navigator.clipboard.writeText(JSON.stringify(s.inspect().fields,null,2)))},
         ...(s.kind==='udp'&&item.peer&&item.direction==='rx'?[{label:'将 '+item.peer+' 设为发送目标',glyph:'ethPort',action:()=>{
@@ -187,7 +192,17 @@
     const protocol=data.source==='本机回环'?data.transport:data.label;
     const instant=el('time','',ui.id==='lab-pcie'&&data.time!=null?String(BigInt(data.time)-s.firstPacketTime):inspect.time(data.time));
     if(data.time!=null)instant.title=data.time+' ns';
-    b.append(el('span','',index+1),instant,dir,el('span','',protocol),el('span','',data.bytes.length),bytes,el('span','io-origin',origin));
+    if(ui.networkTable){
+      const f=SF.networkFrames.describe(data,s.inspect(index));
+      b.dataset.protocol=f.color;
+      const endpoints=el('span','io-endpoints',f.from+' → '+f.to);
+      const display=data.payload>0&&data.payload<data.bytes.length?previewText(data.bytes.subarray(data.payload),s.format):text;
+      const detail=el('code','',s.format==='hex'&&f.summary?f.summary+'  ·  '+display:display);
+      const source=el('span','',f.from),destination=el('span','',f.to);
+      source.title=f.from;destination.title=f.to;
+      b.append(el('span','',index+1),instant,dir,source,destination,el('strong','',f.protocol),
+        el('span','',data.original??data.bytes.length),detail,endpoints);
+    }else b.append(el('span','',index+1),instant,dir,el('span','',protocol),el('span','',data.bytes.length),bytes,el('span','io-origin',origin));
     if(bad){b.classList.add('is-error');b.title=data.errors.join(' · ');}
     else if(data.gap){b.classList.add('is-gap');b.title='序号缺失 '+data.gap+' · '+text;}
     else b.title=[origin,text].filter(Boolean).join(' · ');
@@ -272,7 +287,7 @@
     ui.pause.setAttribute('aria-pressed',String(s.paused));
     ui.extra.hidden=s.kind!=='pcie'||!s.endpoint?.capabilities;
     ui.generate.hidden=!(s.streaming&&s.bridge?.can('generate'));
-    ui.clear.hidden=!s.query.term&&!s.query.direction&&!s.query.errors;
+    ui.clear.hidden=!s.query.term&&!s.query.direction&&!s.query.errors&&ui.filterWarning.hidden;
     const hint=s.error||(
       s.paused?'列表暂停中 · 仍在接收，新增 '+Math.max(0,count-(s.pausedAt??count))+' 条':
       s.message?s.message:
@@ -317,6 +332,14 @@
     monitor(ui,s);
     if(change){
       ui.bound=s;ui.seen=undefined;ui.peerKey=null;ui.followTail=s.follow;ui.detail.scrollTop=0;
+      ui.filterWarning.hidden=true;ui.search.removeAttribute('aria-invalid');
+      ui.networkTable=id==='lab-network'&&(s.kind==='capture'||s.options.packetFile);
+      ui.search.placeholder=ui.networkTable?'显示过滤 · eth.type == 0x88b5 或输入文本':'筛选字段、字节或文本';
+      ui.search.title=ui.networkTable?'按协议、字段、HEX 或文本筛选已采集的帧':'查找字段、HEX 或文本';
+      ui.lines.parentElement.classList.toggle('io-network-table',!!ui.networkTable);
+      ui.search.classList.toggle('io-display-filter',!!ui.networkTable);
+      ui.head.hidden=!!ui.networkTable;ui.netHead.hidden=!ui.networkTable;
+      ui.filterExamples.hidden=!ui.networkTable;
       ui.originColumn.textContent=id==='lab-pcie'?'通道':s.kind==='capture'?'网卡':'对端';
       ui.search.value=s.query.term||'';ui.direction.value=s.query.errors?'error':s.query.direction||'';
       ui.display.value=s.format;ui.mode.value=s.draftMode||'hex';ui.text.value=s.draft||'';
@@ -410,6 +433,7 @@
     ui.notice.append(ui.alert,ui.reveal,ui.retry);
     const header=el('div','io-header');
     ui.search=field('查找字段、HEX 或文本','',null,{type:'search',placeholder:'筛选字段、字节或文本',spellcheck:false});
+    ui.filterWarning=el('div','io-notice');ui.filterWarning.setAttribute('role','status');ui.filterWarning.hidden=true;
     ui.direction=field('收发方向','',[['','全部方向'],['rx','仅接收'],['tx','仅发送'],['error','异常']]);
     ui.display=field('显示格式','hex',dialog.modes.slice(0,3));
     ui.follow=formButton('scopeFollow','跟随最新记录',()=>{const s=bound();s.follow=!s.follow;ui.followTail=s.follow;refresh(id,true);});
@@ -417,18 +441,41 @@
       const dir=ui.direction.value;
       const s=bound();if(!s)return;
       const term=ui.search.value.trim();
-      s.filter({direction:dir==='error'?'':dir,errors:dir==='error',term,raw:true});
+      try{
+        s.filter({direction:dir==='error'?'':dir,errors:dir==='error',term,raw:true});
+        ui.search.removeAttribute('aria-invalid');ui.filterWarning.hidden=true;
+        ui.renderSelection=true;refresh(id);
+      }catch(e){
+        ui.search.setAttribute('aria-invalid','true');
+        ui.filterWarning.textContent=reason(e)+' · 仍显示上次有效结果';
+        ui.filterWarning.hidden=false;ui.clear.hidden=false;
+      }
     };
     let filterTimer;
-    ui.search.oninput=()=>{clearTimeout(filterTimer);filterTimer=setTimeout(applyFilter,110);};
+    ui.search.oninput=()=>{clearTimeout(filterTimer);const s=bound();filterTimer=setTimeout(()=>{if(bound()===s)applyFilter();},110);};
+    ui.search.onkeydown=e=>{
+      if(e.key==='Enter'&&!e.isComposing){e.preventDefault();clearTimeout(filterTimer);applyFilter();}
+    };
+    ui.filterExamples=btn('示例',null,()=>{
+      const dlg=modal('显示过滤',{text:'只改变列表显示，保留完整的采集与导出记录。也可直接搜索文本或十六进制字节。'});
+      const list=el('div','io-filter-list');
+      for(const [expr,title]of [['arp || ipv6','地址解析与 IPv6'],['eth.type == 0x88b5','自定义以太网帧'],['vlan.id == 10','VLAN 10'],
+        ['udp.port == 9000','UDP 端口'],['ip.addr == 192.0.2.1 && tcp','指定主机的 TCP'],['frame.len > 1500','长帧'],['frame contains de:ad:be:ef','原始字节序列']]){
+        const option=btn(title,null,()=>{dlg.close();ui.search.value=expr;ui.search.focus();ui.search.select();applyFilter();});
+        option.replaceChildren(el('span','',title),el('code','',expr));list.append(option);
+      }
+      dlg.body.append(list);dlg.show();
+    });
     on('direction',applyFilter);on('display',()=>{bound().format=ui.display.value;ui.renderSelection=true;refresh(id,true);});
     ui.clear=btn('清除筛选',null,()=>{clearTimeout(filterTimer);ui.search.value=ui.direction.value='';applyFilter();});
-    header.append(ui.search,ui.direction,ui.display,ui.clear,ui.follow,formButton('scopeDecode','解析与分帧',()=>run('decode')));
+    header.append(ui.search,ui.filterExamples,ui.direction,ui.display,ui.clear,ui.follow,formButton('scopeDecode','解析与分帧',()=>run('decode')));
     const main=el('div','io-main'),head=el('div','io-columns');
     for(const title of ['#',id==='lab-pcie'?'Δt / ns':'时间 UTC','方向','协议','B','数据',id==='lab-pcie'?'通道':'对端'])head.append(el('span','',title));
     if(id==='lab-pcie')head.children[1].title='相对于第一条带时间戳的记录。悬停或选中查看原始纳秒时间。';
     ui.originColumn=head.lastElementChild;
-    main.append(head,ui.lines,ui.blank);
+    ui.head=head;ui.netHead=el('div','io-net-head');ui.netHead.hidden=true;
+    for(const title of ['序号','时间 UTC','方向','源地址','目的地址','协议','字节','信息','通信双方'])ui.netHead.append(el('span','',title));
+    main.append(head,ui.netHead,ui.lines,ui.blank);
     ui.table=virtual(ui.lines,i=>renderLine(ui,i),28);
     ui.lines.addEventListener('wheel',e=>{if(e.deltaY<0&&bound()?.follow){bound().follow=false;refresh(id);}}, {passive:true});
     ui.layout.append(main,ui.detail,ui.plot);
@@ -461,7 +508,7 @@
     if(id!=='lab-pcie')entry.append(formButton('registers','生成寄存器报文',()=>run('modbus')));
     const send=el('div','io-submit');send.append(ui.text,ui.send);
     ui.editor.append(entry,send);
-    ui.desk.append(ui.tabs,strip,ui.notice,header,ui.layout,ui.editor,rail);
+    ui.desk.append(ui.tabs,strip,ui.notice,header,ui.filterWarning,ui.layout,ui.editor,rail);
     for(const area of [ui.editor,rail])SF.orb?.reserve(area,signal);
     node.replaceChildren(ui.empty,ui.desk);draw(ui);
     const resizer=window.ResizeObserver&&new ResizeObserver(()=>refresh(id));resizer?.observe(ui.layout);

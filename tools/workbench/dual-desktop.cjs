@@ -24,7 +24,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const testUser='preview'+require('node:crypto').randomBytes(6).toString('hex');
  if(secondary){
    assert.equal(env.DW_VERIFY_PREVIEW_PACKAGE,'1');
-   assert(['avatar-surface','mermaid-zoom','avatar-pack','motion-policy','markdown-only','avatar-tracking','external-models','hdl-schematic','rtl-instance-check','fsdb-native-check','sftp-loopback','choice-layout-check','packet-check'].includes(env.DW_DUAL_CHECK));
+   assert(['avatar-surface','mermaid-zoom','avatar-pack','motion-policy','markdown-only','avatar-tracking','external-models','hdl-schematic','rtl-instance-check','fsdb-native-check','sftp-loopback','choice-layout-check','packet-check','frame-check'].includes(env.DW_DUAL_CHECK));
    env.DIGWRITER_WINDOW_REQUEST=JSON.stringify({profile:{
      name:'Atlas QA',host:'127.0.0.1',user:testUser,auth:'password',openShell:false,x11:false,x11Explicit:true,sftpOnly:true
    },directory:'/lab'});
@@ -39,6 +39,13 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  env.LOCALAPPDATA=path.join(env.USERPROFILE,'AppData','Local');env.APPDATA=path.join(env.USERPROFILE,'AppData','Roaming');
  for (const k of ['APPDATA','LOCALAPPDATA'])fs.mkdirSync(env[k],{recursive:true});
  env.TMP=env.TEMP;env.HOME=env.USERPROFILE;
+ if(env.DW_DUAL_CHECK==='frame-check'&&env.DW_TEST_NPCAP_PACKAGE){
+   const installer=fs.readFileSync(env.DW_TEST_NPCAP_PACKAGE);
+   assert.equal(require('node:crypto').createHash('sha256').update(installer).digest('hex'),'682b57e1c05ef375931975c9d6ded40888f4bfdf9f4b11571e654f962f1199b6');
+   const cache=path.join(env.LOCALAPPDATA,'DigWriter-Components','Npcap');
+   fs.mkdirSync(cache,{recursive:true});
+   fs.writeFileSync(path.join(cache,'npcap-1.90.exe'),installer,{flag:'wx'});
+ }
  fs.mkdirSync(root);const atlas=path.resolve('docs/example/Atlas');
  for(const name of ['Atlas.md','Timing.md','Board.pdf'])fs.copyFileSync(path.join(atlas,name),path.join(root,name));
  for(const name of fs.readdirSync(path.join(atlas,'rtl')).filter(n=>n.endsWith('.sv')))fs.copyFileSync(path.join(atlas,'rtl',name),path.join(root,name));
@@ -60,7 +67,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  fs.mkdirSync(other);fs.writeFileSync(path.join(other,'Atlas.md'),'# Orion');
  fs.writeFileSync(path.join(other,'Makefile'),'build:\n\t@echo Orion\n');
  const large=path.join(root,'board1g.vcd');
- const scripted=['device-soak','assistant-control-check','engineering-live-check','surface-check','instruments-check','engineering-check','wave-style-check','choice-layout-check','packet-check','fsdb-native-check','rtl-instance-check','sftp-loopback','load-profile','tui-check','wave-dense','wave-tools','window-check','wave-large','avatar-surface','mermaid-zoom','motion-policy','markdown-only','avatar-tracking','external-models','hdl-schematic'].includes(process.env.DW_DUAL_CHECK);
+ const scripted=['device-soak','assistant-control-check','engineering-live-check','surface-check','instruments-check','engineering-check','wave-style-check','choice-layout-check','packet-check','frame-check','fsdb-native-check','rtl-instance-check','sftp-loopback','load-profile','tui-check','wave-dense','wave-tools','window-check','wave-large','avatar-surface','mermaid-zoom','motion-policy','markdown-only','avatar-tracking','external-models','hdl-schematic'].includes(process.env.DW_DUAL_CHECK);
  if(['assistant-control-check','engineering-live-check'].includes(process.env.DW_DUAL_CHECK)){
    for(const key of Object.keys(env))if(/API_KEY|TOKEN|SECRET|CREDENTIAL|^DSH_(?!HOME$)|^CLAW_|^ANTHROPIC_|^OPENAI_|^AWS_|^GITHUB_|^DEEPSEEK_/i.test(key))delete env[key];
    env.NO_PROXY='localhost,127.0.0.1';env.PYTHONUTF8='1';env.GRAPHIFY_QUERY_LOG_DISABLE='1';

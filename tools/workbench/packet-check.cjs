@@ -76,9 +76,10 @@ module.exports=async({page,ev,wait,native=false,output})=>{
       assert(!await grant.isChecked());return grant;
     };
     const grant=await fresh();
-    const filter=dlg.locator('[aria-label="采集协议"]'),port=dlg.locator('input[type=number]:visible');
+    const filter=dlg.locator('[aria-label="采集协议"]'),port=dlg.locator('.io-capture-options input[type=number]');
     assert.equal(await filter.inputValue(),'all');assert.equal(await port.inputValue(),'');
     await dlg.locator('footer .wb-accent').click();assert.equal(await ev('packetFixture.calls'),0);
+    await dlg.locator('.io-capture-options summary').click();
     await grant.check();await port.fill('9000');assert(!(await grant.isChecked()));
     await port.fill('');await grant.check();
     await ok();
@@ -104,11 +105,14 @@ module.exports=async({page,ev,wait,native=false,output})=>{
     }else{
       assert.equal(await ev("SF.devicePanels.active('lab-network').unknownCount"),1);
       assert.match(await net.locator('.io-captured').textContent(),/已捕获 1 包/);
-      assert.match(await net.locator('.io-line').first().innerText(),/127\.0\.0\.1:4660.*127\.0\.0\.1:43981/);
+      const cells=await net.locator('.io-line').first().locator(':scope > *').allTextContents();
+      assert.deepEqual(cells.slice(3,5),['127.0.0.1','127.0.0.1']);
+      assert.match(cells[7],/4660.*43981/);
     }
     await shot(net,'network');
     await ev("SF.devicePanels.active('lab-network').dispose()");
-    await fresh();await filter.selectOption('udp');await port.fill('50001');await grant.check();await ok();
+    await fresh();await dlg.locator('.io-capture-options summary').click();
+    await filter.selectOption('udp');await port.fill('50001');await grant.check();await ok();
     await net.locator('.io-blank').getByText(/已过滤 19 包/).waitFor();
     await net.getByRole('button',{name:'停止抓包'}).click();
     await expect(()=>!SF.devicePanels.active('lab-network')?.streaming);

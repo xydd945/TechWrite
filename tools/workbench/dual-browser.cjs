@@ -55,6 +55,9 @@ try{
 if(choices){
  await require('./choice-layout-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
 }
+if(process.argv.includes('--frame-check')){
+ await require('./frame-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
+}
 if(process.argv.includes('--packet-check')){
  await require('./packet-check.cjs')({page,ev,shot,wait});assert.deepEqual(errors,[]);return;
 }

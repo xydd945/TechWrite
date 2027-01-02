@@ -167,16 +167,19 @@
       this.registered=false;this.rebuild?.abort();this.importing?.abort();this.filterId=(this.filterId||0)+1;
       controllers.delete(this.id);await this.disconnect();this.store.clear();emit(this,'remove');
     }
-    matchesQuery(item){
+    matchesQuery(item,info){
       const q=this.query;if(!readable(item,q))return false;
       if(!q.term)return true;
+      if(this.displayFilter)return this.displayFilter(item,info||this.inspect(item.index));
       if([item.label,item.summary,item.source,item.peer,item.direction,item.protocol,...(item.errors||[])].join(' ').toLowerCase().includes(q.term))return true;
       if(JSON.stringify(this.inspect(item.index).fields).toLowerCase().includes(q.term)||item.channel?.toLowerCase().includes(q.term))return true;
       if(!q.raw)return false;
       return D.display(item.bytes,'hex').toLowerCase().includes(q.term)||D.display(item.bytes,'utf8').toLowerCase().includes(q.term);
     }
     filter(input={}){
+      const predicate=this.panel==='lab-network'?SF.networkFrames.compile(input.term):null;
       const id=this.filterId=(this.filterId||0)+1;
+      this.displayFilter=predicate;
       this.query={...input,term:input.term?.trim().toLowerCase()||''};this.matches=[];
       this.scanning=true;
       const step=(at)=>{
@@ -234,7 +237,7 @@
         if(this.metrics.missing>before)item.gap=this.metrics.missing-before;
       }else this.metrics.add(item,info);
       item.errors=info.errors;this.items.push(item);
-      if(!this.scanning&&this.matchesQuery(item))this.matches.push(item.index);
+      if(!this.scanning&&this.matchesQuery(item,info))this.matches.push(item.index);
       if(!this.rebuild&&item.direction==='rx')for(const fn of this.pending)fn(item);
     }
     append(rows){
