@@ -5,6 +5,7 @@ fn main() {
     for file in [
         "../DigWriter.iss",
         "../WavePreview.iss",
+        "../EngineeringPreview.iss",
         "../../icons/icon.ico",
         "../../../ui/assets/digwriter.svg",
         "index.html",
@@ -15,10 +16,13 @@ fn main() {
     ] {
         println!("cargo:rerun-if-changed={file}");
     }
-    let wave = cfg!(feature = "wave-preview");
+    let engineering = cfg!(feature = "engineering-preview");
+    let wave = cfg!(feature = "wave-preview") && !engineering;
     let mut script = fs::read_to_string("../DigWriter.iss").unwrap();
     if wave {
         script.insert_str(0, &fs::read_to_string("../WavePreview.iss").unwrap());
+    } else if engineering {
+        script.insert_str(0, &fs::read_to_string("../EngineeringPreview.iss").unwrap());
     }
     let define = |name: &str| {
         script
@@ -42,6 +46,8 @@ fn main() {
             "FileDescription",
             if wave {
                 "DigWriter 波形试用版安装程序"
+            } else if engineering {
+                "DigWriter 工程预览版安装程序"
             } else {
                 "DigWriter 安装程序"
             },
@@ -80,6 +86,9 @@ fn main() {
             "已内置 5 个 Live2D 角色和 Lumi，可离线使用",
         )
         .replace("选择安装位置</h1>", "选择试用版安装位置</h1>")
+    } else if engineering {
+        html.replace("<strong>DigWriter</strong>", "<strong>DigWriter · 工程预览</strong>")
+            .replace("选择安装位置</h1>", "选择预览版安装位置</h1>")
     } else {
         html
     };
@@ -98,6 +107,8 @@ fn main() {
             "DigWriter.CardSmoke"
         } else if wave {
             "DigWriter.WaveCardSetup"
+        } else if engineering {
+            "DigWriter.EngineeringCardSetup"
         } else {
             "DigWriter.CardSetup"
         };

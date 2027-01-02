@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 pub const DESKTOP: &str = "com.digwriter.desk";
 pub const WAVE: &str = "com.digwriter.wavepreview";
+pub const ENGINEERING: &str = "com.digwriter.engineeringpreview";
 const MARKER: &str = "setup-reset-preferences-v1";
 const REPARSE_POINT: u32 = 0x400;
 
@@ -47,7 +48,7 @@ pub fn pending(data: &Path) -> io::Result<Option<Uuid>> {
 }
 
 pub fn schedule(local: &Path, product: &str) -> io::Result<Uuid> {
-    if !matches!(product, DESKTOP | WAVE) {
+    if !matches!(product, DESKTOP | WAVE | ENGINEERING) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "unknown product",

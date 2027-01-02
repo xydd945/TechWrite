@@ -221,6 +221,14 @@
       case 'started': startProgress(); break;
       case 'progress': update(event.percent); break;
       case 'done': complete(event.path, event.resetQueued); break;
+      case 'npcap': {
+        const driver = $('npcap');
+        driver.textContent = event.code === 0 ? 'Npcap 已安装' :
+          event.code === 3010 ? '重启系统后可使用 Npcap' :
+          event.code === 2 ? '已取消 · 重新安装 Npcap' : '安装未完成 · 重试 Npcap';
+        driver.disabled = event.code === 0 || event.code === 3010;
+        break;
+      }
       case 'error': failed(event.message); break;
       case 'notice':
         document.body.classList.remove('leaving');
@@ -304,6 +312,16 @@
     }
   };
   $('uninstall').onclick = () => send('uninstall');
+  $('npcap').onclick = () => {
+    if (busy || current !== 2) return;
+    if (preview) {
+      $('npcap').textContent = '预览模式 · 不会安装驱动';
+      return;
+    }
+    $('npcap').disabled = true;
+    $('npcap').textContent = '请在 Npcap 向导中确认安装';
+    send('npcap');
+  };
   $('minimize').onclick = () => send('minimize');
   $('close').onclick = () => { if (!busy) send('close'); };
   async function finish(action) {

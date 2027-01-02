@@ -119,6 +119,10 @@ h1 { margin: 3px 0 23px; font-size: 26px; line-height: 36px; font-weight: 600; l
 #reset-review p + p { color: #aabdc6 }
 #reset-result { margin: 6px 0 0; color: var(--accent); font-size: 13px }
 #reset-result.failed { color: #ffce91 }
+#npcap { font-size: 13px; color: var(--accent); min-height: 26px; margin-top: 5px }
+#npcap:enabled:hover { text-decoration: underline; text-underline-offset: 3px }
+#npcap:disabled { opacity: .85; cursor: default }
+#reset-result:not([hidden]) + #npcap { margin-top: 0 }
 label { cursor: pointer; display: inline-flex; align-items: center; gap: 8px }
 input[type=checkbox] {
   appearance: none; margin: 0; width: 16px; height: 16px;
@@ -144,6 +148,7 @@ input[type=checkbox]:checked::after {
 .reading { margin-top: 23px; display: flex; align-items: center; justify-content: space-between; color: var(--muted) }
 .count { color: var(--accent); font-size: 18px; font-variant-numeric: tabular-nums; line-height: 1 }
 .count b { font-size: 36px; font-weight: 550; letter-spacing: -1.4px; margin-right: 3px }
+#done-title { margin-bottom: 10px }
 #summary { color: #cedde2; margin: 0 }
 #destination { margin: 7px 0 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text }
 .actions { display: flex; gap: 12px; position: absolute; inset: auto 40px 81px }

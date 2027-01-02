@@ -38,6 +38,8 @@ mod term_flow;
 mod profile;
 #[cfg(windows)]
 pub mod setup_preferences;
+#[cfg(windows)]
+mod npcap_setup;
 mod refs;
 mod remote;
 mod slang;
@@ -2583,7 +2585,24 @@ fn acknowledge_setup_preferences(window: tauri::WebviewWindow, token: String) ->
     Ok(())
 }
 
+#[tauri::command]
+async fn npcap_component(window: tauri::WebviewWindow, action: String) -> Result<serde_json::Value, String> {
+    if window.label() != "main" { return Err("只能在主窗口管理抓包组件".into()); }
+    #[cfg(windows)]
+    return match action.as_str(){
+        "status"=>tauri::async_runtime::spawn_blocking(npcap_setup::status).await.map_err(|e|e.to_string()),
+        "install"=>npcap_setup::install().await,
+        _=>Err("不支持的组件操作".into())
+    };
+    #[cfg(not(windows))]
+    { let _=action; Ok(serde_json::Value::Null) }
+}
+
 fn main() {
+    #[cfg(windows)]
+    if std::env::args_os().nth(1).as_deref()==Some(std::ffi::OsStr::new("--install-npcap")) {
+        std::process::exit(npcap_setup::run_from_wizard());
+    }
     /* 命令行维护入口（不启动 GUI）：
        `dig-writer.exe --ensure-ssh-x11` 写入托管块，`--remove-ssh-x11` 摘掉。
        给部署脚本/排障用，也让这条能力可以脱离 GUI 验证。 */
@@ -2737,7 +2756,7 @@ fn main() {
                     let token = if !separate
                         && std::env::var_os("DW_UI_TEST_PROFILE").is_none()
                         && std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none()
-                        && matches!(product.as_str(), setup_preferences::DESKTOP | setup_preferences::WAVE)
+                        && matches!(product.as_str(), setup_preferences::DESKTOP | setup_preferences::WAVE | setup_preferences::ENGINEERING)
                     {
                         primary.and_then(|data| setup_preferences::pending(&data).unwrap_or_else(|e| {
                             log_line(&format!("preferences request: {e}"));
@@ -2821,6 +2840,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             engine_assets::read_input,
             acknowledge_setup_preferences,
+            npcap_component,
             workspace_root,
             workspace_index::workspace_snapshot,
             document_io::read_graph_file,

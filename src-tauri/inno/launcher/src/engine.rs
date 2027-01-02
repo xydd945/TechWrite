@@ -54,7 +54,7 @@ pub fn installed() -> Option<Installation> {
     }
     let base = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
     let id = format!("{}_is1", env!("APP_ID"));
-    let legacy = (!cfg!(feature = "wave-preview")).then_some("DigWriter");
+    let legacy = (!cfg!(any(feature = "wave-preview", feature = "engineering-preview"))).then_some("DigWriter");
     for name in std::iter::once(id.as_str()).chain(legacy) {
         for (hive, view) in [
             (HKEY_CURRENT_USER, KEY_WOW64_64KEY),

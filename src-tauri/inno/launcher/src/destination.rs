@@ -94,9 +94,18 @@ pub fn is_admin() -> bool {
     unsafe { IsUserAnAdmin() != 0 }
 }
 
+#[cfg(any(test,feature = "wave-preview", feature = "engineering-preview"))]
+const PREVIEW_MARKER:&str=if cfg!(feature="engineering-preview") {
+    "DigWriter-Engineering-Preview.id"
+} else {
+    "DigWriter-Wave-Preview.id"
+};
+
 pub fn app_running() -> bool {
     unsafe {
-        let name = if cfg!(feature = "wave-preview") {
+        let name = if cfg!(feature = "engineering-preview") {
+            w!("Local\\DigWriter.EngineeringPreview")
+        } else if cfg!(feature = "wave-preview") {
             w!("Local\\DigWriter.WavePreview")
         } else {
             w!("Local\\DigWriter.SingleInstance")
@@ -280,14 +289,14 @@ pub fn check(dir: &Path, check_write: bool) -> Result<(), &'static str> {
     let installed = check_file(&dir.join(APP), check_write)?;
     // Never repair a normal installation or the unpacked portable copy
     // using a trial package even when a custom /DIR points at one.
-    #[cfg(feature = "wave-preview")]
+    #[cfg(any(feature = "wave-preview",feature = "engineering-preview"))]
     if installed {
-        let marker = dir.join("DigWriter-Wave-Preview.id");
+        let marker = dir.join(PREVIEW_MARKER);
         if !check_file(&marker, check_write)?
             || fs::metadata(&marker).map_err(|_| DENIED)?.len() != env!("APP_ID").len() as u64
             || fs::read(&marker).map_err(|_| DENIED)? != env!("APP_ID").as_bytes()
         {
-            return Err("请选择空文件夹或已有的波形试用版目录。");
+            return Err("请选择空文件夹或同一预览版的安装目录。");
         }
     }
     for entry in dir.read_dir().map_err(|_| DENIED)? {
@@ -408,7 +417,7 @@ mod tests {
                 "notes.md",
                 AVATAR_PACK,
                 APP,
-                "DigWriter-Wave-Preview.id",
+                PREVIEW_MARKER,
             ] {
                 let _ = fs::remove_file(self.0.join(name));
             }
@@ -416,14 +425,14 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "wave-preview")]
+    #[cfg(any(feature = "wave-preview",feature = "engineering-preview"))]
     #[test]
     fn trial_cannot_repair_a_production_or_portable_directory() {
         let temp = Fixture::new();
         let dir = &temp.0;
         fs::write(dir.join(APP), b"unrelated build").unwrap();
         assert!(check(dir, true).is_err());
-        let marker = dir.join("DigWriter-Wave-Preview.id");
+        let marker = dir.join(PREVIEW_MARKER);
         fs::write(&marker, "{6E2C8D54-2E6F-4C0B-9B7E-6A4B0D2C7E11}").unwrap();
         assert!(check(dir, true).is_err());
         fs::write(&marker, env!("APP_ID")).unwrap();
@@ -438,8 +447,8 @@ mod tests {
         fs::write(&personal, b"personal").unwrap();
         check(dir, true).unwrap();
         fs::write(dir.join(APP), b"old build").unwrap();
-        #[cfg(feature = "wave-preview")]
-        fs::write(dir.join("DigWriter-Wave-Preview.id"), env!("APP_ID")).unwrap();
+        #[cfg(any(feature = "wave-preview",feature = "engineering-preview"))]
+        fs::write(dir.join(PREVIEW_MARKER), env!("APP_ID")).unwrap();
         let resources = dir.join("resources");
         let avatars = resources.join("avatars");
         fs::create_dir(&resources).unwrap();
@@ -488,8 +497,8 @@ mod tests {
         let temp = Fixture::new();
         let dir = &temp.0;
         fs::write(dir.join(APP), b"app").unwrap();
-        #[cfg(feature = "wave-preview")]
-        fs::write(dir.join("DigWriter-Wave-Preview.id"), env!("APP_ID")).unwrap();
+        #[cfg(any(feature = "wave-preview",feature = "engineering-preview"))]
+        fs::write(dir.join(PREVIEW_MARKER), env!("APP_ID")).unwrap();
         let file = dir.join("unins000.exe");
         fs::write(&file, b"uninstaller").unwrap();
         let mut permissions = file.metadata().unwrap().permissions();

@@ -1,6 +1,6 @@
 ; DigWriter installation engine. tools/build-inno.ps1 embeds this in the WebView2 wizard.
 
-#ifndef WAVE_PREVIEW
+#ifndef ISOLATED_PREVIEW
 #define MyAppName "DigWriter"
 #define MyAppId "{6E2C8D54-2E6F-4C0B-9B7E-6A4B0D2C7E11}"
 #endif
@@ -84,9 +84,9 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallFilesDir={app}
 ShowLanguageDialog=no
 #ifndef SMOKE_TEST
-#ifdef WAVE_PREVIEW
-AppMutex=Local\DigWriter.WavePreview
-SetupMutex=DigWriterWavePreviewSetup,Global\DigWriterWavePreviewSetup
+#ifdef ISOLATED_PREVIEW
+AppMutex=Local\DigWriter.{#TrialName}Preview
+SetupMutex=DigWriter{#TrialName}PreviewSetup,Global\DigWriter{#TrialName}PreviewSetup
 #else
 AppMutex=Local\DigWriter.SingleInstance
 SetupMutex=DigWriterSetup,Global\DigWriterSetup
@@ -118,12 +118,12 @@ Source: "..\icons\icon.ico"; DestDir: "{app}"; DestName: "digwriter-3.ico"; Flag
 Source: "{#OutputDir}\DigWriter-Guide.html"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#OutputDir}\DigWriter-Licenses.zip"; DestDir: "{app}"; Flags: ignoreversion
 
-#ifdef WAVE_PREVIEW
-Source: "{#OutputDir}\DigWriter-Wave-Preview.id"; DestDir: "{app}"; Flags: ignoreversion
+#ifdef ISOLATED_PREVIEW
+Source: "{#OutputDir}\DigWriter-{#TrialName}-Preview.id"; DestDir: "{app}"; Flags: ignoreversion
 #endif
 
 #ifndef SMOKE_TEST
-#ifndef WAVE_PREVIEW
+#ifndef ISOLATED_PREVIEW
 [InstallDelete]
 ; 升级/迁移自旧 NSIS 版时清除其残留文件（正常路径先由旧卸载器移除）
 Type: files; Name: "{app}\uninstall.exe"
@@ -139,7 +139,7 @@ Name: "{group}\{#MyAppName} 使用手册"; Filename: "{app}\DigWriter-Guide.html
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\digwriter-3.ico"; Check: ShouldCreateDesktopShortcut
 #endif
 
-#ifndef WAVE_PREVIEW
+#ifndef ISOLATED_PREVIEW
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\ai-tools"
 Type: filesandordirs; Name: "{app}\billion-context"

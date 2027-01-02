@@ -6,6 +6,7 @@ publish = false
 
 [features]
 wave-preview = []
+engineering-preview = []
 
 [dependencies]
 dirs = "6"

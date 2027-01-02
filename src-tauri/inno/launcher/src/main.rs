@@ -39,6 +39,7 @@ enum Message {
     Started,
     Action(Value),
     Progress(u16),
+    CaptureDriver(i32),
     Result(PathBuf, Result<(), String>, Option<bool>),
 }
 
@@ -52,7 +53,9 @@ fn after_install(
     if !requested || result.is_err() {
         return None;
     }
-    let product = if cfg!(feature = "wave-preview") {
+    let product = if cfg!(feature = "engineering-preview") {
+        setup_preferences::ENGINEERING
+    } else if cfg!(feature = "wave-preview") {
         setup_preferences::WAVE
     } else {
         setup_preferences::DESKTOP
@@ -64,7 +67,8 @@ fn after_install(
 fn preferences_only_after_explicit_success() {
     assert_eq!(after_install(&Ok(()), false, |_| unreachable!()), None);
     assert_eq!(after_install(&Err("cancelled".into()), true, |_| unreachable!()), None);
-    let id = if cfg!(feature = "wave-preview") { "com.digwriter.wavepreview" } else { "com.digwriter.desk" };
+    let id = if cfg!(feature = "engineering-preview") { "com.digwriter.engineeringpreview" }
+        else if cfg!(feature = "wave-preview") { "com.digwriter.wavepreview" } else { "com.digwriter.desk" };
     assert_eq!(after_install(&Ok(()), true, |p| p == id), Some(true));
     assert_eq!(after_install(&Ok(()), true, |_| false), Some(false));
 }
@@ -102,6 +106,8 @@ fn run() -> Result<i32, Box<dyn std::error::Error>> {
     let window = WindowBuilder::new()
         .with_title(if PREVIEW {
             "DigWriter 安装预览"
+        } else if cfg!(feature = "engineering-preview") {
+            "安装 DigWriter 工程预览版"
         } else if cfg!(feature = "wave-preview") {
             "安装 DigWriter 波形试用版"
         } else {
@@ -152,6 +158,7 @@ fn run() -> Result<i32, Box<dyn std::error::Error>> {
         .build(&window)?;
     let mut busy = false;
     let mut completed: Option<PathBuf> = None;
+    let mut installing_driver = false;
     let proxy = events.create_proxy();
     let deadline = Instant::now() + Duration::from_secs(15);
     let mut ready = false;
@@ -229,6 +236,20 @@ fn run() -> Result<i32, Box<dyn std::error::Error>> {
                         }
                     }
                 }
+                "npcap" if !PREVIEW && !SMOKE && !busy && !installing_driver => {
+                    if let Some(dir) = completed.clone() {
+                        installing_driver = true;
+                        let proxy = proxy.clone();
+                        thread::spawn(move || {
+                            // Use the same signed installer selection and native confirmation
+                            // as the network panel. No driver action in silent/preview paths.
+                            let code = Command::new(dir.join(engine::APP))
+                                .current_dir(&dir).arg("--install-npcap")
+                                .status().ok().and_then(|s| s.code()).unwrap_or(1);
+                            let _ = proxy.send_event(Message::CaptureDriver(code));
+                        });
+                    }
+                }
                 "launch" if !PREVIEW && !busy => {
                     if let Some(dir) = &completed {
                         if Command::new(dir.join(engine::APP)).current_dir(dir).spawn().is_ok() {
@@ -241,6 +262,10 @@ fn run() -> Result<i32, Box<dyn std::error::Error>> {
                 _ => {}
             },
             Event::UserEvent(Message::Started) => emit(&view, json!({"type":"started"})),
+            Event::UserEvent(Message::CaptureDriver(code)) => {
+                installing_driver = false;
+                emit(&view, json!({"type":"npcap","code":code}));
+            }
             Event::UserEvent(Message::Progress(n)) => {
                 emit(&view, json!({"type":"progress","percent":f64::from(n) / 10.0}));
             }
