@@ -2,6 +2,14 @@
 
 这份 Windows x64 预览基于 v3.10.0 后的源码，使用独立的程序标识和设置目录。它不迁移正式版的配置。测试时先复制 [Atlas](../example/Atlas/) 到可写目录。直接打开自己的工程时，对真实文件的修改仍会写入原位置。
 
+## R5 网卡抓包
+
+Windows 安装器完成页和 **网络 → 网卡抓包** 共用 Npcap 安装入口。使用已安装的驱动时，DigWriter 通过 [Npcap 设备枚举接口](https://npcap.com/guide/wpcap/pcap_findalldevs.html) 列出本机可用网卡，不要求每个接口都有 IP 地址。该入口不会自动安装驱动。普通版安装程序由终端用户确认后单独取得，便携 ZIP 不包含它。
+
+本轮为接口测试构造了 11 条记录，覆盖双层 VLAN、自定义 EtherType、ARP、IPv6、LLDP、EtherCAT、短帧和未知链路号。在列表中执行 **只显示** 后导出的 PCAPNG 仍与筛选前的原始文件逐字节一致。部分协议只标注类型，完整字节可在右侧查看。复测可用 `node tools/test-network-frames.js` 和 `node tools/workbench/dual-browser.cjs --frame-check`。
+
+具备相应分发权的构建方，可以在 Windows 构建主程序时设置 `DIGWRITER_NPCAP_OEM_INSTALLER` 为已签名 OEM 安装程序的绝对路径。构建阶段核对签名、发布者与版本信息，随后嵌入主程序。普通版安装包和来源不符的安装程序不能走这个入口。分发前仍需核对授权范围。
+
 ## R4 抓包验证
 
 网络面板默认不限端口。使用 Linux 隔离虚拟机，禁用所有外部网卡，只在回环接口运行 `device-core/examples/capture_loopback.rs`。本次同一组流量得到以下结果。包数包含回环的收发两侧，TCP 还包含连接控制包。不同内核下的具体数量可能变化。

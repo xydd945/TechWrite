@@ -137,7 +137,7 @@ DigWriter 把 PDF、Markdown、HDL、寄存器表、波形、终端和通信记�
 
 ![网络面板中的 ADC 载荷、方向计数、原始字节与采样曲线](docs/images/guide/network-monitor.png)
 
-**网络**　工程预览版 R3 从 **网卡抓包** 选择已获授权的接口。默认采集该来源可见的全部报文，端口可留空。Windows 内置采集支持 IPv4，需要管理员权限。安装了 Npcap 的系统可选以太网或本机回环。Linux 支持 AF_PACKET。**本机收发自检** 只验证应用的 TCP 和 UDP 收发。网卡、权限、过滤条件和方向计数见[抓包排查指南](docs/guide/devices.md#tcpudp-与抓包)。
+**网络**　工程预览版 R5 在安装完成页和 **网络 → 网卡抓包** 提供可选的 Npcap 安装入口。已有驱动时直接列出可用网卡和回环接口。默认关闭采集过滤，自定义以太网帧与未知链路类型保留原始字节。用 `eth.type == 0x88b5` 或 `vlan.id == 10 && udp` 筛选显示，导出时仍保留全部采集记录。Windows 无 Npcap 时可用需要管理员权限的 IPv4 兼容模式。Linux 支持 AF_PACKET。详见[抓包操作和筛选示例](docs/guide/devices.md#tcpudp-与抓包)。
 
 **串口**　可配置波特率、数据位、校验、停止位和流控。先运行虚拟 Modbus 端口，比较正常回复、校验失败与超时，再把指令组用于已授权设备。
 

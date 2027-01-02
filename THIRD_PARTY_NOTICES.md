@@ -195,6 +195,7 @@ DigWriter 3.8.0 起的 Windows 安装版随附 [DigWriter-Avatars.dwpack](https:
 - 串口访问使用未修改的 [serialport 4.10.1](https://crates.io/crates/serialport/4.10.1)，按 MPL-2.0 分发。可下载与此版本对应的[完整源代码](https://crates.io/api/v1/crates/serialport/4.10.1/download)。MPL 覆盖部分保留其许可所赋予的全部权利。
 - 接口枚举使用 [if-addrs 0.16.0](https://crates.io/crates/if-addrs/0.16.0)，Linux 串口适配使用 [nix 0.26.4](https://crates.io/crates/nix/0.26.4) 和 [scopeguard 1.2.0](https://crates.io/crates/scopeguard/1.2.0)，均选择 MIT 许可。详见[随附许可与版权声明](licenses/device-runtime.txt)。
 - 内置网卡采集使用 [pcap-file 2.0.0](https://crates.io/crates/pcap-file/2.0.0) 写入 PCAPNG，使用 socket2 调用系统网络接口，随附 [MIT 许可与版权声明](licenses/pcap-runtime.txt)。不随包分发 Npcap、WinPcap、Wireshark dumpcap、tcpdump 或厂商驱动。已安装的外部工具可选用。
+- Npcap 接口按 [官方 API](https://npcap.com/guide/npcap-devguide.html) 独立实现。默认构建不复制驱动源码，也不包含普通版安装程序。用户发起安装时复用本机缓存或直接从 Npcap 官网获取签名安装程序。[Npcap 许可](https://github.com/nmap/npcap/blob/master/LICENSE)适用于该组件。只有另外取得对应授权的构建方才可用 `DIGWRITER_NPCAP_OEM_INSTALLER` 指定已签名的 OEM 安装程序，并按[实际授权范围](https://npcap.com/oem/redist)使用或分发。
 
 ## 工程助手的可选技能与外部工具
 
