@@ -3,12 +3,12 @@
   "meta": {
     "product": "DigWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
-    "generatedAt": "2026-12-30",
-    "latest": "3.10.0",
+    "generatedAt": "2027-01-02",
+    "latest": "3.11.0",
     "dataSources": [
       {
-        "name": "docs/reports/2026-12-30-3.10.0-发布说明.md",
-        "use": "v3.10.0 版本发布：RTL 文件可按模块生成例化代码，批量调整参数和端口连接，预览后插入或复制。FSDB 提取改为后台任务，支持查看进度、取消和失败重试，等待时可以继续编辑。"
+        "name": "docs/reports/2027-01-02-3.11.0-发布说明.md",
+        "use": "v3.11.0 版本发布：网络面板支持通过 Npcap 接收网卡交付的各类帧，按协议、地址、端口或原始字节筛选显示。PCIe 面板可读取 TLP 和 DLLP 跟踪记录。工程助手可在授权范围内操作面板和工程文件。"
       }
     ],
     "conventions": {
@@ -20,6 +20,110 @@
     }
   },
   "releases": [
+    {
+      "version": "3.11.0",
+      "date": "2027-01-02",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已构建",
+      "gitTag": "v3.11.0",
+      "summary": "网络面板支持通过 Npcap 接收网卡交付的各类帧，按协议、地址、端口或原始字节筛选显示。PCIe 面板可读取 TLP 和 DLLP 跟踪记录。工程助手可在授权范围内操作面板和工程文件。",
+      "highlights": [
+        "从「网络 → 网卡抓包」选择授权接口，默认关闭采集过滤。保留未知 EtherType 和原始字节，支持多网卡、源地址与目的地址列、字段定位和 PCAPNG 导出。显示过滤只改变列表，例子包括 `eth.type == 0x88b5` 和 `vlan.id == 10 && udp`。",
+        "Windows 安装完成页和抓包窗口提供 Npcap 安装入口。优先复用已安装的驱动。普通版由用户确认后单独从官网获取，运行前核对 SHA-256 和数字签名。没有 Npcap 时可使用需要管理员权限的 IPv4 兼容模式。Linux 工作区服务使用系统提供的链路方向信息。",
+        "PCIe 面板分开显示分析仪抓包、板端 UDP 报文流和 DMA 数据。可导入 JSONL、CSV 和逐行 HEX 记录，按纳秒查看时间差。可用[示例记录](https://github.com/xydd945/TechWrite/blob/v3.11.0/sdk/devices/pcie-link.jsonl)核对写地址和确认序号。",
+        "波形信号库默认收起。聚焦波形后按 Ctrl+A 全选已添加信号，可调整字号、线宽与单路或多路信号颜色。修复滚动定位后右键菜单立即关闭的问题，统一设备、波形、设置和插件中的勾选框布局。",
+        "在面板标签上右键选择「让助手操作此面板」。可按会话授权面板操作与工程文件读写，提交前检查文件版本和未保存编辑。工程助手增加技能、项目记忆、代码关系、证据与设计规范入口。",
+        "更新图文手册、Atlas 示例和使用指南。Windows 安装版保留五个 Live2D 角色、Lumi 和运行库。便携版可[单独下载配套模型包](https://github.com/xydd945/TechWrite/releases/download/v3.7.0/DigWriter-Avatars.dwpack)。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（三卡片向导）",
+          "fileName": "DigWriter_3.11.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "5fe882f73b865053d8fe8f722a1a3e52f286abe09718ccbc514496a7b6cc5a1e",
+          "sizeBytes": 136407040,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/DigWriter_3.11.0_x64-setup.exe",
+          "note": "Rust/WebView2 向导内嵌 Inno Setup 7 引擎，包含离线手册和许可证。程序版本 3.11.0。",
+          "giteeNote": "待发布回填"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "DigWriter_3.11.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "356c56f7e4dfe5139dd82884f3b62a19049fbd0cf00f26b8cbba2b5f18ded10e",
+          "sizeBytes": 118532283,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/DigWriter_3.11.0_x64-portable.zip",
+          "note": "内含桌面程序、图标、离线图文手册、Atlas 工程、许可及三个运行资源目录。已逐项校验压缩包内容。需要随附 X Server 时请使用安装版。",
+          "giteeNote": "待发布回填"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v3.11.0.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "83d894936e2043ffd2837efa118168772fd3a1be402509a786b1e764b1dd18a8",
+          "sizeBytes": 317,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/SHA256SUMS-v3.11.0.txt",
+          "note": "3 行（安装版 / 便携版 / 独立可执行文件），格式 `sha256  name  size`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF），逐项与发布说明 §5 一致。",
+          "giteeNote": "待发布回填"
+        }
+      ],
+      "assetNote": "本地安装版、便携包和校验清单已生成。独立主程序 dig-writer.exe 随便携包分发。发布校验完成后提供下载链接。",
+      "published": null,
+      "verification": [
+        {
+          "label": "发布与校验",
+          "value": "使用同一批本机构建的文件生成校验清单。"
+        },
+        {
+          "label": "前端检查与回归",
+          "value": "149 个 Node 回归脚本、核心 JS 语法检查和安装向导默认 Rust 测试均通过。"
+        },
+        {
+          "label": "站点数据",
+          "value": "`node site/check-data.js` 全部检查通过（内嵌快照一致、离线检查、产物文件名 / 体积 / SHA256 与实测一致）"
+        },
+        {
+          "label": "构建与打包",
+          "value": "Tauri Release 主程序 dig-writer.exe（107,167,744 B）。Rust/WebView2 向导内嵌 Inno Setup 7（lzma2）安装引擎（136,407,040 B）。便携包包含图文手册，逐文件验证完成（118,532,283 B）。"
+        },
+        {
+          "label": "真机验证",
+          "value": "使用 v3.11.0 便携包在隔离的 Windows WebView2 环境中验证了 11 条混合帧、显示过滤和 PCAPNG 逐字节往返。回放 Linux 隔离环境的 18 条回环记录，收发各 9 条。通过本机 UDP 和模拟适配器核对 PCIe TLP、DLLP 及 20 ns 时间差。桌面 Rust 常规测试通过 256 项，按配置跳过 15 项。隔离安装、重装和卸载核对 2,213 个文件并保留个人素材与旧日志。"
+        }
+      ],
+      "knownIssues": [
+        "Windows 物理网卡和 Npcap 真机采集尚未验收。普通版 Npcap 安装程序不随包分发，请在官方向导中确认许可和系统权限。支持部分常用显示过滤语法，未知协议提供原始字节。",
+        "直接观察 PCIe 链路需要设备或适配器提供相应的跟踪能力。DMA 读取、模拟记录和本机 UDP 回环不能证明物理链路抓取能力。未验证实物分析仪或板卡。",
+        "工作台控制依赖本机 DSH 及授权。外部模型和工程工具按需配置，发送工程上下文前请核对授权范围。",
+        "Windows 主程序和安装向导未附发布者签名。请使用本版本的 SHA-256 清单核对。"
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2027-01-02-3.11.0-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "3.10.0",
       "date": "2026-12-30",

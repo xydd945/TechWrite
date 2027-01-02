@@ -4,7 +4,7 @@
 #define MyAppName "DigWriter"
 #define MyAppId "{6E2C8D54-2E6F-4C0B-9B7E-6A4B0D2C7E11}"
 #endif
-#define MyAppVersion "3.10.0"
+#define MyAppVersion "3.11.0"
 #define MyAppPublisher "xydd945"
 #define MyAppURL "https://github.com/xydd945/TechWrite"
 #define MyAppExeName "dig-writer.exe"

@@ -131,6 +131,17 @@ try{
   publish(both);check();
   assert.equal(listing()[0].assets.find(a=>a.kind==='portable').giteeParts.length,2);
   assert.equal((read(doc).match(/copy \/b /g)||[]).length,2);
+  const historical=structuredClone(both);
+  historical.gitee.retiredTags=['v'+version];
+  assert.throws(()=>publish(historical));
+  historical.gitee.retiredTags=prior.map(item=>item.gitTag);
+  publish(historical);check();
+  for(const [i,old] of listing().slice(1).entries()){
+    assert.equal(old.published.gitee,null);
+    assert.equal(old.published.github,prior[i].published.github);
+    assert.deepEqual(old.assets.map(a=>a.url),prior[i].assets.map(a=>a.url));
+    assert(old.assets.every(a=>!a.giteeUrl&&!a.giteeParts&&!a.giteeIncomplete));
+  }
   fs.writeFileSync(path.join(dir,splitFile.parts[0].name),'wrong file');
   assert.throws(()=>split(installer,dir,12));
   assert.equal(fs.readFileSync(path.join(dir,splitFile.parts[0].name),'utf8'),'wrong file');

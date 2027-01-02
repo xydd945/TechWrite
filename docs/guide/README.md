@@ -2,7 +2,7 @@
 
 # DigWriter 使用手册
 
-[工程预览版 · 工作台控制、工程助手和权限](engineering-assistant.md) · [验证记录](../engineering/engineering-preview.md)
+[工作台控制、工程助手和权限](engineering-assistant.md) · [验证记录](../engineering/engineering-preview.md)
 
 [文件树和大纲 · 缩略图、标尺、分屏与日志定位](../engineering/document-map.md)
 

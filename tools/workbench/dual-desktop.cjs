@@ -5,7 +5,28 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const label=process.argv[2];assert(/^[a-z][a-z0-9-]{0,35}$/.test(label));
  const base=process.env.DW_UI_TEST_PROFILE, root=path.join(base,'Atlas');
  let bins=path.resolve('.tmp-build/dual-'+label+'/bin');
- if(process.env.DW_VERIFY_PREVIEW_PACKAGE==='1'||process.env.DW_VERIFY_MARKDOWN_PACKAGE==='1'){
+ const release=process.env.DW_VERIFY_RELEASE_PACKAGE==='1';
+ if(release){
+   // An actual shipping build must use an isolated workspace and must
+   // never take over a user's running window or apply pending migrations.
+   assert.equal(process.env.DW_TEST_SECONDARY,'1');
+   assert.equal(fs.readFileSync(path.join(base,'.bench-owner'),'utf8'),'DigWriter WebView2 fixture v1 '+path.basename(base));
+   const {filename,payload,verify}=require('../handbook/portable.cjs');
+   const archive=fs.readFileSync(path.resolve('dist',filename));
+   const inputs=await payload();
+   await verify(archive,inputs);
+   // Only materialize verified archive members named by the release manifest.
+   const zip=await require('../../ui/vendor/drawio/js/jszip/jszip.min.js').loadAsync(archive);
+   bins=path.join(base,'portable');
+   fs.mkdirSync(bins);
+   for(const name of inputs.keys()){
+     const dest=path.resolve(bins,name);
+     assert(dest.startsWith(bins+path.sep));
+     fs.mkdirSync(path.dirname(dest),{recursive:true});
+     fs.writeFileSync(dest,await zip.file(name).async('nodebuffer'),{flag:'wx'});
+   }
+   console.log('Production portable',filename);
+ }else if(process.env.DW_VERIFY_PREVIEW_PACKAGE==='1'||process.env.DW_VERIFY_MARKDOWN_PACKAGE==='1'){
    const preview=require('./desktop-preview-profile.cjs')(label);
    assert(preview);
    const {version}=require('../handbook/sources.cjs');
@@ -23,7 +44,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const secondary=env.DW_TEST_SECONDARY==='1';
  const testUser='preview'+require('node:crypto').randomBytes(6).toString('hex');
  if(secondary){
-   assert.equal(env.DW_VERIFY_PREVIEW_PACKAGE,'1');
+   assert(release||env.DW_VERIFY_PREVIEW_PACKAGE==='1');
    assert(['avatar-surface','mermaid-zoom','avatar-pack','motion-policy','markdown-only','avatar-tracking','external-models','hdl-schematic','rtl-instance-check','fsdb-native-check','sftp-loopback','choice-layout-check','packet-check','frame-check'].includes(env.DW_DUAL_CHECK));
    env.DIGWRITER_WINDOW_REQUEST=JSON.stringify({profile:{
      name:'Atlas QA',host:'127.0.0.1',user:testUser,auth:'password',openShell:false,x11:false,x11Explicit:true,sftpOnly:true

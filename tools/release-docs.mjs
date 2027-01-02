@@ -98,7 +98,8 @@ function publishRecordLines(m, pub) {
   if(ge.checksumsOnly)lines.push('- 已从 Gitee 公开地址回读校验清单并核对 SHA-256。');
   else if(ge.portableIncomplete)lines.push('- 已校验 Gitee 上现有附件的 SHA-256 和完整安装程序的合并摘要。仓库附件配额不足，便携版请下载 GitHub 完整包。');
   else if(ge.verified)lines.push('- Gitee 公开下载文件的 SHA-256 已逐项核对，安装版与便携版均与 GitHub 完整文件一致。');
-  if(m.keepHistory)lines.push('- 本次发布保留之前的发行版和标签。');
+  if(ge.retiredTags?.length)lines.push(`- Gitee 已清理 ${ge.retiredTags.length} 个历史发行版。GitHub 历史发行版和两端的 Git 标签均保留。`);
+  else if(m.keepHistory)lines.push('- 本次发布保留之前的发行版和标签。');
   lines.push(`- 下载页与内嵌数据已同步至 v${v}。使用 \`node site/check-data.js\` 可核对文件名、字节数及 SHA-256。`);
   return lines;
 }
@@ -371,6 +372,25 @@ if (cmd === 'readme') {
   const data = JSON.parse(readText('site/releases.json'));
   const rel = data.releases[0];
   if(rel.version!==m.version || rel.assets?.length!==3) throw Error('站点版本或资产数量不符');
+  // Drop only links whose removal was confirmed on the mirror. Historical
+  // GitHub downloads, hashes and Git tags remain available.
+  const retired=pub.gitee.retiredTags??[];
+  if(!Array.isArray(retired)||new Set(retired).size!==retired.length)
+    throw Error('Gitee 历史标签清单无效');
+  for(const tag of retired){
+    const old=data.releases.slice(1).find(item=>item.gitTag===tag);
+    if(!old?.published?.github||tag===rel.gitTag)throw Error('未知或当前版本不能移除镜像链接');
+    old.published.gitee=null;
+    old.published.giteeAssets=null;
+    delete old.published.giteeChecksumsOnly;
+    old.assetNote=old.published.giteeNote='此版本的 Gitee 发行附件已下线，历史文件可从 GitHub 下载。';
+    for(const asset of old.assets){
+      delete asset.giteeParts;
+      delete asset.giteeIncomplete;
+      delete asset.giteeNote;
+      asset.giteeUrl=null;
+    }
+  }
   for(const a of rel.assets) {
     const expected=m.assets[a.kind];
     if(!expected || a.fileName!==expected.fileName || a.sizeBytes!==expected.sizeBytes || a.sha256!==expected.sha256)
