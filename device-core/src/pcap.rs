@@ -25,13 +25,26 @@ struct Interface {
     addresses: Vec<IpAddr>,
     layer: DataLink,
 }
-fn interfaces() -> Result<Vec<Interface>> {
+fn interfaces(include_driver: bool) -> Result<(Vec<Interface>, Option<String>)> {
     let mut all = Vec::<Interface>::new();
     let adapters = if_addrs::get_if_addrs().map_err(err)?;
     #[cfg(windows)]
-    if npcap::installed().is_some() {
-        all.extend(npcap::interfaces(&adapters));
-    }
+    let issue = if include_driver {
+        npcap::installed().and_then(|path| match npcap::interfaces(&path, &adapters) {
+            Ok(list) => {
+                all.extend(list);
+                None
+            }
+            Err(reason) => Some(reason),
+        })
+    } else {
+        None
+    };
+    #[cfg(not(windows))]
+    let issue = {
+        let _ = include_driver;
+        None
+    };
     for item in adapters {
         let Some(index) = item.index.filter(|n| *n != 0) else {
             continue;
@@ -101,10 +114,12 @@ fn interfaces() -> Result<Vec<Interface>> {
             x.index,
         )
     });
-    Ok(all)
+    Ok((all, issue))
 }
-pub(super) fn catalog() -> Result<Vec<(String, String)>> {
-    Ok(interfaces()?.into_iter().map(|v| (v.id, v.label)).collect())
+type CaptureCatalog = (Vec<(String, String)>, Option<String>);
+pub(super) fn catalog() -> Result<CaptureCatalog> {
+    let (all, issue) = interfaces(true)?;
+    Ok((all.into_iter().map(|v| (v.id, v.label)).collect(), issue))
 }
 pub(super) fn internal(name: &str) -> bool {
     name.starts_with(PREFIX) || cfg!(windows) && name.starts_with("npcap:")
@@ -456,12 +471,14 @@ fn deliver(
         packet.bytes
     };
     link.observed.fetch_add(1, Ordering::Relaxed);
-    let Some(direction) = matched(
-        data,
-        nic.layer == DataLink::ETHERNET,
-        &nic.addresses,
-        filter,
-    ) else {
+    let direction = match nic.layer {
+        DataLink::ETHERNET => matched(data, true, &nic.addresses, filter),
+        DataLink::IPV4 | DataLink::IPV6 | DataLink::RAW | DataLink::NULL => {
+            matched(data, false, &nic.addresses, filter)
+        }
+        _ => (filter.protocol == Protocol::Any && filter.port.is_none()).then_some(0),
+    };
+    let Some(direction) = direction else {
         link.filtered.fetch_add(1, Ordering::Relaxed);
         return Ok(());
     };
@@ -478,9 +495,12 @@ fn deliver(
 }
 
 pub(super) fn start(link: &Arc<Link>, opt: Options, filter: Filter) -> Result<Value> {
-    let mut choices = interfaces()?;
-    let mut active = vec![];
     let native = opt.interfaces[0].starts_with(PREFIX);
+    let (mut choices, issue) = interfaces(!native)?;
+    if let Some(error) = issue {
+        return Err(error);
+    }
+    let mut active = vec![];
     for id in &opt.interfaces {
         if native != id.starts_with(PREFIX) {
             return Err("请为不同采集来源分开建立会话".into());
@@ -497,6 +517,13 @@ pub(super) fn start(link: &Arc<Link>, opt: Options, filter: Filter) -> Result<Va
             return Err("Windows 内置采集只能读取 IPv4，ARP 需要支持以太网的采集接口".into());
         }
         let reader = Reader::open(nic).map_err(|e| format!("{} · {e}", nic.label))?;
+        if !matches!(
+            nic.layer,
+            DataLink::ETHERNET | DataLink::IPV4 | DataLink::IPV6 | DataLink::RAW | DataLink::NULL
+        ) && (filter.protocol != Protocol::Any || filter.port.is_some())
+        {
+            return Err("此链路类型支持原始帧采集，请关闭采集过滤，之后在列表中筛选。".into());
+        }
         if filter.protocol == Protocol::Arp && nic.layer != DataLink::ETHERNET {
             return Err("ARP 需要支持以太网帧的接口".into());
         }
@@ -512,7 +539,8 @@ pub(super) fn start(link: &Arc<Link>, opt: Options, filter: Filter) -> Result<Va
             DataLink::ETHERNET => "ethernet",
             DataLink::NULL => "loopback",
             DataLink::IPV4 => "ipv4",
-            _ => "ip",
+            DataLink::IPV6 | DataLink::RAW => "ip",
+            _ => "raw",
         })
         .collect::<std::collections::BTreeSet<_>>();
     let layer = if layers.len() == 1 {

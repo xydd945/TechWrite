@@ -133,7 +133,9 @@ fn list(bin: &Path) -> Result<Vec<(String, String)>> {
 }
 pub(super) fn interfaces() -> Result<Value> {
     #[cfg(any(windows, target_os = "linux"))]
-    let mut all = crate::pcap::catalog()?
+    let (local, npcap_issue) = crate::pcap::catalog()?;
+    #[cfg(any(windows, target_os = "linux"))]
+    let mut all = local
         .into_iter()
         .map(|(id, name)| {
             let source = if id.starts_with("npcap:") {
@@ -146,6 +148,8 @@ pub(super) fn interfaces() -> Result<Value> {
         .collect::<Vec<_>>();
     #[cfg(not(any(windows, target_os = "linux")))]
     let mut all: Vec<(String, String)> = vec![];
+    #[cfg(not(any(windows, target_os = "linux")))]
+    let npcap_issue: Option<String> = None;
     if let Some(bin) = driver() {
         if let Ok(extra) = list(&bin) {
             all.extend(
@@ -165,7 +169,7 @@ pub(super) fn interfaces() -> Result<Value> {
     #[cfg(not(any(windows, target_os = "linux")))]
     let access: Option<String> = None;
     Ok(
-        json!({"driver":native,"interfaces":all,"filterVersion":2,"builtinLayer":if cfg!(windows){"ipv4"}else{"ethernet"},"builtinError":access}),
+        json!({"driver":native,"interfaces":all,"filterVersion":2,"builtinLayer":if cfg!(windows){"ipv4"}else{"ethernet"},"builtinError":access,"npcapError":npcap_issue}),
     )
 }
 pub(super) fn open(link: &Arc<Link>, options: Options) -> Result<Value> {
